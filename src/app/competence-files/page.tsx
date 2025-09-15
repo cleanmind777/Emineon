@@ -5,12 +5,11 @@ import { useAuth } from '@clerk/nextjs';
 import { Layout } from '@/components/layout/Layout';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
-import { UniversalAlgoliaSearch } from '@/components/search/UniversalAlgoliaSearch';
 import { 
   Plus, 
   Search, 
+  X,
   Filter, 
   Download, 
   Eye, 
@@ -25,7 +24,8 @@ import {
   Trash2,
   ExternalLink
 } from 'lucide-react';
-import { CreateCompetenceFileModal } from '@/components/competence-files/CreateCompetenceFileModal';
+import dynamic from 'next/dynamic';
+const CreateCompetenceFileModal = dynamic(() => import('@/components/competence-files/CreateCompetenceFileModal').then(m => m.CreateCompetenceFileModal), { ssr: false, loading: () => null });
 import { CreateTemplateModal } from '@/components/competence-files/CreateTemplateModal';
 
 // Interface for competence file data
@@ -74,10 +74,6 @@ export default function CompetenceFilesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('all');
   
-  // Algolia search state
-  const [algoliaResults, setAlgoliaResults] = useState<any[]>([]);
-  const [algoliaLoading, setAlgoliaLoading] = useState(false);
-  const [hasSearchQuery, setHasSearchQuery] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isCreateTemplateModalOpen, setIsCreateTemplateModalOpen] = useState(false);
   const [competenceFiles, setCompetenceFiles] = useState<CompetenceFile[]>([]);
@@ -464,21 +460,23 @@ export default function CompetenceFilesPage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-4">
             <div className="relative flex-1 max-w-md">
-              <UniversalAlgoliaSearch
-                onResults={(results) => {
-                  // Handle results based on active tab
-                  if (activeTab === 'files') {
-                    // For competence files search
-                    setAlgoliaResults(results);
-                    setHasSearchQuery(results.length > 0);
-                  }
-                }}
-                onLoading={setAlgoliaLoading}
-                placeholder={activeTab === 'files' ? "Search candidates, clients, jobs..." : "Search templates..."}
-                searchType="competence-files"
-                className="w-full"
-                showStats={false}
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={activeTab === 'files' ? "Search by candidate, client, or job..." : "Search templates..."}
+                className="w-full pl-10 pr-8 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 transform -translate-y-1/2"
+                  type="button"
+                >
+                  <X className="h-4 w-4 text-gray-400 hover:text-gray-600" />
+                </button>
+              )}
             </div>
             
             {activeTab === 'files' && (

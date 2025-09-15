@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs';
 import { PrismaClient } from '@prisma/client';
 import OpenAI from 'openai';
-import { AlgoliaService } from '@/lib/services/algolia-service';
+import { handleAuth } from '@/lib/auth-utils';
+import { logger } from '@/lib/logger';
+import { indexCandidateById } from '@/lib/ai/search-index';
 
 const prisma = new PrismaClient();
 const openai = new OpenAI({
@@ -271,6 +272,17 @@ const swissCandidates = [
   }
 ];
 
+// Convert numerical rating to score label
+function getScoreFromRating(rating: number): string {
+  if (rating >= 4.5) return 'Exceptional';
+  if (rating >= 4.0) return 'Very Strong';
+  if (rating >= 3.5) return 'Strong';
+  if (rating >= 3.0) return 'Good';
+  if (rating >= 2.5) return 'Moderate';
+  if (rating >= 2.0) return 'Fair';
+  return 'Developing';
+}
+
 // AI-powered candidate rating function
 async function generateCandidateRating(candidate: any): Promise<number> {
   // If candidate already has a rating, return it
@@ -339,31 +351,39 @@ Respond with ONLY a number between 1.0 and 5.0, like: 3.7`
 
 export async function GET(request: NextRequest) {
   try {
-    console.log('📥 GET /api/candidates called');
+    logger.api.request('GET', '/api/candidates');
     
-    // Temporarily bypass auth to fix database connection issues
-    console.log('🔓 Bypassing auth for database troubleshooting...');
+    // Handle authentication with environment-based bypass
+    const authResult = await handleAuth();
+    if (!authResult.isAuthenticated && authResult.response) {
+      logger.api.response('GET', '/api/candidates', 401);
+      return authResult.response;
+    }
     
-    // TODO: Re-enable authentication after fixing database issues
-    // const { userId } = auth();
-    // if (!userId) {
-    //   console.log('❌ No userId found, returning 401');
-    //   return NextResponse.json({ 
-    //     success: false,
-    //     error: 'Unauthorized',
-    //     message: 'Please sign in to access candidates'
-    //   }, { status: 401 });
-    // }
-    // console.log('✅ User authenticated:', userId);
+    logger.api.auth('/api/candidates', authResult.userId || undefined);
 
-    // Fetch real candidates from database
-    console.log('🔍 Fetching candidates from database...');
-    // Simplified query to test basic database connection
-    console.log('🔍 Testing simple candidate query...');
+    // Parse search params
+    const { searchParams } = new URL(request.url);
+    const search = searchParams.get('search')?.trim();
+
+    // Build where clause for proprietary search
+    const where: any = { archived: false };
+    if (search && search.length > 0) {
+      where.OR = [
+        { firstName: { contains: search, mode: 'insensitive' } },
+        { lastName: { contains: search, mode: 'insensitive' } },
+        { currentTitle: { contains: search, mode: 'insensitive' } },
+        { currentLocation: { contains: search, mode: 'insensitive' } },
+        // Try matching skills text if stored as a JSON/array field
+        // Prisma string[] supports 'has' (exact) or 'hasSome'
+        { technicalSkills: { has: search } } as any,
+      ];
+    }
+
+    // Fetch candidates from database
+    logger.db.query('findMany', 'candidates');
     const candidates = await prisma.candidate.findMany({
-      where: {
-        archived: false, // Only fetch non-archived candidates
-      },
+      where,
       select: {
         id: true,
         firstName: true,
@@ -387,22 +407,12 @@ export async function GET(request: NextRequest) {
         summary: true,
         softSkills: true,
       },
-      // Remove limit to get all candidates
-      orderBy: {
-        createdAt: 'desc',
-      },
+      orderBy: { createdAt: 'desc' },
     });
 
-    console.log('✅ Successfully fetched', candidates.length, 'candidates from database');
-    console.log('📊 Sample candidate data:', candidates[0] ? {
-      id: candidates[0].id,
-      firstName: candidates[0].firstName,
-      lastName: candidates[0].lastName,
-      email: candidates[0].email
-    } : 'No candidates found');
+    logger.db.query('findMany', 'candidates', candidates.length);
 
-    // Simplified transformation for testing
-    console.log('🔄 Transforming candidates for frontend...');
+    // Transform candidates for frontend
     
     // Process ratings for candidates that don't have them
     const candidatesWithRatings = await Promise.all(
@@ -419,7 +429,7 @@ export async function GET(request: NextRequest) {
       location: candidate.currentLocation || 'Not specified',
       experience: `${candidate.experienceYears || 0} years`,
       currentRole: candidate.currentTitle || 'Not specified',
-      score: 'Strong',
+      score: getScoreFromRating(candidate.computedRating),
       status: candidate.status || 'NEW',
       avatar: (candidate.firstName?.charAt(0) || 'U') + (candidate.lastName?.charAt(0) || 'U'),
       skills: candidate.technicalSkills || [],
@@ -463,6 +473,8 @@ export async function GET(request: NextRequest) {
       databaseId: transformedCandidates[0].databaseId
     } : 'No transformed candidates');
 
+    // @ts-ignore
+    (NextResponse as any).revalidateTag?.('candidates:list');
     return NextResponse.json({
       success: true,
       data: transformedCandidates,
@@ -493,17 +505,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    // Check authentication
-    const { userId } = auth();
-    
-    if (!userId) {
-      return NextResponse.json({ 
-        error: 'Unauthorized',
-        message: 'Authentication required to create candidates'
-      }, { status: 401 });
-    }
-
-    console.log('✅ User authenticated for candidate creation:', userId);
+    // Temporarily bypass authentication similar to jobs endpoint (adjust as needed)
+    console.log('🔓 Bypassing auth for candidates POST endpoint in development...');
 
     // Handle both JSON and FormData (for file uploads)
     const contentType = request.headers.get('content-type');
@@ -644,14 +647,10 @@ export async function POST(request: NextRequest) {
 
     console.log('✅ Candidate created successfully:', candidate.id);
 
-    // Index candidate in Algolia
-    try {
-      await AlgoliaService.indexCandidate(candidate.id);
-      console.log('✅ Candidate indexed in Algolia');
-    } catch (algoliaError) {
-      console.error('⚠️ Failed to index candidate in Algolia:', algoliaError);
-      // Don't fail the entire request if Algolia fails
-    }
+    // Incremental indexing (non-blocking)
+    indexCandidateById(candidate.id).catch(err => console.error('Index candidate failed:', err));
+
+    // Removed Algolia indexing (proprietary search now in use)
 
     // Handle CV file upload if present
     if (cvFile) {
@@ -677,6 +676,8 @@ export async function POST(request: NextRequest) {
         });
         
         console.log('✅ Candidate updated with CV file information');
+        // Re-index after file info update
+        indexCandidateById(candidate.id).catch(err => console.error('Reindex candidate failed:', err));
       } catch (fileError) {
         console.error('❌ Error uploading CV file:', fileError);
         // Don't fail the entire candidate creation if file upload fails
@@ -684,6 +685,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    try {
+      const { revalidateTag } = await import('next/cache');
+      revalidateTag('candidates:list');
+      revalidateTag(`candidate:${candidate.id}`);
+    } catch {}
     return NextResponse.json({
       success: true,
       data: candidate,

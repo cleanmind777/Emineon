@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { 
   X, 
   Mail, 
@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { CreateCompetenceFileModal } from '@/components/competence-files/CreateCompetenceFileModal';
 import { AddToJobModal } from './AddToJobModal';
+import React from 'react';
 
 interface CommunicationMessage {
   id: string;
@@ -128,6 +129,29 @@ export function CandidateDrawer({
   const [isAddToJobModalOpen, setIsAddToJobModalOpen] = useState(false);
   const [communicationFilter, setCommunicationFilter] = useState<'all' | 'email' | 'linkedin' | 'whatsapp' | 'phone' | 'sms'>('all');
   const [communicationSearch, setCommunicationSearch] = useState('');
+  const [composeSubject, setComposeSubject] = useState('');
+  const [composeText, setComposeText] = useState('');
+  const composeInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Communications state must be declared unconditionally (do not depend on candidate presence)
+  const storageKey = `candidateComms:${candidate?.id ?? 'none'}`;
+  const [communications, setCommunications] = useState<CommunicationMessage[]>([]);
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setCommunications(parsed);
+      } else {
+        setCommunications([]);
+      }
+    } catch {
+      setCommunications([]);
+    }
+  }, [storageKey]);
+  useEffect(() => {
+    try { sessionStorage.setItem(storageKey, JSON.stringify(communications)); } catch {}
+  }, [communications, storageKey]);
 
   if (!candidate) return null;
 
@@ -242,63 +266,8 @@ export function CandidateDrawer({
     alert(`Successfully added ${candidate.firstName} ${candidate.lastName} to the selected job!`);
   };
 
-  // Mock communication data - in real app this would come from API
-  const mockCommunications: CommunicationMessage[] = [
-    {
-      id: '1',
-      type: 'email',
-      direction: 'outbound',
-      subject: `${candidate.currentRole} Position - Interview Invitation`,
-      content: `Hi ${candidate.firstName}, I hope this email finds you well. I was impressed by your profile and experience. We have an exciting opportunity that I believe would be a perfect fit for your skills...`,
-      timestamp: '2024-01-15T10:30:00Z',
-      sender: 'recruiter@emineon.com',
-      recipient: candidate.email,
-      status: 'read'
-    },
-    {
-      id: '2',
-      type: 'email',
-      direction: 'inbound',
-      subject: `Re: ${candidate.currentRole} Position - Interview Invitation`,
-      content: 'Thank you for reaching out! I\'m definitely interested in learning more about this opportunity. The role sounds very exciting and aligns well with my career goals. I\'d love to schedule a call to discuss this further.',
-      timestamp: '2024-01-15T14:45:00Z',
-      sender: candidate.email,
-      recipient: 'recruiter@emineon.com',
-      status: 'replied'
-    },
-    {
-      id: '3',
-      type: 'linkedin',
-      direction: 'outbound',
-      content: `Hi ${candidate.firstName}, I noticed your impressive background in ${candidate.skills[0] || 'your field'}. We have some exciting opportunities that might interest you. Would you be open to a brief conversation?`,
-      timestamp: '2024-01-10T09:15:00Z',
-      sender: 'LinkedIn Recruiter',
-      recipient: `${candidate.firstName} ${candidate.lastName}`,
-      status: 'read'
-    },
-    {
-      id: '4',
-      type: 'whatsapp',
-      direction: 'inbound',
-      content: 'Hi! Just wanted to confirm our interview scheduled for tomorrow at 2 PM. Looking forward to speaking with you!',
-      timestamp: '2024-01-16T16:20:00Z',
-      sender: `${candidate.firstName} ${candidate.lastName}`,
-      recipient: 'Recruiter',
-      status: 'delivered'
-    },
-    {
-      id: '5',
-      type: 'phone',
-      direction: 'outbound',
-      content: 'Phone call - Initial screening discussion (Duration: 25 minutes)',
-      timestamp: '2024-01-12T11:00:00Z',
-      sender: 'Recruiter',
-      recipient: `${candidate.firstName} ${candidate.lastName}`,
-      status: 'delivered'
-    }
-  ];
 
-  const filteredCommunications = mockCommunications.filter(comm => {
+  const filteredCommunications = communications.filter(comm => {
     const matchesFilter = communicationFilter === 'all' || comm.type === communicationFilter;
     const matchesSearch = communicationSearch === '' || 
       comm.content.toLowerCase().includes(communicationSearch.toLowerCase()) ||
@@ -306,6 +275,32 @@ export function CandidateDrawer({
       comm.sender.toLowerCase().includes(communicationSearch.toLowerCase());
     return matchesFilter && matchesSearch;
   });
+
+  // Compose send handler (UI-only for now, integration added later)
+  const handleSendMessage = () => {
+    const channel = communicationFilter === 'all' ? 'email' : communicationFilter;
+    if (!composeText.trim()) return;
+    const now = new Date();
+    const msg: CommunicationMessage = {
+      id: `${now.getTime()}`,
+      type: channel,
+      direction: 'outbound',
+      subject: channel === 'email' && composeSubject.trim() ? composeSubject.trim() : undefined,
+      content: composeText.trim(),
+      timestamp: now.toISOString(),
+      sender: 'recruiter@emineon.com',
+      recipient:
+        channel === 'email' ? candidate.email :
+        channel === 'phone' ? candidate.phone :
+        `${candidate.firstName} ${candidate.lastName}`,
+      status: 'sent'
+    };
+    setCommunications(prev => [msg, ...prev]);
+    setComposeText('');
+    if (channel === 'email') setComposeSubject('');
+    // Focus back to input
+    setTimeout(() => composeInputRef.current?.focus(), 0);
+  };
 
   const tabs = [
     { id: 'overview', label: 'Overview', icon: FileText },
@@ -641,12 +636,12 @@ export function CandidateDrawer({
                   {/* Communication Stats - Smaller version */}
                   <div className="grid grid-cols-5 gap-2 mb-4">
                     {[
-                      { type: 'email', count: mockCommunications.filter(c => c.type === 'email').length, color: 'bg-blue-500', icon: Mail },
-                      { type: 'linkedin', count: mockCommunications.filter(c => c.type === 'linkedin').length, color: 'bg-blue-700', icon: LinkIcon },
-                      { type: 'whatsapp', count: mockCommunications.filter(c => c.type === 'whatsapp').length, color: 'bg-green-500', icon: MessageSquare },
-                      { type: 'phone', count: mockCommunications.filter(c => c.type === 'phone').length, color: 'bg-purple-500', icon: Phone },
-                      { type: 'sms', count: mockCommunications.filter(c => c.type === 'sms').length, color: 'bg-gray-500', icon: MessageCircle }
-                    ].map((stat) => {
+                      { type: 'email', count: communications.filter((c: CommunicationMessage) => c.type === 'email').length, color: 'bg-blue-500', icon: Mail },
+                      { type: 'linkedin', count: communications.filter((c: CommunicationMessage) => c.type === 'linkedin').length, color: 'bg-blue-700', icon: LinkIcon },
+                      { type: 'whatsapp', count: communications.filter((c: CommunicationMessage) => c.type === 'whatsapp').length, color: 'bg-green-500', icon: MessageSquare },
+                      { type: 'phone', count: communications.filter((c: CommunicationMessage) => c.type === 'phone').length, color: 'bg-purple-500', icon: Phone },
+                      { type: 'sms', count: communications.filter((c: CommunicationMessage) => c.type === 'sms').length, color: 'bg-gray-500', icon: MessageCircle }
+                    ].map((stat: any) => {
                       const IconComponent = stat.icon;
                       return (
                         <button
@@ -667,7 +662,7 @@ export function CandidateDrawer({
                   </div>
                 </div>
 
-                {/* Communication Timeline */}
+                {/* Communication Timeline + In-drawer chat */}
                 <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-soft">
                   <div className="space-y-3">
                     {filteredCommunications.length === 0 ? (
@@ -747,6 +742,47 @@ export function CandidateDrawer({
                   </div>
                 </div>
 
+                {/* In-drawer composer */}
+                <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-soft">
+                  <h4 className="font-semibold text-gray-900 mb-3 text-sm">Compose ({communicationFilter === 'all' ? 'email' : communicationFilter})</h4>
+                  { (communicationFilter === 'all' || communicationFilter === 'email') && (
+                    <input
+                      value={composeSubject}
+                      onChange={(e)=>setComposeSubject(e.target.value)}
+                      placeholder="Subject"
+                      className="w-full mb-2 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm"
+                    />
+                  )}
+                  <textarea
+                    ref={composeInputRef}
+                    value={composeText}
+                    onChange={(e)=>setComposeText(e.target.value)}
+                    rows={3}
+                    placeholder={
+                      communicationFilter === 'phone'
+                        ? 'Log a phone call…'
+                        : communicationFilter === 'sms'
+                          ? 'Write an SMS…'
+                          : `Write a ${communicationFilter === 'all' ? 'message' : communicationFilter}…`
+                    }
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm"
+                  />
+                  <div className="flex items-center justify-between mt-2">
+                    <div className="text-xs text-gray-500">
+                      To: {(
+                        communicationFilter === 'phone' || communicationFilter === 'sms'
+                      ) ? candidate.phone : (candidate.email || `${candidate.firstName} ${candidate.lastName}`)}
+                    </div>
+                    <button
+                      onClick={handleSendMessage}
+                      disabled={!composeText.trim()}
+                      className="inline-flex items-center px-3 py-1.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors text-sm disabled:opacity-50"
+                    >
+                      <Send className="h-3 w-3 mr-1" /> Send
+                    </button>
+                  </div>
+                </div>
+
                 {/* Quick Actions for Communication */}
                 <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-soft">
                   <h4 className="font-semibold text-gray-900 mb-3 text-sm">Quick Actions</h4>
@@ -823,19 +859,15 @@ export function CandidateDrawer({
                         <div className="flex items-center space-x-3">
                           <FileText className="h-8 w-8 text-red-500" />
                           <div>
-                            <p className="font-medium text-gray-900">Resume.pdf</p>
-                            <p className="text-sm text-gray-500">Uploaded 2 days ago</p>
+                            <p className="font-medium text-gray-900">Resume</p>
+                            <p className="text-sm text-gray-500">From candidate profile</p>
                           </div>
                         </div>
                         <div className="flex items-center space-x-2">
-                          <button className="p-2 text-gray-400 hover:text-gray-600 transition-colors">
+                          <a href={candidate.resumeUrl} target="_blank" rel="noreferrer" className="p-2 text-gray-400 hover:text-gray-600 transition-colors">
                             <ExternalLink className="h-4 w-4" />
-                          </button>
-                          <a
-                            href={candidate.resumeUrl}
-                            download
-                            className="p-2 text-gray-400 hover:text-gray-600 transition-colors"
-                          >
+                          </a>
+                          <a href={candidate.resumeUrl} download className="p-2 text-gray-400 hover:text-gray-600 transition-colors">
                             <Download className="h-4 w-4" />
                           </a>
                         </div>
@@ -844,9 +876,38 @@ export function CandidateDrawer({
                     <div className="text-center py-8 text-gray-500">
                       <FileText className="h-12 w-12 mx-auto mb-4 text-gray-300" />
                       <p className="text-sm">No additional documents uploaded</p>
-                      <button className="mt-2 text-sm text-primary-600 hover:text-primary-700">
+                      <label className="mt-2 inline-flex items-center px-3 py-1.5 text-sm text-white bg-primary-600 hover:bg-primary-700 rounded-lg cursor-pointer">
+                        <input
+                          type="file"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const form = new FormData();
+                            form.append('file', file);
+                            form.append('candidateId', candidate.id);
+                            form.append('metadata', JSON.stringify({ category: 'documents' }));
+                            try {
+                              const res = await fetch('/api/files/upload', { method: 'POST', body: form });
+                              const json = await res.json();
+                              if (!res.ok || !json?.success) throw new Error(json?.error || 'Upload failed');
+                              // Append to documents list in UI
+                              setCommunications((prev)=>prev); // no-op to keep React happy
+                              alert('Document uploaded');
+                            } catch (err) {
+                              console.error(err);
+                              alert('Failed to upload document');
+                            } finally {
+                              e.currentTarget.value = '';
+                            }
+                          }}
+                        />
                         Upload document
-                      </button>
+                      </label>
+                      {/* List recent candidate documents */}
+                      <div className="mt-4 text-left max-h-40 overflow-y-auto">
+                        <CandidateDocuments candidateId={candidate.id} />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -946,3 +1007,43 @@ export function CandidateDrawer({
     </div>
   );
 } 
+
+// Lightweight client component to list candidate documents from Vercel Blob by prefix
+function CandidateDocuments({ candidateId }: { candidateId: string }) {
+  const [files, setFiles] = React.useState<Array<{ url: string; name: string }>>([]);
+  const [loading, setLoading] = React.useState(false);
+  React.useEffect(() => {
+    let ignore = false;
+    (async () => {
+      try {
+        setLoading(true);
+        // Heuristic: list 'documents' category via public index endpoint if available in future
+        // For now, try to fetch a JSON index if exposed; otherwise no-op
+        const res = await fetch(`/api/files/list?category=documents&candidateId=${candidateId}`).catch(() => null as any);
+        if (!res || !res.ok) return;
+        const data = await res.json();
+        if (!ignore && Array.isArray(data?.files)) {
+          setFiles(data.files.map((f: any) => ({ url: f.url, name: f.fileName || 'document' })));
+        }
+      } catch {
+        // ignore
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    })();
+    return () => { ignore = true; };
+  }, [candidateId]);
+
+  if (loading) return <div className="text-xs text-gray-500">Loading documents…</div>;
+  if (files.length === 0) return null;
+  return (
+    <ul className="space-y-2">
+      {files.map((f, idx) => (
+        <li key={idx} className="flex items-center justify-between text-sm">
+          <span className="truncate mr-2">{f.name}</span>
+          <a href={f.url} target="_blank" rel="noreferrer" className="text-primary-600 hover:text-primary-700">Open</a>
+        </li>
+      ))}
+    </ul>
+  );
+}

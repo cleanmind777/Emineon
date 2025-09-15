@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
+import { indexProjectById } from '@/lib/ai/search-index';
 
 // Schema for creating a new project
 const createProjectSchema = z.object({
@@ -126,6 +127,8 @@ export async function GET(request: NextRequest) {
       prisma.project.count({ where })
     ]);
 
+    // @ts-ignore
+    (NextResponse as any).revalidateTag?.('projects:list');
     return NextResponse.json({
       projects,
       pagination: {
@@ -175,7 +178,7 @@ export async function POST(request: NextRequest) {
       });
 
       // Create individual job records for each position
-      const jobsToCreate = [];
+      const jobsToCreate = [] as any[];
       for (const position of jobPositions) {
         // Create multiple jobs if count > 1
         for (let i = 0; i < position.count; i++) {
@@ -291,6 +294,9 @@ export async function POST(request: NextRequest) {
       });
     });
 
+    // Incremental indexing (non-blocking)
+    indexProjectById(result.id).catch(err => console.error('Index project failed:', err));
+    try { const { revalidateTag } = await import('next/cache'); revalidateTag('projects:list'); revalidateTag(`project:${result.id}`); } catch {}
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     if (error instanceof z.ZodError) {

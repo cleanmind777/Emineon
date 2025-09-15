@@ -1,11 +1,15 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["typedSql"]
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+// Enable Prisma preview feature for TypedSQL
+/// @experimental typedSql
 
 model Candidate {
   id                    String            @id @default(cuid())
@@ -101,6 +105,11 @@ model Candidate {
   jobMatches            CandidateJobMatch[]
 
   @@map("candidates")
+  @@index([createdAt])
+  @@index([lastUpdated])
+  @@index([status])
+  @@index([currentLocation])
+  @@index([currentTitle])
 }
 
 model Job {
@@ -161,6 +170,7 @@ model Job {
   @@index([projectId])
   @@index([clientId])
   @@map("jobs")
+  @@index([createdAt])
 }
 
 model Project {
@@ -238,6 +248,11 @@ model Project {
   activities            ProjectActivity[]     // Activity log
   documents             ProjectDocument[]     // Related documents
   candidates            ProjectCandidate[]    // Candidates associated with project
+  // Back-relations
+  activityTasks         ActivityTask[]
+  meetingEvents         MeetingEvent[]
+  clientReferences      ClientReference[]
+  knowledgeDocuments    KnowledgeDocument[]
   
   @@index([status])
   @@index([urgencyLevel])
@@ -1001,6 +1016,89 @@ model ClientNotification {
   @@map("client_notifications")
 }
 
+// CRM core: activities/tasks and meetings for Activities & Comms
+model ActivityTask {
+  id          String   @id @default(cuid())
+  clientId    String?
+  projectId   String?
+  title       String
+  description String?
+  dueDate     DateTime?
+  status      TaskStatus  @default(OPEN)
+  priority    ProjectPriority @default(MEDIUM)
+  ownerEmail  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  client      Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([clientId])
+  @@index([projectId])
+  @@map("activity_tasks")
+}
+
+model MeetingEvent {
+  id          String   @id @default(cuid())
+  clientId    String?
+  projectId   String?
+  title       String
+  description String?
+  startsAt    DateTime
+  endsAt      DateTime?
+  location    String?
+  organizer   String?
+  attendees   String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  client      Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([startsAt])
+  @@index([clientId])
+  @@map("meeting_events")
+}
+
+// CRM deals/opportunities (for Pipeline & Deals Kanban)
+model Opportunity {
+  id           String   @id @default(cuid())
+  clientId     String?
+  name         String
+  value        Int?     // minor units, e.g. cents
+  currency     String?  @default("EUR")
+  probability  Int?     // 0-100
+  stage        OpportunityStage @default(LEAD)
+  ownerEmail   String?
+  nextStep     String?
+  closeDate    DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  client       Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  @@index([stage])
+  @@index([clientId])
+  @@map("opportunities")
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+enum OpportunityStage {
+  LEAD
+  QUALIFIED
+  PROPOSAL
+  SHORTLIST
+  NEGOTIATION
+  WON
+  LOST
+}
+
 enum NotificationType {
   INFO
   SUCCESS
@@ -1032,8 +1130,102 @@ model Client {
   activities           ClientActivity[]
   stages               PipelineStage[]
   notifications        ClientNotification[]
+  references           ClientReference[]
+  // Back-relations
+  activityTasks        ActivityTask[]
+  meetingEvents        MeetingEvent[]
+  opportunities        Opportunity[]
+  knowledgeDocuments   KnowledgeDocument[]
 
   @@map("clients")
+}
+
+// Client References for case studies and references
+model ClientReference {
+  id                   String   @id @default(cuid())
+  clientId             String?
+  projectId            String?
+  clientName           String
+  anonymizedLabel      String?
+  logoPermission       Boolean  @default(false)
+
+  industryVertical     String?
+  subvertical          String?
+  region               String?
+  sizeBracket          String?
+
+  services             String[]
+  capabilities         String[]
+  techStack            String[]
+
+  timeframeStart       DateTime?
+  timeframeEnd         DateTime?
+  durationMonths       Int?
+
+  quoteText            String?
+  quoteAuthor          String?
+  quotePermission      Boolean  @default(false)
+  referenceContactPermission Boolean @default(false)
+
+  confidentialityLevel ConfidentialityLevel @default(PUBLIC)
+  languages            String[]
+  ownerEmail           String?
+  lastReviewDate       DateTime?
+  expiryDate           DateTime?
+  status               ReferenceStatus @default(DRAFT)
+
+  proofSheetUrl        String?
+  narrativeUrl         String?
+  slidesUrl            String?
+  evidenceLinks        String[]
+
+  sourceUrl            String?
+  extractedText        String?
+
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  client               Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  project              Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  outcomes             ClientReferenceOutcome[]
+
+  @@index([clientId])
+  @@index([projectId])
+  @@index([status])
+  @@index([timeframeStart])
+  @@index([timeframeEnd])
+  @@map("client_references")
+}
+
+model ClientReferenceOutcome {
+  id           String  @id @default(cuid())
+  referenceId  String
+  metric       String
+  baseline     String?
+  achieved     String?
+  delta        String?
+  method       String?
+  measurementWindow String?
+
+  reference    ClientReference @relation(fields: [referenceId], references: [id], onDelete: Cascade)
+
+  @@index([referenceId])
+  @@map("client_reference_outcomes")
+}
+
+enum ConfidentialityLevel {
+  PUBLIC
+  NAMED_NO_LOGO
+  ANONYMOUS
+  INTERNAL_ONLY
+}
+
+enum ReferenceStatus {
+  DRAFT
+  LEGAL_APPROVED
+  LIVE
+  RESTRICTED
+  EXPIRED
 }
 
 model User {
@@ -1095,6 +1287,57 @@ model CompetenceFileTemplate {
   competenceFiles   CompetenceFile[]
   
   @@map("competence_file_templates")
+}
+
+// Knowledge base: documents and team posts
+model KnowledgeDocument {
+  id           String   @id @default(cuid())
+  title        String
+  summary      String?
+  url          String?
+  content      String?   // optional rich text/HTML/markdown
+  tags         String[]
+  industry     String?
+  clientId     String?
+  projectId    String?
+  type         KnowledgeType @default(CASE_STUDY)
+  isFeatured   Boolean  @default(false)
+  createdBy    String?
+  updatedBy    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  client       Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  project      Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([clientId])
+  @@index([projectId])
+  @@index([type])
+  @@index([createdAt])
+  @@index([updatedAt])
+  @@map("knowledge_documents")
+}
+
+model TeamPost {
+  id           String   @id @default(cuid())
+  title        String
+  content      String
+  tags         String[]
+  authorEmail  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("team_posts")
+}
+
+enum KnowledgeType {
+  CASE_STUDY
+  CLIENT_REFERENCE
+  PROJECT_REFERENCE
+  TEMPLATE
+  WHITEPAPER
+  PLAYBOOK
+  OTHER
 }
 
 model CompetenceFile {
@@ -1236,4 +1479,30 @@ model CandidateJobMatch {
   // Ensure one match record per candidate-job pair
   @@unique([candidateId, jobId])
   @@map("candidate_job_matches")
+}
+
+// Unified search index for cross-entity natural language search
+enum SearchSourceType {
+  CANDIDATE
+  JOB
+  PROJECT
+  CLIENT
+}
+
+model SearchDocument {
+  id          String           @id @default(cuid())
+  sourceType  SearchSourceType
+  sourceId    String
+  title       String?
+  text        String
+  html        String?
+  metadata    Json?
+  permissions Json?
+  embedding   Json?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([sourceType, sourceId])
+  @@index([sourceType, sourceId])
+  @@map("search_documents")
 }

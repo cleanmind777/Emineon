@@ -140,3 +140,8 @@ export async function GET() {
     timestamp: new Date().toISOString(),
   });
 } 
+
+// List candidate documents by prefix
+export async function DELETE() {
+  return NextResponse.json({ error: 'Not implemented' }, { status: 405 });
+}

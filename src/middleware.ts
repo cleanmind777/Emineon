@@ -1,6 +1,13 @@
 import { authMiddleware } from '@clerk/nextjs';
 import { NextResponse } from 'next/server';
 
+const devPublicExtras = process.env.NODE_ENV === 'development'
+  ? [
+      '/api/ai/search',
+      '/api/ai/search/reindex',
+    ]
+  : [];
+
 export default authMiddleware({
   // Public routes that don't require authentication
   publicRoutes: [
@@ -15,6 +22,8 @@ export default authMiddleware({
     '/outlook-addin/(.*)',
     '/api/projects/parse-email',
     '/api/ai/candidate-matching', // For demo purposes
+    '/api/candidates', // Temporarily public for debugging
+    ...devPublicExtras,
   ],
 
   // Routes that are ignored by Clerk (no auth check at all)

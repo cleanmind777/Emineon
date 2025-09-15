@@ -56,6 +56,11 @@ export function transformCandidateForAlgolia(candidate: any) {
     source: candidate.source,
     createdAt: candidate.createdAt,
     lastUpdated: candidate.lastUpdated,
+    // Scoring fields
+    matchingScore: candidate.matchingScore,
+    culturalFitScore: candidate.culturalFitScore,
+    clientRating: candidate.clientRating,
+    rating: candidate.matchingScore || candidate.culturalFitScore || 3.5,
     // Searchable text fields
     _searchableText: [
       candidate.firstName,

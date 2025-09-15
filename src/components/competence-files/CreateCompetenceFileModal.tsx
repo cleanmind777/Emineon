@@ -121,15 +121,35 @@ export function CreateCompetenceFileModal({
         throw new Error('Authentication token not available');
       }
 
+      // FAST PATH: locally extract text first, then parse via JSON (avoids slow file upload to OpenAI)
       const formData = new FormData();
-      formData.append('file', files[0]);
+      files.forEach((file) => formData.append('files', file));
 
-      const response = await fetch('/api/competence-files/parse-resume', {
+      const extractRes = await fetch('/api/files/extract-text', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`
         },
         body: formData
+      });
+
+      if (!extractRes.ok) {
+        const errorText = await extractRes.text();
+        throw new Error(errorText || `Extraction failed: ${extractRes.status}`);
+      }
+
+      const extracted = await extractRes.json();
+      const combinedText = extracted.texts ? extracted.texts.join('\n\n') : extracted.text || '';
+      if (!combinedText.trim()) throw new Error('No text could be extracted from the uploaded files');
+
+      // Now pass text to parse-resume (fast JSON path)
+      const response = await fetch('/api/competence-files/parse-resume', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ text: combinedText })
       });
 
       if (!response.ok) {

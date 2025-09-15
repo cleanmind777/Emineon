@@ -3,7 +3,7 @@
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/Button';
 import { useUser, useOrganization } from '@clerk/nextjs';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { 
   Users, 
   Briefcase, 
@@ -188,185 +188,218 @@ export default function Dashboard() {
     day: 'numeric'
   });
 
-  // Sample urgent items that need immediate attention
-  const urgentItems: UrgentItem[] = [
-    {
-      id: '1',
-      type: 'sla_breach',
-      title: 'SLA Breach Alert',
-      description: 'Senior React Developer role is 3 days overdue',
-      priority: 'critical',
-      client: 'TechCorp',
-      job: 'Senior React Developer',
-      action: 'Review pipeline',
-      href: '/jobs/1'
-    },
-    {
-      id: '2',
-      type: 'interview_today',
-      title: 'Interview in 2 hours',
-      description: 'Sarah Chen - Technical Interview',
-      priority: 'high',
-      dueTime: '2:00 PM',
-      candidate: 'Sarah Chen',
-      job: 'Frontend Developer',
-      action: 'Prepare interview',
-      href: '/interviews/1'
-    },
-    {
-      id: '3',
-      type: 'candidate_waiting',
-      title: 'Candidate awaiting feedback',
-      description: 'Michael Rodriguez completed assessment 3 days ago',
-      priority: 'high',
-      candidate: 'Michael Rodriguez',
-      job: 'Product Manager',
-      action: 'Provide feedback',
-      href: '/candidates/2'
-    },
-    {
-      id: '4',
-      type: 'follow_up_overdue',
-      title: 'Client follow-up overdue',
-      description: 'DataTech - Final decision pending for 5 days',
-      priority: 'medium',
-      client: 'DataTech',
-      job: 'Data Scientist',
-      action: 'Contact client',
-      href: '/clients/3'
-    }
-  ];
+  // Urgent items derived from live data
+  const [urgentItems, setUrgentItems] = useState<UrgentItem[]>([]);
 
-  // Priority jobs that need attention
-  const priorityJobs: PriorityJob[] = [
-    {
-      id: '1',
-      title: 'Senior React Developer',
-      client: 'TechCorp',
-      status: 'urgent',
-      daysToSLA: -3,
-      candidatesInPipeline: 8,
-      lastActivity: '2 days ago',
-      bottleneck: 'Client feedback pending',
-      nextAction: 'Follow up with client'
-    },
-    {
-      id: '2',
-      title: 'Product Manager',
-      client: 'StartupCo',
-      status: 'at_risk',
-      daysToSLA: 2,
-      candidatesInPipeline: 4,
-      lastActivity: '1 day ago',
-      bottleneck: 'Technical assessment',
-      nextAction: 'Schedule assessments'
-    },
-    {
-      id: '3',
-      title: 'Data Scientist',
-      client: 'DataTech',
-      status: 'stalled',
-      daysToSLA: 7,
-      candidatesInPipeline: 2,
-      lastActivity: '5 days ago',
-      bottleneck: 'No new candidates',
-      nextAction: 'Source candidates'
-    },
-    {
-      id: '4',
-      title: 'UX Designer',
-      client: 'DesignCorp',
-      status: 'on_track',
-      daysToSLA: 12,
-      candidatesInPipeline: 6,
-      lastActivity: 'Today',
-      nextAction: 'Review applications'
-    }
-  ];
+  // Priority jobs derived from live data
+  const [priorityJobs, setPriorityJobs] = useState<PriorityJob[]>([]);
 
-  // Recent activity feed
-  const recentActivity: RecentActivity[] = [
-    {
-      id: '1',
-      type: 'candidate_applied',
-      title: 'New application received',
-      description: 'Emma Wilson applied for UX Designer',
-      time: '15 minutes ago',
-      candidate: 'Emma Wilson',
-      job: 'UX Designer',
-      href: '/candidates/5'
-    },
-    {
-      id: '2',
-      type: 'interview_completed',
-      title: 'Interview completed',
-      description: 'Technical interview with Alex Thompson',
-      time: '2 hours ago',
-      candidate: 'Alex Thompson',
-      job: 'Senior React Developer',
-      href: '/interviews/2'
-    },
-    {
-      id: '3',
-      type: 'offer_sent',
-      title: 'Offer sent',
-      description: 'Job offer sent to Maria Gonzalez',
-      time: '4 hours ago',
-      candidate: 'Maria Gonzalez',
-      job: 'Product Manager',
-      href: '/offers/1'
-    },
-    {
-      id: '4',
-      type: 'client_feedback',
-      title: 'Client feedback received',
-      description: 'TechCorp provided feedback on 3 candidates',
-      time: '6 hours ago',
-      client: 'TechCorp',
-      job: 'Senior React Developer',
-      href: '/jobs/1'
-    }
-  ];
+  // Recent activity feed from live data
+  const [recentActivity, setRecentActivity] = useState<RecentActivity[]>([]);
+  const criticalCount = useMemo(() => urgentItems.filter(item => item.priority === 'critical').length, [urgentItems]);
 
-  // Performance metrics
-  const performanceStats: QuickStat[] = [
-    {
-      label: 'Active Jobs',
-      value: 12,
-      change: '+3',
-      changeType: 'positive',
-      icon: Briefcase,
-      color: 'blue',
-      href: '/jobs'
-    },
-    {
-      label: 'Candidates in Pipeline',
-      value: 47,
-      change: '+8',
-      changeType: 'positive',
-      icon: Users,
-      color: 'green',
-      href: '/candidates'
-    },
-    {
-      label: 'Avg. Time to Fill',
-      value: '18d',
-      change: '-2d',
-      changeType: 'positive',
-      icon: Timer,
-      color: 'purple',
-      href: '/analytics'
-    },
-    {
-      label: 'This Week Placements',
-      value: 3,
-      change: '+1',
-      changeType: 'positive',
-      icon: Handshake,
-      color: 'orange',
-      href: '/reports'
-    }
-  ];
+  // Performance metrics (live, UI preserved)
+  const [performanceStats, setPerformanceStats] = useState<QuickStat[]>([
+    { label: 'Active Jobs', value: '—', icon: Briefcase, color: 'blue', href: '/jobs' },
+    { label: 'Candidates in Pipeline', value: '—', icon: Users, color: 'green', href: '/candidates' },
+    { label: 'Avg. Time to Fill', value: '—', icon: Timer, color: 'purple', href: '/analytics' },
+    { label: 'This Week Placements', value: '—', icon: Handshake, color: 'orange', href: '/reports' }
+  ]);
+  const [criticalOnly, setCriticalOnly] = useState(false);
+
+  useEffect(() => {
+    const loadDashboard = async () => {
+      try {
+        const res = await fetch('/api/jobs?limit=200');
+        if (!res.ok) return;
+        const data = await res.json();
+        const jobs: any[] = data?.jobs || [];
+
+        const normalizeStatus = (s: any) => (typeof s === 'string' ? s.toUpperCase() : '');
+        const activeJobs = jobs.filter(j => normalizeStatus(j.status) === 'ACTIVE').length;
+
+        const totalApplications = jobs.reduce((sum, j) => {
+          const apps = Array.isArray(j.applications) ? j.applications : [];
+          const count = j._count?.applications || apps.length || 0;
+          return sum + count;
+        }, 0);
+
+        const now = new Date();
+        const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+        const hiresThisWeek = jobs.reduce((sum, j) => {
+          const apps = Array.isArray(j.applications) ? j.applications : [];
+          const hires = apps.filter((a: any) => normalizeStatus(a.status) === 'HIRED' && a.updatedAt && new Date(a.updatedAt) >= weekAgo).length;
+          return sum + hires;
+        }, 0);
+
+        const closedJobs = jobs.filter(j => normalizeStatus(j.status) === 'CLOSED');
+        let avgDays = 0;
+        if (closedJobs.length > 0) {
+          const days = closedJobs.map((j: any) => {
+            const start = new Date(j.createdAt).getTime();
+            const end = new Date(j.updatedAt || j.createdAt).getTime();
+            return Math.max(0, (end - start) / (1000 * 60 * 60 * 24));
+          });
+          avgDays = days.reduce((a: number, b: number) => a + b, 0) / days.length;
+        } else if (jobs.length > 0) {
+          const days = jobs.map((j: any) => {
+            const start = new Date(j.createdAt).getTime();
+            return Math.max(0, (now.getTime() - start) / (1000 * 60 * 60 * 24));
+          });
+          avgDays = days.reduce((a: number, b: number) => a + b, 0) / days.length;
+        }
+
+        setPerformanceStats([
+          { label: 'Active Jobs', value: activeJobs, icon: Briefcase, color: 'blue', href: '/jobs' },
+          { label: 'Candidates in Pipeline', value: totalApplications, icon: Users, color: 'green', href: '/candidates' },
+          { label: 'Avg. Time to Fill', value: `${Math.round(avgDays)}d`, icon: Timer, color: 'purple', href: '/analytics' },
+          { label: 'This Week Placements', value: hiresThisWeek, icon: Handshake, color: 'orange', href: '/reports' }
+        ]);
+
+        // Helper to format relative time
+        const relativeTime = (dateStr: string | Date) => {
+          const d = typeof dateStr === 'string' ? new Date(dateStr) : dateStr;
+          const diffMs = now.getTime() - d.getTime();
+          const mins = Math.floor(diffMs / 60000);
+          if (mins < 60) return `${mins} min ago`;
+          const hrs = Math.floor(mins / 60);
+          if (hrs < 24) return `${hrs} ${hrs === 1 ? 'hour' : 'hours'} ago`;
+          const days = Math.floor(hrs / 24);
+          return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+        };
+
+        // Compute Priority Jobs
+        const prioJobs: PriorityJob[] = jobs.map((j: any) => {
+          const deadline = j.slaDeadline ? new Date(j.slaDeadline) : null;
+          const daysToSLA = deadline ? Math.ceil((deadline.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)) : 999;
+          const apps = Array.isArray(j.applications) ? j.applications : [];
+          const candidatesInPipeline = j._count?.applications || apps.length || 0;
+          const lastUpdate = apps.reduce((acc: Date | null, a: any) => {
+            const u = a.updatedAt ? new Date(a.updatedAt) : null;
+            return !acc || (u && u > acc) ? u : acc;
+          }, null as Date | null);
+          let status: PriorityJob['status'] = 'on_track';
+          if (daysToSLA < 0) status = 'urgent';
+          else if (daysToSLA <= 3) status = 'at_risk';
+          else if (candidatesInPipeline === 0) status = 'stalled';
+          const nextAction = status === 'urgent' ? 'Escalate to client' : status === 'at_risk' ? 'Schedule interviews' : status === 'stalled' ? 'Source candidates' : 'Review applications';
+          return {
+            id: j.id,
+            title: j.title,
+            client: j.client?.name || 'Client',
+            status,
+            daysToSLA: isFinite(daysToSLA) ? daysToSLA : 0,
+            candidatesInPipeline,
+            lastActivity: lastUpdate ? relativeTime(lastUpdate) : 'No activity',
+            bottleneck: status === 'stalled' ? 'No candidates yet' : undefined,
+            nextAction,
+          };
+        }).sort((a, b) => a.daysToSLA - b.daysToSLA).slice(0, 6);
+        setPriorityJobs(prioJobs);
+
+        // Compute Urgent Items
+        const urgent: UrgentItem[] = [];
+        jobs.forEach((j: any) => {
+          const deadline = j.slaDeadline ? new Date(j.slaDeadline) : null;
+          if (normalizeStatus(j.status) === 'ACTIVE' && deadline && now > deadline) {
+            const overdueDays = Math.ceil((now.getTime() - deadline.getTime()) / (1000 * 60 * 60 * 24));
+            urgent.push({
+              id: `sla-${j.id}`,
+              type: 'sla_breach',
+              title: 'SLA Breach',
+              description: `${j.title} is ${overdueDays}d overdue`,
+              priority: overdueDays > 3 ? 'critical' : 'high',
+              client: j.client?.name,
+              job: j.title,
+              action: 'Review pipeline',
+              href: `/jobs/${j.id}`,
+            });
+          }
+          const apps = Array.isArray(j.applications) ? j.applications : [];
+          const lastUpdate = apps.reduce((acc: Date | null, a: any) => {
+            const u = a.updatedAt ? new Date(a.updatedAt) : null;
+            return !acc || (u && u > acc) ? u : acc;
+          }, null as Date | null);
+          if (normalizeStatus(j.status) === 'ACTIVE' && lastUpdate && (now.getTime() - lastUpdate.getTime()) > 5 * 24 * 60 * 60 * 1000) {
+            urgent.push({
+              id: `follow-${j.id}`,
+              type: 'follow_up_overdue',
+              title: 'Follow-up overdue',
+              description: `${j.title} has no updates for ${relativeTime(new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000)).replace(' ago','')}`,
+              priority: 'medium',
+              client: j.client?.name,
+              job: j.title,
+              action: 'Contact client',
+              href: `/jobs/${j.id}`,
+            });
+          }
+          const waiting = apps.find((a: any) => normalizeStatus(a.status) === 'INTERVIEWED');
+          if (waiting) {
+            urgent.push({
+              id: `wait-${waiting.id}`,
+              type: 'candidate_waiting',
+              title: 'Candidate awaiting feedback',
+              description: `${j.title}: interview completed`,
+              priority: 'high',
+              candidate: '',
+              job: j.title,
+              action: 'Provide feedback',
+              href: `/jobs/${j.id}`,
+            });
+          }
+        });
+        setUrgentItems(urgent.slice(0, 6));
+
+        // Recent Activity from applications across jobs
+        const activities: RecentActivity[] = [];
+        jobs.forEach((j: any) => {
+          const apps = Array.isArray(j.applications) ? j.applications : [];
+          apps.forEach((a: any) => {
+            const updated = a.updatedAt ? new Date(a.updatedAt) : null;
+            const created = a.createdAt ? new Date(a.createdAt) : null;
+            if (created) {
+              activities.push({
+                id: `app-${a.id}-c`,
+                type: 'candidate_applied',
+                title: 'New application',
+                description: `Application received for ${j.title}`,
+                time: relativeTime(created),
+                candidate: '',
+                job: j.title,
+                href: `/jobs/${j.id}`,
+              });
+            }
+            if (updated) {
+              const st = normalizeStatus(a.status);
+              const map: any = {
+                INTERVIEWED: 'interview_completed',
+                OFFER_EXTENDED: 'offer_sent',
+                REVIEWING: 'client_feedback',
+              };
+              const type = map[st];
+              if (type) {
+                activities.push({
+                  id: `app-${a.id}-u`,
+                  type,
+                  title: type === 'offer_sent' ? 'Offer sent' : type === 'interview_completed' ? 'Interview completed' : 'Client review update',
+                  description: `${j.title} status: ${st.replace('_',' ')}`,
+                  time: relativeTime(updated),
+                  job: j.title,
+                  href: `/jobs/${j.id}`,
+                });
+              }
+            }
+          });
+        });
+        activities.sort((a, b) => 0); // already relative; keep order of push
+        setRecentActivity(activities.slice(0, 12));
+      } catch (e) {
+        // leave defaults
+      }
+    };
+    loadDashboard();
+  }, []);
 
   const getUrgentItemIcon = (type: UrgentItem['type']) => {
     switch (type) {
@@ -496,24 +529,39 @@ export default function Dashboard() {
           <DashboardChatbox />
         </div>
 
-        {/* 🎯 URGENT ITEMS - Top Priority Section */}
+        {/* 🎯 ACTIONS FOR TODAY - Friendly, inviting section */}
         {urgentItems.length > 0 && (
           <div className="mb-8">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center space-x-2">
-                <Flame className="h-5 w-5 text-red-500" />
-                <h2 className="text-xl font-bold text-gray-900">Needs Immediate Attention</h2>
-                <span className="bg-red-100 text-red-800 text-xs font-medium px-2 py-1 rounded-full">
-                  {urgentItems.filter(item => item.priority === 'critical').length} critical
-                </span>
+                <ClipboardList className="h-5 w-5 text-primary-600" />
+                <h2 className="text-xl font-bold text-gray-900">Today's Action Plan</h2>
+                {/* Critical-only filter pill */}
+                <button
+                  type="button"
+                  onClick={() => setCriticalOnly(prev => !prev)}
+                  className={`text-xs font-medium px-2 py-1 rounded-full border transition-colors ${
+                    criticalOnly
+                      ? 'bg-red-600 text-white border-red-600'
+                      : criticalCount === 0
+                        ? 'bg-green-100 text-green-800 border-green-200'
+                        : 'bg-red-100 text-red-800 border-red-200'
+                  }`}
+                  aria-pressed={criticalOnly}
+                  aria-label="Toggle critical actions only"
+                >
+                  {criticalCount} critical
+                </button>
               </div>
-              <Button variant="outline" size="sm">
-                <Eye className="h-4 w-4 mr-2" />
-                View All
-              </Button>
+              <Link href="/jobs">
+                <Button variant="outline" size="sm">
+                  <Eye className="h-4 w-4 mr-2" />
+                  View All
+                </Button>
+              </Link>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {urgentItems.slice(0, 4).map((item) => {
+              {(criticalOnly ? urgentItems.filter(i => i.priority === 'critical') : urgentItems).slice(0, 4).map((item) => {
                 const Icon = getUrgentItemIcon(item.type);
                 return (
                   <Link key={item.id} href={item.href}>

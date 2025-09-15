@@ -118,3 +118,7 @@ logs
 .vercel
 open-puppeteer/
 .env.local.backup
+
+# Ignore env files
+.env*
+*.env*

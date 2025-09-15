@@ -60,13 +60,37 @@ export function AddExistingCandidateModal({
         },
       });
       
+      const text = await response.text();
+      let payload: any = {};
+      try {
+        payload = JSON.parse(text);
+      } catch (e) {
+        console.error('Failed to parse candidates JSON:', e, 'raw:', text);
+        throw new Error('Invalid response from server when fetching candidates');
+      }
+      
       if (response.ok) {
-        const data = await response.json();
-        setCandidates(data.candidates || []);
+        const list = payload?.data || payload?.candidates || [];
+        const normalized: Candidate[] = list.map((c: any) => ({
+          id: c.databaseId || c.id,
+          firstName: c.firstName ?? (typeof c.name === 'string' ? c.name.split(' ')[0] : ''),
+          lastName: c.lastName ?? (typeof c.name === 'string' ? c.name.split(' ').slice(1).join(' ') : ''),
+          email: c.email || '',
+          phone: c.phone || undefined,
+          currentTitle: c.currentTitle || c.current_role || undefined,
+          currentLocation: c.currentLocation || undefined,
+          technicalSkills: c.technicalSkills || [],
+          experienceYears: c.experienceYears || undefined,
+          summary: c.summary || '',
+          profileToken: c.profileToken || undefined,
+          status: c.status || undefined,
+          createdAt: c.createdAt || undefined,
+          lastUpdated: c.lastUpdated || undefined,
+        }));
+        setCandidates(normalized);
       } else {
-        const errorData = await response.json();
-        console.error('Failed to fetch candidates:', errorData);
-        alert(`Failed to fetch candidates: ${errorData.error || 'Unknown error'}`);
+        console.error('Failed to fetch candidates:', payload);
+        alert(`Failed to fetch candidates: ${payload?.error || payload?.message || 'Unknown error'}`);
       }
     } catch (error) {
       console.error('Error fetching candidates:', error);
@@ -136,13 +160,9 @@ export function AddExistingCandidateModal({
 
       console.log('Success! Added candidates:', result);
       
-      // Notify parent component
-      selectedCandidates.forEach(candidateId => {
-        const candidate = candidates.find(c => c.id === candidateId);
-        if (candidate) {
-          onCandidateAdded(candidate);
-        }
-      });
+      // Notify parent component (first candidate for immediate UI refresh)
+      const candidate = candidates.find(c => c.id === selectedCandidates[0]);
+      if (candidate) onCandidateAdded(candidate);
       
       // Close modal
       onClose();

@@ -9,10 +9,12 @@ const openai = new OpenAI({
 // Remove unused interfaces
 
 interface GenerationRequest {
-  candidateData: CandidateData;
-  jobDescription: JobDescription;
+  candidateData?: CandidateData;
+  jobDescription?: JobDescription;
+  knowledgeData?: { text: string; metadata?: Record<string, any>; language?: string };
   segmentType: string;
   existingContent?: string;
+  existingHtml?: string;
   enhancementAction?: string;
   order?: number;
 }
@@ -46,7 +48,21 @@ function mapSegmentTypeToSection(segmentType: string): string {
     'CERTIFICATIONS': 'CERTIFICATIONS',
     'LANGUAGES': 'LANGUAGES',
     'STATIC': 'AREAS OF EXPERTISE',
-    'DYNAMIC': 'TECHNICAL SKILLS'
+    'DYNAMIC': 'TECHNICAL SKILLS',
+    
+    // Knowledge/reference sections
+    'K_HEADER': 'K_HEADER',
+    'K_CLIENT_CONTEXT': 'K_CLIENT_CONTEXT',
+    'K_PROBLEM_TRIGGER': 'K_PROBLEM_TRIGGER',
+    'K_SCOPE_OBJECTIVES': 'K_SCOPE_OBJECTIVES',
+    'K_APPROACH_METHODS': 'K_APPROACH_METHODS',
+    'K_DELIVERABLES': 'K_DELIVERABLES',
+    'K_RESULTS': 'K_RESULTS',
+    'K_RISKS_MITIGATIONS': 'K_RISKS_MITIGATIONS',
+    'K_TEAM_EFFORT': 'K_TEAM_EFFORT',
+    'K_TIMELINE_BUDGET': 'K_TIMELINE_BUDGET',
+    'K_TESTIMONIAL': 'K_TESTIMONIAL',
+    'K_CONFIDENTIALITY_PERMISSIONS': 'K_CONFIDENTIALITY_PERMISSIONS',
   };
   
   // Check for exact matches first
@@ -127,6 +143,72 @@ function getJobContext(job: JobDescription): string {
   }
   
   return parts.length > 0 ? parts.join(' | ') : 'Not specified';
+}
+
+function getKnowledgeLanguageName(lang?: string): string {
+  return getLanguageName(lang);
+}
+
+function getKnowledgeContext(knowledge?: { text?: string; metadata?: any }): string {
+  if (!knowledge) return 'No knowledge text provided';
+  const meta = knowledge.metadata ? `\nMETADATA: ${JSON.stringify(knowledge.metadata, null, 2)}` : '';
+  return `SOURCE TEXT (verbatim, do not fabricate beyond this unless summarizing):\n${(knowledge.text || '').slice(0, 8000)}${meta}`;
+}
+
+// Extract section-specific excerpts from a structured knowledge paste
+function getKnowledgeExcerpt(knowledge?: KnowledgeInput, key?: string): string {
+  const raw = (knowledge?.text || '').replace(/\r/g, '\n');
+  if (!raw) return '';
+  const lines = raw.split(/\n/);
+  const headings = [
+    'CLIENT',
+    'CONTEXT',
+    'PROBLEM / OBJECTIVES',
+    'PROBLEM',
+    'OBJECTIVES',
+    'SCOPE',
+    'APPROACH & METHODS',
+    'DELIVERABLES',
+    'RESULTS',
+    'RISKS & MITIGATIONS',
+    'TEAM',
+    'REFERENCE CONTACT',
+    'CONFIDENTIALITY'
+  ];
+  const isHeading = (line: string) => {
+    const u = line.trim().toUpperCase();
+    return headings.some(h => u === h || u.startsWith(h + ' ') || u.startsWith(h + ':') || u.startsWith(h + ' ('));
+  };
+  // Build sections map by sweeping lines
+  let current: string | null = null;
+  const buckets: Record<string, string[]> = {};
+  for (const h of headings) buckets[h] = [];
+  for (const line of lines) {
+    if (isHeading(line)) {
+      const u = line.trim().toUpperCase();
+      const match = headings.find(h => u === h || u.startsWith(h + ' ') || u.startsWith(h + ':') || u.startsWith(h + ' ('));
+      current = match || null;
+      continue;
+    }
+    if (current) buckets[current].push(line);
+  }
+  const toBlock = (arr: string[]) => arr.join('\n').trim();
+  const slices: Record<string,string> = Object.fromEntries(headings.map(h => [h, toBlock(buckets[h])]));
+  switch ((key||'').toUpperCase()){
+    case 'K_HEADER': return [slices['CLIENT']||'', slices['REFERENCE CONTACT']||''].filter(Boolean).join('\n\n').trim();
+    case 'K_CLIENT_CONTEXT': return slices['CONTEXT']||slices['CLIENT']||'';
+    case 'K_PROBLEM_TRIGGER': return slices['PROBLEM / OBJECTIVES']||slices['PROBLEM']||'';
+    case 'K_SCOPE_OBJECTIVES': return slices['SCOPE']||slices['PROBLEM / OBJECTIVES']||'';
+    case 'K_APPROACH_METHODS': return slices['APPROACH & METHODS']||'';
+    case 'K_DELIVERABLES': return slices['DELIVERABLES']||'';
+    case 'K_RESULTS': return slices['RESULTS']||'';
+    case 'K_RISKS_MITIGATIONS': return slices['RISKS & MITIGATIONS']||'';
+    case 'K_TEAM_EFFORT': return slices['TEAM']||'';
+    case 'K_TIMELINE_BUDGET': return slices['SCOPE']||'';
+    case 'K_TESTIMONIAL': return slices['REFERENCE CONTACT']||'';
+    case 'K_CONFIDENTIALITY_PERMISSIONS': return slices['CONFIDENTIALITY']||'';
+    default: return '';
+  }
 }
 
 // Map short language codes to readable names
@@ -401,6 +483,136 @@ TRANSLATE ALL CONTENT including company names, job titles, responsibilities, ach
 Return ONLY the formatted experience entry in ${getLanguageName((job as any)?.language || language)}, no introductory text or explanations.`
 };
 
+// Knowledge/reference prompts aligned to the "gold standard" structure
+type KnowledgeInput = { text: string; metadata?: Record<string, any>; language?: string } | undefined;
+
+const KNOWLEDGE_PROMPTS: Record<string, (c?: CandidateData, j?: JobDescription, l?: string, k?: KnowledgeInput) => string> = {
+  'K_HEADER': (_c?: CandidateData, _j?: JobDescription, _l?: string, k?: KnowledgeInput) => `
+OUTPUT LANGUAGE: ${getKnowledgeLanguageName(k?.language)}
+STRICT:
+- Use ONLY facts present in SOURCE TEXT.
+- NEVER apologize or ask for more info.
+- If an element is missing, OMIT it (do not write placeholders).
+SECTION EXCERPT:\n${getKnowledgeExcerpt(k,'K_HEADER')}
+
+Produce a compact ID block, no prose, no placeholders:
+• Client: [name or anonymized], Industry, Country/Region
+• Engagement: [title/code if present], Dates (start–end), Team size/roles
+• Service lines: [e.g., Strategy, PMO, Data]
+• Reference contact: [name, title, email/phone] (only if present)
+• Context: 1 sentence describing scale (sites/users/revenue) when present.
+`,
+
+  'K_CLIENT_CONTEXT': (_c, _j, _l, k) => `
+OUTPUT LANGUAGE: ${getKnowledgeLanguageName(k?.language)}
+STRICT:
+- Use ONLY facts present in SOURCE TEXT.
+- NEVER apologize or ask for more info.
+SECTION EXCERPT:\n${getKnowledgeExcerpt(k,'K_CLIENT_CONTEXT')}
+Write 1–2 crisp sentences about the organization and operating scale. Use only explicit figures from the input.
+`,
+
+  'K_PROBLEM_TRIGGER': (_c, _j, _l, k) => `
+OUTPUT LANGUAGE: ${getKnowledgeLanguageName(k?.language)}
+STRICT:
+- Use ONLY facts present in SOURCE TEXT.
+- NEVER apologize or ask for more info.
+SECTION EXCERPT:\n${getKnowledgeExcerpt(k,'K_PROBLEM_TRIGGER')}
+Return bullets:
+• Problem (quantify: baseline metrics if present)
+• Trigger (event/compliance/market change)
+• Constraints (regulatory, legacy, budget, timeline)
+`,
+
+  'K_SCOPE_OBJECTIVES': (_c, _j, _l, k) => `
+OUTPUT LANGUAGE: ${getKnowledgeLanguageName(k?.language)}
+STRICT:
+- Use ONLY facts present in SOURCE TEXT.
+- NEVER apologize or ask for more info.
+SECTION EXCERPT:\n${getKnowledgeExcerpt(k,'K_SCOPE_OBJECTIVES')}
+Return two lists:
+• In Scope: [...]
+• Out of Scope: [...]
+Then list target KPIs as baseline → target (only if present).
+`,
+
+  'K_APPROACH_METHODS': (_c, _j, _l, k) => `
+OUTPUT LANGUAGE: ${getKnowledgeLanguageName(k?.language)}
+STRICT:
+- Use ONLY facts present in SOURCE TEXT.
+- NEVER apologize or ask for more info.
+SECTION EXCERPT:\n${getKnowledgeExcerpt(k,'K_APPROACH_METHODS')}
+Return bullets grouped ONLY by headings that explicitly exist in the excerpt (e.g., Governance, Process & Data, Controls, Change, Tooling). Do NOT introduce categories or items that are not present. If nothing is present, return empty output.
+`,
+
+  'K_DELIVERABLES': (_c, _j, _l, k) => `
+OUTPUT LANGUAGE: ${getKnowledgeLanguageName(k?.language)}
+STRICT:
+- Use ONLY facts present in SOURCE TEXT.
+- NEVER apologize or ask for more info.
+SECTION EXCERPT:\n${getKnowledgeExcerpt(k,'K_DELIVERABLES')}
+List concrete artefacts with exact names/versions if present (e.g., Blueprint v2.1, TOM, Data Model, UAT scripts, Training kit). Link only if a non-confidential URL is present.
+`,
+
+  'K_RESULTS': (_c, _j, _l, k) => `
+OUTPUT LANGUAGE: ${getKnowledgeLanguageName(k?.language)}
+STRICT:
+- Use ONLY facts present in SOURCE TEXT.
+- NEVER apologize or ask for more info.
+SECTION EXCERPT:\n${getKnowledgeExcerpt(k,'K_RESULTS')}
+Return 3–5 bullets in the pattern:
+• −32% cycle time (27→18 d) within 12 weeks; +2.1pp margin in pilot region.
+Separate if present:
+• Quick Wins (≤90 days)
+• Sustained Impact (≥6 months)
+`,
+
+  'K_RISKS_MITIGATIONS': (_c, _j, _l, k) => `
+OUTPUT LANGUAGE: ${getKnowledgeLanguageName(k?.language)}
+STRICT:
+- Use ONLY facts present in SOURCE TEXT.
+- NEVER apologize or ask for more info.
+SECTION EXCERPT:\n${getKnowledgeExcerpt(k,'K_RISKS_MITIGATIONS')}
+Return risk → mitigation bullets ONLY for risks explicitly present in the excerpt. If none are present, return empty output.
+`,
+
+  'K_TEAM_EFFORT': (_c, _j, _l, k) => `
+OUTPUT LANGUAGE: ${getKnowledgeLanguageName(k?.language)}
+STRICT:
+- Use ONLY facts present in SOURCE TEXT.
+- NEVER apologize or ask for more info.
+SECTION EXCERPT:\n${getKnowledgeExcerpt(k,'K_TEAM_EFFORT')}
+Summarize FTEs by role and partner ecosystem (vendor names only if present).
+`,
+
+  'K_TIMELINE_BUDGET': (_c, _j, _l, k) => `
+OUTPUT LANGUAGE: ${getKnowledgeLanguageName(k?.language)}
+STRICT:
+- Use ONLY facts present in SOURCE TEXT.
+- NEVER apologize or ask for more info.
+SECTION EXCERPT:\n${getKnowledgeExcerpt(k,'K_TIMELINE_BUDGET')}
+Outline phases and milestones ONLY if they explicitly appear in the excerpt. Add a budget band ONLY if explicitly present. If neither appears, return empty output.
+`,
+
+  'K_TESTIMONIAL': (_c, _j, _l, k) => `
+OUTPUT LANGUAGE: ${getKnowledgeLanguageName(k?.language)}
+STRICT:
+- Use ONLY facts present in SOURCE TEXT.
+- NEVER apologize or ask for more info.
+SECTION EXCERPT:\n${getKnowledgeExcerpt(k,'K_TESTIMONIAL')}
+If a stakeholder quote exists, output 1–2 sentences with job title attribution. Otherwise return empty.
+`,
+
+  'K_CONFIDENTIALITY_PERMISSIONS': (_c, _j, _l, k) => `
+OUTPUT LANGUAGE: ${getKnowledgeLanguageName(k?.language)}
+STRICT:
+- Use ONLY facts present in SOURCE TEXT.
+- NEVER apologize or ask for more info.
+SECTION EXCERPT:\n${getKnowledgeExcerpt(k,'K_CONFIDENTIALITY_PERMISSIONS')}
+State reference level: Public / Anonymized / Confidential (by request). Add data residency/security notes only if present.
+`,
+};
+
 // Enhancement prompts for improve/expand/rewrite/format_for_pdf functionality
 const ENHANCEMENT_PROMPTS = {
   improve: (section: string, existingContent: string, candidateData: CandidateData, jobData?: JobDescription) => `
@@ -597,10 +809,49 @@ GENERAL HTML FORMATTING:
 Remember: Your job is ONLY to format the existing content into clean HTML structure, NOT to create new content or change any information.`
 };
 
+// Knowledge/reference specific enhancement prompts
+const KNOWLEDGE_ENHANCEMENT_PROMPTS = {
+  optimize: (section: string, existingContent: string, knowledge: KnowledgeInput) => `
+OUTPUT LANGUAGE: ${getKnowledgeLanguageName(knowledge?.language)}
+STRICT FACT POLICY:
+- Use ONLY facts present in SECTION EXCERPT; never introduce items not present.
+- If information is missing, omit it; do not apologize or add placeholders.
+
+SECTION EXCERPT (authoritative):
+${getKnowledgeExcerpt(knowledge, section)}
+
+EXISTING CONTENT (to refine):
+${existingContent}
+
+TASK:
+- Optimize the existing content strictly using the SECTION EXCERPT as ground truth.
+- Tighten language, improve clarity, and structure content with concise bullets and headings.
+- Preserve the section’s intent and any explicit numbers, names, dates.
+- Do NOT add frameworks, methods, risks, phases, or KPIs unless they appear in the excerpt.
+- If no relevant facts exist for this section, return empty output.
+`
+};
+
 export async function POST(request: NextRequest) {
   const startTime = Date.now();
   
   try {
+    // Simple per-IP burst limiter (memory, best-effort)
+    try {
+      const ip = request.headers.get('x-forwarded-for') || 'local';
+      const key = `ai:${ip}`;
+      const now = Date.now();
+      // @ts-ignore
+      if (!(global as any).__aiRate) (global as any).__aiRate = new Map<string, number[]>();
+      // @ts-ignore
+      const map: Map<string, number[]> = (global as any).__aiRate;
+      const arr = (map.get(key) || []).filter(ts => now - ts < 10_000);
+      if (arr.length >= 8) {
+        return NextResponse.json({ success: false, error: 'rate_limited' }, { status: 429 });
+      }
+      arr.push(now);
+      map.set(key, arr);
+    } catch {}
     const body: GenerationRequest = await request.json();
     console.log('📥 OpenAI Response API called for:', body.segmentType);
     
@@ -617,8 +868,10 @@ export async function POST(request: NextRequest) {
     const { 
       candidateData, 
       jobDescription, 
+      knowledgeData,
       segmentType, 
       existingContent, 
+      existingHtml,
       enhancementAction 
     } = body;
 
@@ -629,9 +882,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!candidateData) {
+    if (!candidateData && !knowledgeData) {
       return NextResponse.json(
-        { success: false, error: 'candidateData is required' },
+        { success: false, error: 'Either candidateData or knowledgeData is required' },
         { status: 400 }
       );
     }
@@ -661,15 +914,18 @@ export async function POST(request: NextRequest) {
     console.log(`🎯 Has existing content: ${!!actualExistingContent}`);
     console.log(`🎯 Has final editor content: ${!!existingContent}`);
     
-    if (actualExistingContent || existingContent) {
+    if (actualExistingContent || existingContent || existingHtml) {
       const contentToCheck = actualExistingContent || existingContent;
       if (contentToCheck) {
         console.log(`📋 Content to process (${contentToCheck.length} chars):`, contentToCheck.substring(0, 200) + (contentToCheck.length > 200 ? '...' : ''));
       }
+      if (existingHtml) {
+        console.log(`📋 HTML to process (${existingHtml.length} chars)`);
+      }
     }
 
     // Validation for enhancement actions
-    if (actualEnhancementAction && !actualExistingContent) {
+    if (actualEnhancementAction && !actualExistingContent && actualEnhancementAction !== 'optimize') {
       return NextResponse.json(
         { success: false, error: 'existingContent or finalEditorContent is required for enhancement actions' },
         { status: 400 }
@@ -691,24 +947,47 @@ export async function POST(request: NextRequest) {
         console.log(`🔧 CRITICAL: Using format_for_pdf enhancement - should preserve exact content`);
       }
       
-      const action = actualEnhancementAction as keyof typeof ENHANCEMENT_PROMPTS;
-      prompt = ENHANCEMENT_PROMPTS[action](mappedSection, actualExistingContent, candidateData, jobDescription);
+      const sourceForEnhancement = existingHtml && existingHtml.trim().length > 0 ? existingHtml : actualExistingContent;
+      // Knowledge-aware optimize path
+      if (actualEnhancementAction === 'optimize' && mappedSection.startsWith('K_')) {
+        prompt = KNOWLEDGE_ENHANCEMENT_PROMPTS.optimize(mappedSection, sourceForEnhancement, knowledgeData as KnowledgeInput);
+      } else {
+        const action = actualEnhancementAction as keyof typeof ENHANCEMENT_PROMPTS;
+        // When enhancing competence sections, candidateData may be absent; pass a minimal stub
+        const safeCandidate = candidateData || ({ fullName: '', currentTitle: '', yearsOfExperience: 0, skills: [], certifications: [], experience: [], education: [], languages: [], summary: '', id: '', email: '', phone: '', location: '' } as CandidateData);
+        prompt = ENHANCEMENT_PROMPTS[action](mappedSection, sourceForEnhancement, safeCandidate, jobDescription as any);
+      }
       
       console.log(`📝 Enhancement prompt preview (first 500 chars):`, prompt.substring(0, 500) + '...');
     } else {
       // Use generation prompts for initial content creation
       if (mappedSection.startsWith('PROFESSIONAL EXPERIENCE ') && mappedSection !== 'PROFESSIONAL EXPERIENCES SUMMARY') {
         const experienceIndex = parseInt(mappedSection.split(' ')[2]) - 1;
+        if (!candidateData) {
+          return NextResponse.json(
+            { success: false, error: 'candidateData is required for competence sections' },
+            { status: 400 }
+          );
+        }
         console.log(`🔄 Processing dynamic professional experience: index ${experienceIndex}`);
         console.log(`📋 Candidate experience data:`, JSON.stringify(candidateData.experience || [], null, 2));
         console.log(`🎯 Target experience at index ${experienceIndex}:`, JSON.stringify(candidateData.experience?.[experienceIndex] || 'NOT FOUND', null, 2));
         prompt = SECTION_PROMPTS['PROFESSIONAL EXPERIENCE'](candidateData, jobDescription, experienceIndex, (jobDescription as any)?.language);
       } else if (SECTION_PROMPTS[mappedSection as keyof typeof SECTION_PROMPTS]) {
         console.log(`🔄 Processing standard section: ${mappedSection}`);
+        if (!candidateData) {
+          return NextResponse.json(
+            { success: false, error: 'candidateData is required for competence sections' },
+            { status: 400 }
+          );
+        }
         if (mappedSection === 'PROFESSIONAL EXPERIENCES SUMMARY') {
           console.log(`📋 Experience data for summary:`, JSON.stringify(candidateData.experience || [], null, 2));
         }
-        prompt = SECTION_PROMPTS[mappedSection as keyof typeof SECTION_PROMPTS](candidateData, jobDescription, (jobDescription as any)?.language);
+        prompt = SECTION_PROMPTS[mappedSection as keyof typeof SECTION_PROMPTS](candidateData!, jobDescription as any, (jobDescription as any)?.language);
+      } else if (KNOWLEDGE_PROMPTS[mappedSection as keyof typeof KNOWLEDGE_PROMPTS]) {
+        console.log(`🔄 Processing knowledge section: ${mappedSection}`);
+        prompt = KNOWLEDGE_PROMPTS[mappedSection as keyof typeof KNOWLEDGE_PROMPTS](undefined, undefined, (knowledgeData as any)?.language, knowledgeData as KnowledgeInput);
       } else {
         console.error(`❌ Unknown section type: ${mappedSection}`);
         return NextResponse.json(
@@ -808,6 +1087,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       content: cleanedContent,
+      htmlContent: cleanedContent,
       section: mappedSection,
       order: body.order || 0,
       tokensUsed: response.usage?.total_tokens,

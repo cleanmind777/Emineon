@@ -593,7 +593,7 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
   
   // Local state for UI interactions
   const [isRegenerating, setIsRegenerating] = useState(false);
-  const [isEnhancing, setIsEnhancing] = useState<'improve' | 'expand' | 'rewrite' | null>(null);
+  const [isEnhancing, setIsEnhancing] = useState<'improve' | 'expand' | 'rewrite' | 'optimize' | null>(null);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [tempTitle, setTempTitle] = useState(segment.title);
   
@@ -672,47 +672,49 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
     const lastInitializedContentRef = React.useRef<string>('');
     
     React.useEffect(() => {
-      // Only initialize once when the editor is first created
-      if (isInitializedRef.current) {
+      // Prefer rich HTML if present, convert to plain text for initial load
+      const htmlFromSegment = (segment as any).htmlContent as string | undefined;
+      const contentToCheck = htmlFromSegment ? convertHtmlToPlain(htmlFromSegment) : segment.content;
+
+      // If we already initialized with the same content, skip
+      if (isInitializedRef.current && (contentToCheck || '') === (lastInitializedContentRef.current || '')) {
         return;
       }
-      
-      const contentToCheck = segment.content;
-      
-      console.log('🔄 ONE-TIME editor initialization for segment:', segment.id, {
-        contentLength: contentToCheck?.length || 0
-      });
-      
+
+      // Initialize only when we have something to show or when first time
+      const shouldInitialize = !isInitializedRef.current && (contentToCheck?.trim()?.length || 0) > 0;
+      if (!shouldInitialize) return;
+
+      // Try to restore saved Lexical state first
+      const savedLexicalState = (typeof window !== 'undefined' && (window as any)[`editorState_${segment.id}`]) || (segment as any).lexicalState;
+      if (savedLexicalState) {
+        try {
+          const parsed = editor.parseEditorState(savedLexicalState as any);
+          editor.setEditorState(parsed);
+          isInitializedRef.current = true;
+          lastInitializedContentRef.current = contentToCheck || '';
+          return;
+        } catch (e) {
+          console.warn('Failed to restore saved Lexical state, falling back to content parsing:', e);
+        }
+      }
+
       editor.update(() => {
         const root = $getRoot();
         root.clear();
-        
-        // Use plain content with markdown parsing
-        if (contentToCheck?.trim()) {
-          try {
-            console.log('📝 Initializing with plain content (markdown parsing)');
-            createStructuredNodesFromMarkdown(root, contentToCheck);
-          } catch (error) {
-            console.warn('Structured content parsing failed, using fallback:', error);
-            // Fallback to simple paragraph
-            const paragraph = $createParagraphNode();
-            paragraph.append($createTextNode(contentToCheck || 'Enter content here...'));
-            root.append(paragraph);
-          }
-        } 
-        // Empty content case
-        else {
-          console.log('📝 Initializing with empty content');
+
+        try {
+          createStructuredNodesFromMarkdown(root, contentToCheck || '');
+        } catch (error) {
           const paragraph = $createParagraphNode();
-          paragraph.append($createTextNode(''));
+          paragraph.append($createTextNode(contentToCheck || ''));
           root.append(paragraph);
         }
-        
-        // Mark as initialized and store the content we just initialized with
+
         isInitializedRef.current = true;
         lastInitializedContentRef.current = contentToCheck || '';
       });
-    }, [editor]); // Remove segment.content dependency to prevent re-initialization
+    }, [editor, (segment as any).htmlContent, segment.content]);
     
     return null;
   };
@@ -865,6 +867,29 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
       root.append(paragraph);
       i++;
     }
+  };
+
+  // Convert basic HTML to plain text with simple markdown-like bullets and headings
+  const convertHtmlToPlain = (html: string): string => {
+    if (!html) return '';
+    let text = html;
+    // Line breaks
+    text = text.replace(/<br\s*\/?>(\s*)/gi, '\n');
+    // List items
+    text = text.replace(/<li[^>]*>/gi, '- ');
+    text = text.replace(/<\/li>/gi, '\n');
+    // Headings -> markdown-ish
+    text = text.replace(/<h[1-6][^>]*>(.*?)<\/h[1-6]>/gi, (_m, p1) => `\n\n## ${p1}\n\n`);
+    // Paragraphs
+    text = text.replace(/<p[^>]*>/gi, '');
+    text = text.replace(/<\/p>/gi, '\n\n');
+    // Strong/emphasis -> keep text
+    text = text.replace(/<\/?(strong|b|em|i)[^>]*>/gi, '');
+    // Remove remaining tags
+    text = text.replace(/<[^>]+>/g, '');
+    // Collapse excessive newlines
+    text = text.replace(/\n{3,}/g, '\n\n').trim();
+    return text;
   };
 
   // Enhanced helper function to create text nodes with proper inline formatting
@@ -1037,6 +1062,14 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
       const htmlContent = $generateHtmlFromNodes(editor, null);
       (window as any)[`editorHtmlContent_${segment.id}`] = htmlContent;
     });
+    // Persist full Lexical state locally to preserve formatting on sync
+    try {
+      const serialized = editorState.toJSON();
+      (window as any)[`editorState_${segment.id}`] = serialized;
+      // Do NOT update the store here to avoid re-render loops
+    } catch (e) {
+      console.warn('Failed to serialize editor state for segment', segment.id, e);
+    }
   };
 
   // Function to get current content from Lexical editor (simplified)
@@ -1062,7 +1095,37 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
     }
   };
 
-  const handleEnhance = async (action: 'improve' | 'expand' | 'rewrite') => {
+  const [applyKey, setApplyKey] = useState(0);
+  const applyContentRef = React.useRef<string>('');
+
+  // Plugin to programmatically apply plain content into Lexical editor after enhancements
+  const ExternalApplyPlugin = ({ triggerKey }: { triggerKey: number }) => {
+    const [editor] = useLexicalComposerContext();
+    useEffect(() => {
+      if (!triggerKey) return;
+      const content = applyContentRef.current || '';
+      editor.update(() => {
+        const root = $getRoot();
+        root.clear();
+        if (content && content.trim()) {
+          try {
+            createStructuredNodesFromMarkdown(root, content);
+          } catch {
+            const paragraph = $createParagraphNode();
+            paragraph.append($createTextNode(content));
+            root.append(paragraph);
+          }
+        } else {
+          const paragraph = $createParagraphNode();
+          paragraph.append($createTextNode(''));
+          root.append(paragraph);
+        }
+      });
+    }, [triggerKey, editor]);
+    return null;
+  };
+
+  const handleEnhance = async (action: 'improve' | 'expand' | 'rewrite' | 'optimize') => {
     setIsEnhancing(action);
     try {
       // Get current content from the editor
@@ -1073,22 +1136,24 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
       console.log(`📝 Current content length: ${currentContent?.length || 0} chars`);
       console.log(`🔧 Current HTML content length: ${htmlContent?.length || 0} chars`);
       
-      // Update the segment's content first with current editor content
+      // Update the segment with the latest editor content prior to enhancement (editor only)
       updateSegment(segment.id, { 
-        content: currentContent || segment.content,
-        htmlContent: htmlContent
+        content: currentContent || segment.content
       });
       
       // Call the appropriate enhancement function based on action with current content
       switch (action) {
         case 'improve':
-          await improveSegmentWithContent(segment.id, { ...(jobDescription as any) } as any, selectedCandidate, currentContent || segment.content);
+          await improveSegmentWithContent(segment.id, { ...(jobDescription as any) } as any, selectedCandidate, currentContent || segment.content, htmlContent);
           break;
         case 'expand':
-          await expandSegmentWithContent(segment.id, { ...(jobDescription as any) } as any, selectedCandidate, currentContent || segment.content);
+          await expandSegmentWithContent(segment.id, { ...(jobDescription as any) } as any, selectedCandidate, currentContent || segment.content, htmlContent);
           break;
         case 'rewrite':
-          await rewriteSegmentWithContent(segment.id, { ...(jobDescription as any) } as any, selectedCandidate, currentContent || segment.content);
+          await rewriteSegmentWithContent(segment.id, { ...(jobDescription as any) } as any, selectedCandidate, currentContent || segment.content, htmlContent);
+          break;
+        case 'optimize':
+          await optimizeSegmentWithContent(segment.id, { ...(jobDescription as any) } as any, selectedCandidate, currentContent || segment.content, htmlContent);
           break;
         default:
           throw new Error(`Unknown enhancement action: ${action}`);
@@ -1101,7 +1166,7 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
   };
 
   // Enhanced segment functions that pass current content
-  const improveSegmentWithContent = async (segmentId: string, jobData: any, candidateData: any, existingContent: string) => {
+  const improveSegmentWithContent = async (segmentId: string, jobData: any, candidateData: any, existingContent: string, existingHtml?: string) => {
     const segment = segments.find(s => s.id === segmentId);
     if (!segment) return;
     
@@ -1116,22 +1181,27 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
           candidateData,
           jobDescription: jobData,
           existingContent,
+          existingHtml,
           enhancementAction: 'improve',
           order: segment.order,
         }),
       });
-
+  
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${await response.text()}`);
       }
-
+  
       const data = await response.json();
       if (!data.success) {
         throw new Error(data.error || 'Enhancement failed');
       }
-
+  
+      // Apply resulting content to the Lexical editor for this segment
+      applyContentRef.current = convertHtmlToPlain(data.htmlContent || data.content || '');
+      setApplyKey(k => k + 1);
+      // Only update editor content; preview (htmlContent) should be synced explicitly via Sync Preview
       updateSegment(segmentId, {
-        content: data.content,
+        content: applyContentRef.current,
         status: 'done',
       });
     } catch (error) {
@@ -1141,7 +1211,7 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
     }
   };
 
-  const expandSegmentWithContent = async (segmentId: string, jobData: any, candidateData: any, existingContent: string) => {
+  const expandSegmentWithContent = async (segmentId: string, jobData: any, candidateData: any, existingContent: string, existingHtml?: string) => {
     const segment = segments.find(s => s.id === segmentId);
     if (!segment) return;
     
@@ -1156,6 +1226,7 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
           candidateData,
           jobDescription: jobData,
           existingContent,
+          existingHtml,
           enhancementAction: 'expand',
           order: segment.order,
         }),
@@ -1170,8 +1241,12 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
         throw new Error(data.error || 'Enhancement failed');
       }
 
+      // Apply resulting content to the Lexical editor for this segment
+      applyContentRef.current = convertHtmlToPlain(data.htmlContent || data.content || '');
+      setApplyKey(k => k + 1);
+      // Only update editor content; preview (htmlContent) should be synced explicitly via Sync Preview
       updateSegment(segmentId, {
-        content: data.content,
+        content: applyContentRef.current,
         status: 'done',
       });
     } catch (error) {
@@ -1181,7 +1256,7 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
     }
   };
 
-  const rewriteSegmentWithContent = async (segmentId: string, jobData: any, candidateData: any, existingContent: string) => {
+  const rewriteSegmentWithContent = async (segmentId: string, jobData: any, candidateData: any, existingContent: string, existingHtml?: string) => {
     const segment = segments.find(s => s.id === segmentId);
     if (!segment) return;
     
@@ -1196,6 +1271,7 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
           candidateData,
           jobDescription: jobData,
           existingContent,
+          existingHtml,
           enhancementAction: 'rewrite',
           order: segment.order,
         }),
@@ -1210,12 +1286,66 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
         throw new Error(data.error || 'Enhancement failed');
       }
 
+      // Apply resulting content to the Lexical editor for this segment
+      applyContentRef.current = convertHtmlToPlain(data.htmlContent || data.content || '');
+      setApplyKey(k => k + 1);
       updateSegment(segmentId, {
-        content: data.content,
+        content: applyContentRef.current,
+        htmlContent: data.htmlContent || (window as any)[`editorHtmlContent_${segmentId}`] || undefined,
         status: 'done',
       });
     } catch (error) {
       console.error(`Failed to rewrite ${segment.title}:`, error);
+      updateSegment(segmentId, { status: 'error' });
+      throw error;
+    }
+  };
+
+  const optimizeSegmentWithContent = async (segmentId: string, jobData: any, candidateData: any, existingContent: string, existingHtml?: string) => {
+    const segment = segments.find(s => s.id === segmentId);
+    if (!segment) return;
+
+    updateSegment(segmentId, { status: 'loading' });
+
+    try {
+      const isKnowledge = segment.type.startsWith('K_');
+      const body: any = {
+        segmentType: segment.type,
+        order: segment.order,
+        enhancementAction: 'optimize',
+        existingContent,
+      };
+      if (isKnowledge) {
+        body.knowledgeData = { text: (jobDescription as any)?.text || (jobDescription as any) || '' };
+      } else {
+        body.candidateData = candidateData;
+        body.jobDescription = jobData;
+      }
+
+      const response = await fetch('/api/openai-responses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${await response.text()}`);
+      }
+
+      const data = await response.json();
+      if (!data.success) {
+        throw new Error(data.error || 'Optimization failed');
+      }
+
+      // Apply optimized content to the Lexical editor for this segment
+      applyContentRef.current = convertHtmlToPlain(data.htmlContent || data.content || '');
+      setApplyKey(k => k + 1);
+      updateSegment(segmentId, {
+        content: applyContentRef.current,
+        status: 'done',
+      });
+    } catch (error) {
+      console.error(`Failed to optimize ${segment.title}:`, error);
       updateSegment(segmentId, { status: 'error' });
       throw error;
     }
@@ -1371,6 +1501,20 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
                 )}
                 Rewrite
               </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleEnhance('optimize')}
+                disabled={isEnhancing === 'optimize'}
+                className="bg-amber-50 border-amber-200 hover:bg-amber-100"
+              >
+                {isEnhancing === 'optimize' ? (
+                  <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                ) : (
+                  <Sparkles className="h-4 w-4 mr-1 text-amber-600" />
+                )}
+                Optimize
+              </Button>
             </>
           )}
           
@@ -1482,6 +1626,7 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
             <HistoryPlugin />
             <KeyboardShortcutsPlugin />
             <ContentInitializationPlugin />
+            <ExternalApplyPlugin triggerKey={applyKey} />
             
             {/* Editor Focus Management Plugin */}
             <EditorFocusPlugin segmentId={segment.id} />
@@ -1550,12 +1695,20 @@ function LivePreview({
         typeof window !== 'undefined' && (window as any)[`editorHtmlContent_${segment.id}`]
           ? (window as any)[`editorHtmlContent_${segment.id}`]
           : '';
+      const latestState =
+        typeof window !== 'undefined' && (window as any)[`editorState_${segment.id}`]
+          ? (window as any)[`editorState_${segment.id}`]
+          : undefined;
 
-      // Preserve rich editor state by ONLY updating htmlContent for preview
+      // Persist BOTH plain text and rich HTML so editor state doesn't revert after syncing
       const needsHtmlUpdate = latestHtml !== (segment as any).htmlContent;
-      if (needsHtmlUpdate) {
+      const needsTextUpdate = (latestContent || '') !== (segment.content || '');
+      const needsStateUpdate = latestState && JSON.stringify(latestState) !== JSON.stringify((segment as any).lexicalState || null);
+      if (needsHtmlUpdate || needsTextUpdate || needsStateUpdate) {
         updateSegment(segment.id, {
+          content: latestContent,
           htmlContent: latestHtml,
+          ...(latestState ? { lexicalState: latestState } : {}),
         } as Partial<Segment>);
       }
     });
@@ -1956,7 +2109,7 @@ function LivePreview({
 
     if (visibleSegments.length === 0) {
       return `
-        <div style="padding: 40px; text-align: center; color: #666; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+        <div style="padding: 40px; text-align: center; color: #666; font-family: '${previewFont}', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
           <h3 style="margin-bottom: 16px;">Preview</h3>
           <p>Your competence file preview will appear here as you edit the content.</p>
         </div>
@@ -1970,6 +2123,46 @@ function LivePreview({
         ? `<img src="https://res.cloudinary.com/emineon/image/upload/v1749926503/Emineon_logo_tree_k8n5vj.png" alt="Emineon" style="height:60px;width:auto;display:inline-block;" />`
         : '';
 
+    // Build Google Fonts link based on selected preview font (skip for system fonts)
+    let fontLinkTag = '';
+    switch (previewFont) {
+      case 'Inter':
+        fontLinkTag = `<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">`;
+        break;
+      case 'Roboto':
+        fontLinkTag = `<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">`;
+        break;
+      case 'Open Sans':
+        fontLinkTag = `<link href=\"https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap\" rel=\"stylesheet\">`;
+        break;
+      case 'Lato':
+        fontLinkTag = `<link href=\"https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap\" rel=\"stylesheet\">`;
+        break;
+      case 'Montserrat':
+        fontLinkTag = `<link href=\"https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap\" rel=\"stylesheet\">`;
+        break;
+      case 'Poppins':
+        fontLinkTag = `<link href=\"https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap\" rel=\"stylesheet\">`;
+        break;
+      case 'Merriweather':
+        fontLinkTag = `<link href=\"https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&display=swap\" rel=\"stylesheet\">`;
+        break;
+      case 'Playfair Display':
+        fontLinkTag = `<link href=\"https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&display=swap\" rel=\"stylesheet\">`;
+        break;
+      case 'Source Sans 3':
+        fontLinkTag = `<link href=\"https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap\" rel=\"stylesheet\">`;
+        break;
+      case 'Source Serif 4':
+        fontLinkTag = `<link href=\"https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@400;600;700&display=swap\" rel=\"stylesheet\">`;
+        break;
+      case 'IBM Plex Sans':
+        fontLinkTag = `<link href=\"https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&display=swap\" rel=\"stylesheet\">`;
+        break;
+      default:
+        fontLinkTag = '';
+    }
+
     let html = `
       <!DOCTYPE html>
       <html>
@@ -1977,10 +2170,11 @@ function LivePreview({
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>${selectedCandidate.fullName} - Competence File</title>
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+        ${fontLinkTag}
+        ${selectedTemplate === 'antaes' ? '<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,400;1,700&display=swap" rel="stylesheet">' : ''}
         <style>
           body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-family: '${previewFont}', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
             font-size: ${previewFontSize}px;
             background: #fff;
             color: #1e293b;
@@ -2003,6 +2197,17 @@ function LivePreview({
           .header {
             padding: 20px 8px 16px 8px;
             border-bottom: none;
+          }
+          .brand-tagline {
+            font-family: inherit;
+            font-style: italic;
+            font-weight: 500;
+            color: #073C51;
+            font-size: 16px;
+            line-height: 1.2;
+            margin-top: 6px;
+            letter-spacing: 0.3px;
+            text-align: center;
           }
           .candidate-name {
             font-size: 1.1rem;
@@ -2095,11 +2300,34 @@ function LivePreview({
           }
           .footer {
             width: 100%;
-            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
             color: #94a3b8;
             font-size: 0.75rem;
             margin-top: 40px;
             padding-bottom: 16px;
+          }
+          .footer-left {
+            text-align: left;
+          }
+          .footer-right {
+            margin-left: auto;
+            display: flex;
+            align-items: flex-end;
+            gap: 12px;
+          }
+          .badge-block {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+          }
+          .badge-text {
+            font-size: 10px;
+            color: #073C51;
+            margin-top: 4px;
+            font-weight: 700;
           }
           .page-number {
             text-align: right;
@@ -2144,6 +2372,9 @@ function LivePreview({
         <div class="container">
           <div class="header">
             <div style="width:100%;text-align:center;margin-bottom:10px;">${logoHtml}</div>
+            ${selectedTemplate === 'antaes' ? `
+            <div class="brand-tagline">Partnership for Excellence</div>
+            ` : ''}
             ${managerContact && (managerContact.name || managerContact.email || managerContact.phone) ? `
             <div style="margin: 4px 0 10px 0; font-size:12px; color:#475569; line-height:1.4;">
               <div style="font-weight:600; color:#334155; text-transform:uppercase; letter-spacing:.5px; margin-bottom:2px;">Manager Details</div>
@@ -2205,9 +2436,27 @@ function LivePreview({
       `;
     });
 
-    const footerText = selectedTemplate === 'antaes' ? 'Powered by Antaes' : selectedTemplate === 'emineon' ? 'Powered by Emineon' : '';
+    const footerText = selectedTemplate === 'emineon' ? 'Powered by Emineon' : selectedTemplate === 'antaes' ? 'Powered by Antaes' : '';
     html += `
-          ${footerText ? `<div class=\"footer\">${footerText}</div>` : ''}
+          <div class=\"footer\">
+            <div class=\"footer-left\">${footerText || ''}</div>
+            ${selectedTemplate === 'antaes' ? `
+            <div class=\"footer-right\">
+              <div class=\"badge-block\">
+                <img src=\"https://res.cloudinary.com/emineon/image/upload/f_auto,q_90,w_60/ecovadis\" alt=\"Ecovadis\" style=\"height:30px;width:auto;\" />
+                <div class=\"badge-text\">top 5%</div>
+              </div>
+              <div class=\"badge-block\">
+                <img src=\"https://res.cloudinary.com/emineon/image/upload/f_auto,q_90,w_60/glassdoor\" alt=\"Glassdoor\" style=\"height:30px;width:auto;\" />
+                <div class=\"badge-text\">4,7/5</div>
+              </div>
+              <div class=\"badge-block\">
+                <img src=\"https://res.cloudinary.com/emineon/image/upload/f_auto,q_90,w_60/happyatwork\" alt=\"Happy at Work\" style=\"height:30px;width:auto;\" />
+                <div class=\"badge-text\">certified</div>
+              </div>
+            </div>
+            ` : ''}
+          </div>
         </div>
       </body>
       </html>
@@ -2312,6 +2561,7 @@ function LivePreview({
               />
             </div>
           </div>
+          
         </div>
       </div>
     </div>
@@ -2370,13 +2620,13 @@ export function EditorStep({
 
   // Auto-initialization
   useEffect(() => {
-    if (!hasInitialized && selectedCandidate) {
+    if (!hasInitialized && selectedCandidate && segments.length === 0) {
       console.log('🚀 Initializing segments with AI content...');
       const localizedJob = { ...(jobDescription as any), language } as any;
       loadFromAI(localizedJob, selectedCandidate);
       setHasInitialized(true);
     }
-  }, [hasInitialized, selectedCandidate, jobDescription, loadFromAI, language]);
+  }, [hasInitialized, selectedCandidate, jobDescription, loadFromAI, language, segments.length]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -2598,7 +2848,8 @@ export function EditorStep({
           candidateData: selectedCandidate,
           template: selectedTemplate,
           managerContact: managerContact,
-          format: format
+          format: format,
+          enqueue: true
         }),
       });
 
@@ -2716,6 +2967,13 @@ export function EditorStep({
               <option value="Roboto">Roboto</option>
               <option value="Open Sans">Open Sans</option>
               <option value="Lato">Lato</option>
+              <option value="Montserrat">Montserrat</option>
+              <option value="Poppins">Poppins</option>
+              <option value="IBM Plex Sans">IBM Plex Sans</option>
+              <option value="Merriweather">Merriweather (serif)</option>
+              <option value="Playfair Display">Playfair Display (serif)</option>
+              <option value="Source Sans 3">Source Sans 3</option>
+              <option value="Source Serif 4">Source Serif 4 (serif)</option>
               <option value="Arial">Arial</option>
             </select>
             <select value={previewFontSize} onChange={e => setPreviewFontSize(Number(e.target.value))} className="border rounded px-2 py-1 text-sm">
@@ -2725,6 +2983,14 @@ export function EditorStep({
               <option value={20}>20px</option>
               <option value={22}>22px</option>
             </select>
+            {/* Save Button (exits knowledge modal on success) */}
+            <Button
+              variant="primary"
+              onClick={onSave}
+              className="ml-2 flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded shadow"
+            >
+              Save
+            </Button>
             {/* Download PDF Button */}
             <Button
               variant="primary"
@@ -2881,7 +3147,8 @@ export function EditorStep({
             className={`${fullscreenMode === 'preview' ? 'flex-1' : ''} flex flex-col`}
             style={{ 
               width: fullscreenMode === 'preview' ? '100%' : `${100 - editorWidth}%`,
-              minWidth: fullscreenMode !== 'editor' ? '300px' : '0px'
+              // Inside this branch fullscreenMode is never 'editor', so set constant minWidth
+              minWidth: '300px'
             }}
           >
             <LivePreview

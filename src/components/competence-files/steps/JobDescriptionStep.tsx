@@ -1,8 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { useAuth } from '@clerk/nextjs';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -69,11 +68,14 @@ export function JobDescriptionStep({
   onManagerPhoneChange
 }: JobDescriptionStepProps) {
 
+  // Hidden file input (same pattern as CV upload)
+  const jobFileInputRef = useRef<HTMLInputElement>(null);
+
   // Job description file dropzone
   const { getRootProps: getJobRootProps, getInputProps: getJobInputProps, isDragActive: isJobDragActive, isDragReject: isJobDragReject } = useDropzone({
+    noClick: true,
     accept: {
       'application/pdf': ['.pdf'],
-      'application/msword': ['.doc'],
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
       'text/plain': ['.txt']
     },
@@ -82,12 +84,12 @@ export function JobDescriptionStep({
       if (acceptedFiles.length > 0) {
         console.log('📁 Files dropped:', acceptedFiles.map(f => f.name));
         
-        // Create a proper FileList-like object
-        const fileList = {
+        // Create a FileList-like object (avoid duplicate keys)
+        const fileList: Partial<FileList> & { length: number; item: (n: number) => File | null } = {
           length: acceptedFiles.length,
           item: (index: number) => acceptedFiles[index] || null,
-          ...acceptedFiles
-        };
+        } as any;
+        acceptedFiles.forEach((f, i) => (fileList as any)[i] = f);
         
         // Create a synthetic event for compatibility
         const syntheticEvent = {
@@ -178,6 +180,7 @@ export function JobDescriptionStep({
                         : 'border-gray-300 hover:border-gray-400'
                   }`}
                 >
+                  {/* Dropzone-controlled input */}
                   <input {...getJobInputProps()} />
                   <Upload className={`h-8 w-8 mx-auto mb-2 ${
                     isJobDragActive ? 'text-blue-500' : 'text-gray-400'
@@ -189,10 +192,19 @@ export function JobDescriptionStep({
                     }
                   </p>
                   <p className="text-xs text-gray-500 mb-3">
-                    Supports PDF, DOC, DOCX, TXT (max 25MB)
+                    Supports PDF, DOCX, TXT (max 25MB)
                   </p>
+                  {/* Hidden input mirroring CV upload behavior */}
+                  <input
+                    ref={jobFileInputRef}
+                    type="file"
+                    multiple
+                    accept=".pdf,.docx,.txt"
+                    className="hidden"
+                    onChange={onJobFileSelect}
+                  />
                   <Button
-                    onClick={() => jobFileInputRef.current?.click()}
+                    onClick={(e) => { e.stopPropagation(); jobFileInputRef.current?.click(); }}
                     disabled={isParsing}
                     type="button"
                   >

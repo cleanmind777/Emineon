@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs';
+import { handleAuth } from '@/lib/auth-utils';
 import { prisma } from '@/lib/prisma';
 import OpenAI from 'openai';
+
+export const runtime = 'nodejs';
 
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
@@ -14,6 +16,8 @@ interface MatchingRequest {
   candidateProfile?: string;
   mode: 'job-to-candidates' | 'candidate-to-jobs';
   limit?: number;
+  candidateIds?: string[];
+  scope?: 'jobCandidatesOnly' | 'all';
 }
 
 interface MatchingScore {
@@ -26,50 +30,80 @@ interface MatchingScore {
   recommendations: string[];
 }
 
+async function safeExtractTextFromUrl(url?: string | null): Promise<string | null> {
+  if (!url) return null;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const contentType = res.headers.get('content-type') || '';
+    const buf = Buffer.from(await res.arrayBuffer());
+    const lowerUrl = url.toLowerCase();
+
+    // PDF
+    if (contentType.includes('pdf') || lowerUrl.endsWith('.pdf')) {
+      try {
+        const pdfParseMod: any = await import('pdf-parse');
+        const pdfParse = pdfParseMod?.default || pdfParseMod;
+        const data = await pdfParse(buf);
+        return (data.text || '').trim() || null;
+      } catch {}
+    }
+
+    // DOCX
+    if (contentType.includes('word') || lowerUrl.endsWith('.docx')) {
+      try {
+        const mammothMod: any = await import('mammoth');
+        const mammoth = mammothMod?.default || mammothMod;
+        const result = await mammoth.extractRawText({ buffer: buf });
+        return (result.value || '').trim() || null;
+      } catch {}
+    }
+
+    // TXT
+    if (contentType.includes('text') || lowerUrl.endsWith('.txt')) {
+      return buf.toString('utf-8');
+    }
+  } catch {}
+  return null;
+}
+
 export async function POST(request: NextRequest) {
   try {
-    console.log('🤖 AI Matching API called');
-    
-    const { userId } = auth();
-    if (!userId) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'Unauthorized' 
-      }, { status: 401 });
+    const authResult = await handleAuth();
+    if (!authResult.isAuthenticated && authResult.response) {
+      return authResult.response;
+    }
+
+    if (!process.env.OPENAI_API_KEY) {
+      return NextResponse.json({ success: false, error: 'OPENAI_API_KEY not configured' }, { status: 500 });
     }
 
     const body: MatchingRequest = await request.json();
-    const { jobId, candidateId, jobDescription, candidateProfile, mode, limit = 10 } = body;
-
-    console.log('🎯 Matching mode:', mode);
+    const { jobId, candidateId, jobDescription, candidateProfile, mode, limit = 10, candidateIds = [], scope = 'all' } = body;
 
     if (mode === 'job-to-candidates') {
-      // Find best candidates for a job
-      return await findCandidatesForJob({ jobId, jobDescription, limit });
+      return await findCandidatesForJob({ jobId, jobDescription, limit, candidateIds, scope });
     } else {
-      // Find best jobs for a candidate
       return await findJobsForCandidate({ candidateId, candidateProfile, limit });
     }
 
-  } catch (error) {
-    console.error('❌ AI Matching error:', error);
-    return NextResponse.json({
-      success: false,
-      error: 'AI matching failed',
-      message: error instanceof Error ? error.message : 'Unknown error'
-    }, { status: 500 });
+  } catch (error: any) {
+    console.error('❌ AI Matching error (root):', error);
+    return NextResponse.json({ success: false, error: 'AI matching failed', details: error?.message || 'Unknown error' }, { status: 500 });
   }
 }
 
-async function findCandidatesForJob({ jobId, jobDescription, limit }: {
+async function findCandidatesForJob({ jobId, jobDescription, limit, candidateIds, scope }: {
   jobId?: string;
   jobDescription?: string;
   limit: number;
+  candidateIds: string[];
+  scope: 'jobCandidatesOnly' | 'all';
 }) {
   console.log('🔍 Finding candidates for job...');
-  
+
   // Get job details if jobId provided
-  let job = null;
+  let job: any = null;
   if (jobId) {
     job = await prisma.job.findUnique({
       where: { id: jobId },
@@ -78,82 +112,115 @@ async function findCandidatesForJob({ jobId, jobDescription, limit }: {
         description: true,
         requirements: true,
         location: true,
-        salaryRange: true,
+        salaryMin: true,
+        salaryMax: true,
+        salaryCurrency: true,
         employmentType: true,
+        client: { select: { name: true, industry: true } },
       }
     });
   }
 
+  const salaryString = job?.salaryMin || job?.salaryMax ? `${job?.salaryCurrency || 'CHF'} ${job?.salaryMin ? Math.round((job.salaryMin)/1000)+'k' : ''}${job?.salaryMax ? ' - '+Math.round((job.salaryMax)/1000)+'k' : ''}` : 'Not specified';
   const jobContext = job ? 
-    `Job Title: ${job.title}
-     Description: ${job.description}
-     Requirements: ${job.requirements}
-     Location: ${job.location}
-     Salary: ${job.salaryRange}
-     Type: ${job.employmentType}` :
+    `Client: ${job.client?.name || 'N/A'}${job.client?.industry ? ' ('+job.client.industry+')' : ''}
+Job Title: ${job.title}
+Description: ${job.description}
+Requirements: ${(job.requirements || []).join(', ')}
+Location: ${job.location}
+Salary: ${salaryString}
+Type: ${(job.employmentType || []).join(', ')}` :
     jobDescription;
 
-  // Get all active candidates
-  const candidates = await prisma.candidate.findMany({
-    where: { archived: false },
-    select: {
-      id: true,
-      firstName: true,
-      lastName: true,
-      email: true,
-      currentTitle: true,
-      currentLocation: true,
-      summary: true,
-      technicalSkills: true,
-      softSkills: true,
-      experienceYears: true,
-      expectedSalary: true,
-      remotePreference: true,
-      degrees: true,
-      certifications: true,
-      workExperiences: {
-        select: {
-          title: true,
-          company: true,
-          description: true,
-          startDate: true,
-          endDate: true,
+  // Determine candidate set
+  let candidates: any[] = [];
+  const uniqueIds = (candidateIds || []).filter(Boolean);
+  if (uniqueIds.length > 0) {
+    candidates = await prisma.candidate.findMany({
+      where: { id: { in: uniqueIds }, archived: false },
+      select: {
+        id: true, firstName: true, lastName: true, email: true,
+        currentTitle: true, currentLocation: true, summary: true,
+        technicalSkills: true, softSkills: true, experienceYears: true,
+        expectedSalary: true, remotePreference: true, degrees: true,
+        certifications: true,
+        originalCvUrl: true,
+      }
+    });
+  } else if (scope === 'jobCandidatesOnly' && jobId) {
+    const apps = await prisma.application.findMany({
+      where: { jobId },
+      select: {
+        candidate: {
+          select: {
+            id: true, firstName: true, lastName: true, email: true,
+            currentTitle: true, currentLocation: true, summary: true,
+            technicalSkills: true, softSkills: true, experienceYears: true,
+            expectedSalary: true, remotePreference: true, degrees: true,
+            certifications: true,
+            originalCvUrl: true,
+          }
         }
       }
-    },
-    take: 50, // Limit for performance
-  });
+    });
+    candidates = apps.map(a => a.candidate).filter(Boolean);
+  } else {
+    candidates = await prisma.candidate.findMany({
+      where: { archived: false },
+      select: {
+        id: true, firstName: true, lastName: true, email: true,
+        currentTitle: true, currentLocation: true, summary: true,
+        technicalSkills: true, softSkills: true, experienceYears: true,
+        expectedSalary: true, remotePreference: true, degrees: true,
+        certifications: true,
+        originalCvUrl: true,
+      },
+      take: 50,
+    });
+  }
 
   console.log(`📊 Analyzing ${candidates.length} candidates...`);
 
-  // AI-powered matching
   const matchingResults: MatchingScore[] = [];
 
   for (const candidate of candidates) {
+    // Optional: Extract CV text (best-effort)
+    let cvText: string | null = null;
+    try {
+      cvText = await safeExtractTextFromUrl(candidate.originalCvUrl);
+      if (cvText && cvText.length > 4000) {
+        cvText = cvText.slice(0, 4000) + '...';
+      }
+    } catch {}
+
     const candidateProfile = `
-      Name: ${candidate.firstName} ${candidate.lastName}
-      Current Role: ${candidate.currentTitle || 'Not specified'}
-      Location: ${candidate.currentLocation || 'Not specified'}
-      Experience: ${candidate.experienceYears || 0} years
-      Summary: ${candidate.summary || 'No summary available'}
-      Technical Skills: ${candidate.technicalSkills?.join(', ') || 'None listed'}
-      Soft Skills: ${candidate.softSkills?.join(', ') || 'None listed'}
-      Education: ${candidate.degrees?.join(', ') || 'Not specified'}
-      Certifications: ${candidate.certifications?.join(', ') || 'None'}
-      Expected Salary: ${candidate.expectedSalary || 'Not specified'}
-      Remote Preference: ${candidate.remotePreference || 'Not specified'}
-      Work Experience: ${candidate.workExperiences?.map(exp => 
-        `${exp.title} at ${exp.company} (${exp.startDate} - ${exp.endDate || 'Present'}): ${exp.description}`
-      ).join('; ') || 'No experience listed'}
-    `;
+Name: ${candidate.firstName} ${candidate.lastName}
+Current Role: ${candidate.currentTitle || 'Not specified'}
+Location: ${candidate.currentLocation || 'Not specified'}
+Experience: ${candidate.experienceYears || 0} years
+Summary: ${candidate.summary || 'No summary available'}
+Technical Skills: ${candidate.technicalSkills?.join(', ') || 'None listed'}
+Soft Skills: ${candidate.softSkills?.join(', ') || 'None listed'}
+Education: ${candidate.degrees?.join(', ') || 'Not specified'}
+Certifications: ${candidate.certifications?.join(', ') || 'None'}
+Expected Salary: ${candidate.expectedSalary || 'Not specified'}
+Remote Preference: ${candidate.remotePreference || 'Not specified'}
+Primary CV URL: ${candidate.originalCvUrl || 'N/A'}
+${cvText ? `CV Extract (truncated): ${cvText}` : ''}
+`;
 
     try {
       const completion = await openai.chat.completions.create({
         model: 'gpt-4o-mini',
+        response_format: { type: 'json_object' },
+        temperature: 0,
         messages: [
           {
             role: 'system',
-            content: `You are an expert recruiter and talent matcher. Analyze how well a candidate matches a job position.
+            content: `You are an expert recruiter and talent matcher.
+Analyze the match ONLY using the provided JOB and CANDIDATE data.
+Be precise, concise, and transparent. If information is missing, mark it clearly as a gap.
+Do NOT invent or infer unstated experience, titles, companies, or credentials.
 
 SCORING CRITERIA:
 - Technical Skills Match (0-30 points)
@@ -165,7 +232,7 @@ SCORING CRITERIA:
 
 TOTAL SCORE: 0-100 (where 80+ = Excellent, 60-79 = Good, 40-59 = Moderate, <40 = Poor)
 
-Provide SPECIFIC reasoning and be HONEST about gaps. Focus on REAL qualifications, not assumptions.`
+Provide SPECIFIC reasoning citing exact skills/titles/years from the input. Be HONEST about gaps.`
           },
           {
             role: 'user',
@@ -186,7 +253,6 @@ Analyze this match and respond with ONLY a JSON object in this exact format:
 }`
           }
         ],
-        temperature: 0.3,
         max_tokens: 500,
       });
 
@@ -196,75 +262,28 @@ Analyze this match and respond with ONLY a JSON object in this exact format:
           const parsed = JSON.parse(result);
           matchingResults.push({
             candidateId: candidate.id,
-            score: parsed.score || 0,
+            score: Math.max(0, Math.min(100, Number(parsed.score) || 0)),
             reasoning: parsed.reasoning || 'No reasoning provided',
             keyMatches: parsed.keyMatches || [],
             gaps: parsed.gaps || [],
             recommendations: parsed.recommendations || []
           });
         } catch (parseError) {
-          console.error('Failed to parse AI response for candidate:', candidate.id);
+          console.error('Failed to parse AI response for candidate:', candidate.id, parseError);
         }
+      } else {
+        console.error('Empty completion for candidate:', candidate.id);
       }
-    } catch (aiError) {
-      console.error('AI matching failed for candidate:', candidate.id, aiError);
+    } catch (aiError: any) {
+      console.error('AI matching failed for candidate:', candidate.id, aiError?.message || aiError);
     }
   }
 
-  // Sort by score and take top matches
   const topMatches = matchingResults
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 
-  // Save matching results to database if jobId is provided
-  if (jobId && topMatches.length > 0) {
-    console.log('💾 Saving matching results to database...');
-    
-    for (const match of topMatches) {
-      try {
-        await prisma.candidateJobMatch.upsert({
-          where: {
-            candidateId_jobId: {
-              candidateId: match.candidateId!,
-              jobId: jobId
-            }
-          },
-          update: {
-            score: match.score,
-            reasoning: match.reasoning,
-            keyMatches: match.keyMatches,
-            gaps: match.gaps,
-            recommendations: match.recommendations,
-            updatedAt: new Date()
-          },
-          create: {
-            candidateId: match.candidateId!,
-            jobId: jobId,
-            score: match.score,
-            reasoning: match.reasoning,
-            keyMatches: match.keyMatches,
-            gaps: match.gaps,
-            recommendations: match.recommendations
-          }
-        });
-      } catch (dbError) {
-        console.error('Failed to save match for candidate:', match.candidateId, dbError);
-      }
-    }
-    
-    console.log('✅ Matching results saved to database');
-  }
-
-  console.log(`✅ Found ${topMatches.length} matching candidates`);
-
-  return NextResponse.json({
-    success: true,
-    data: {
-      matches: topMatches,
-      totalAnalyzed: candidates.length,
-      jobContext: jobContext?.substring(0, 100) + '...'
-    }
-  });
+  return NextResponse.json({ success: true, data: { matches: topMatches, totalAnalyzed: candidates.length, jobContext: jobContext?.substring(0, 100) + '...' } });
 }
 
 async function findJobsForCandidate({ candidateId, candidateProfile, limit }: {
@@ -273,8 +292,7 @@ async function findJobsForCandidate({ candidateId, candidateProfile, limit }: {
   limit: number;
 }) {
   console.log('🔍 Finding jobs for candidate...');
-  
-  // Get candidate details if candidateId provided
+
   let candidate = null;
   if (candidateId) {
     candidate = await prisma.candidate.findUnique({
@@ -304,7 +322,6 @@ async function findJobsForCandidate({ candidateId, candidateProfile, limit }: {
      Summary: ${candidate.summary}` :
     candidateProfile;
 
-  // Get all active jobs
   const jobs = await prisma.job.findMany({
     where: { status: 'ACTIVE' },
     select: {
@@ -313,27 +330,33 @@ async function findJobsForCandidate({ candidateId, candidateProfile, limit }: {
       description: true,
       requirements: true,
       location: true,
-      salaryRange: true,
+      salaryMin: true,
+      salaryMax: true,
+      salaryCurrency: true,
       employmentType: true,
+      client: { select: { name: true } }
     },
-    take: 30, // Limit for performance
+    take: 30,
   });
 
   const matchingResults: MatchingScore[] = [];
 
   for (const job of jobs) {
     const jobProfile = `
+      Client: ${job.client?.name || 'N/A'}
       Title: ${job.title}
       Description: ${job.description}
-      Requirements: ${job.requirements}
+      Requirements: ${(job.requirements || []).join(', ')}
       Location: ${job.location}
-      Salary: ${job.salaryRange}
-      Type: ${job.employmentType}
+      Salary: ${(job.salaryMin || job.salaryMax) ? `${job.salaryCurrency || 'CHF'} ${job.salaryMin ? Math.round(job.salaryMin/1000)+'k' : ''}${job.salaryMax ? ' - '+Math.round(job.salaryMax/1000)+'k' : ''}` : 'Not specified'}
+      Type: ${(job.employmentType || []).join(', ')}
     `;
 
     try {
       const completion = await openai.chat.completions.create({
         model: 'gpt-4o-mini',
+        response_format: { type: 'json_object' },
+        temperature: 0,
         messages: [
           {
             role: 'system',
@@ -367,7 +390,6 @@ Analyze this match and respond with ONLY a JSON object:
 }`
           }
         ],
-        temperature: 0.3,
         max_tokens: 400,
       });
 
@@ -384,7 +406,7 @@ Analyze this match and respond with ONLY a JSON object:
             recommendations: parsed.recommendations || []
           });
         } catch (parseError) {
-          console.error('Failed to parse AI response for job:', job.id);
+          console.error('Failed to parse AI response for job:', job.id, parseError);
         }
       }
     } catch (aiError) {
@@ -392,17 +414,7 @@ Analyze this match and respond with ONLY a JSON object:
     }
   }
 
-  // Sort by score and take top matches
-  const topMatches = matchingResults
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit);
+  const topMatches = matchingResults.sort((a, b) => b.score - a.score).slice(0, limit);
 
-  return NextResponse.json({
-    success: true,
-    data: {
-      matches: topMatches,
-      totalAnalyzed: jobs.length,
-      candidateContext: candidateContext?.substring(0, 100) + '...'
-    }
-  });
+  return NextResponse.json({ success: true, data: { matches: topMatches, totalAnalyzed: jobs.length, candidateContext: candidateContext?.substring(0, 100) + '...' } });
 }

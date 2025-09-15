@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useAuth } from '@clerk/nextjs';
 import { Search, X, Loader2 } from 'lucide-react';
 
 interface UniversalAlgoliaSearchProps {
@@ -22,20 +23,24 @@ export function UniversalAlgoliaSearch({
   searchType,
   showStats = true
 }: UniversalAlgoliaSearchProps) {
+  // Skip auth for development
+  // const { getToken } = useAuth();
   const [query, setQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [results, setResults] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [searchStats, setSearchStats] = useState<any>(null);
+  
+  // Use refs to prevent infinite loops
+  const onResultsRef = useRef(onResults);
+  const onLoadingRef = useRef(onLoading);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Debounce search query
+  // Update refs when props change
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedQuery(query);
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [query]);
+    onResultsRef.current = onResults;
+    onLoadingRef.current = onLoading;
+  }, [onResults, onLoading]);
 
   // Get the correct API endpoint based on search type
   const getSearchEndpoint = (type: string) => {
@@ -45,28 +50,48 @@ export function UniversalAlgoliaSearch({
       case 'jobs':
         return '/api/search/jobs';
       case 'projects':
-        return '/api/search/projects'; // Will need to create this
+        return '/api/search/projects';
       case 'competence-files':
-        return '/api/search/competence-files'; // Will need to create this
+        return '/api/search/competence-files';
       default:
         return '/api/search/candidates';
     }
   };
 
+  // Debounced search function
   useEffect(() => {
-    const performSearch = async () => {
-      if (!debouncedQuery) {
-        setResults(null);
-        onResults([]);
+    // Clear previous timer
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+
+    // Abort previous search
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+
+    // Set new timer
+    debounceTimerRef.current = setTimeout(async () => {
+      // Handle empty query
+      if (!query.trim()) {
+        setError(null);
+        setSearchStats(null);
+        onResultsRef.current([]);
+        onLoadingRef.current(false);
         return;
       }
 
+      // Create new abort controller
+      abortControllerRef.current = new AbortController();
+      const signal = abortControllerRef.current.signal;
+
       setIsLoading(true);
       setError(null);
+      onLoadingRef.current(true);
 
       try {
         const params = new URLSearchParams({
-          q: debouncedQuery,
+          q: query.trim(),
           limit: '50',
           ...Object.fromEntries(
             Object.entries(filters).map(([key, value]) => [key, String(value)])
@@ -74,36 +99,64 @@ export function UniversalAlgoliaSearch({
         });
 
         const endpoint = getSearchEndpoint(searchType);
-        const response = await fetch(`${endpoint}?${params}`);
+        // Skip auth for development since API endpoints bypass auth
+        const response = await fetch(`${endpoint}?${params}`, { 
+          signal,
+          headers: {
+            'Content-Type': 'application/json',
+          }
+        });
+        
+        if (signal.aborted) return;
+        
         const data = await response.json();
 
         if (data.success) {
-          setResults(data);
-          onResults(data.data || []);
+          onResultsRef.current(data.data || []);
+          setSearchStats(data.meta);
         } else {
           setError(data.error || 'Search failed');
-          onResults([]);
+          onResultsRef.current([]);
         }
       } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return; // Request was aborted, don't update state
+        }
         console.error('Search error:', err);
         setError(err instanceof Error ? err.message : 'Search failed');
-        onResults([]);
+        onResultsRef.current([]);
       } finally {
-        setIsLoading(false);
+        if (!signal.aborted) {
+          setIsLoading(false);
+          onLoadingRef.current(false);
+        }
+      }
+    }, 300);
+
+    // Cleanup function
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
       }
     };
+  }, [query, filters, searchType]);
 
-    performSearch();
-  }, [debouncedQuery, filters, searchType, onResults]);
-
-  // Update parent component with loading state
+  // Cleanup on unmount
   useEffect(() => {
-    onLoading(isLoading);
-  }, [isLoading, onLoading]);
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleClear = () => {
     setQuery('');
-    setDebouncedQuery('');
+    setError(null);
+    setSearchStats(null);
   };
 
   return (
@@ -137,15 +190,13 @@ export function UniversalAlgoliaSearch({
       </div>
 
       {/* Search stats */}
-      {showStats && results && debouncedQuery && (
+      {showStats && searchStats && query && (
         <div className="mt-2 text-xs text-gray-500 flex items-center justify-between">
           <span>
-            {results.meta?.total || 0} result{(results.meta?.total || 0) !== 1 ? 's' : ''} found 
-            {results.meta?.processingTime && ` in ${results.meta.processingTime}ms`}
+            {searchStats.total || 0} result{(searchStats.total || 0) !== 1 ? 's' : ''} found 
+            {searchStats.processingTime && ` in ${searchStats.processingTime}ms`}
           </span>
-          {debouncedQuery && (
-            <span>for "{debouncedQuery}"</span>
-          )}
+          <span>for "{query}"</span>
         </div>
       )}
 

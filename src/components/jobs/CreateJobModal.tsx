@@ -84,7 +84,8 @@ import {
   Image as ImageIcon,
   Trash2,
   Layout,
-  Filter
+  Filter,
+  Star
 } from 'lucide-react';
 import { JobPreviewModal } from './JobPreviewModal';
 import { jobTemplates, jobTemplateCategories, type JobTemplate, type StyleConfig, stylePresets } from '@/data/job-templates';
@@ -97,12 +98,12 @@ const jobSchema = z.object({
   company: z.string().min(1, 'Company is required'),
   location: z.string().min(1, 'Location is required'),
   contractType: z.enum(['permanent', 'freelance', 'fixed-term', 'internship']),
-  startDate: z.string().min(1, 'Start date is required'),
+  startDate: z.string().optional(),
   duration: z.string().optional(),
   salary: z.string().optional(),
   workMode: z.enum(['on-site', 'remote', 'hybrid']),
   description: z.string().min(10, 'Description must be at least 10 characters'),
-  skills: z.array(z.string()).min(1, 'At least one skill is required'),
+  skills: z.array(z.string()).optional().default([]),
   languages: z.array(z.string()).optional().default([]),
   department: z.string().optional(),
   priority: z.enum(['low', 'medium', 'high']),
@@ -1091,9 +1092,8 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
         console.log(`Job ${isEditing ? 'updated' : 'created'} successfully:`, job);
         
         // Save the created job ID for AI matching
-        if (job.data?.id) {
-          setCreatedJobId(job.data.id);
-        }
+        const newJobId = job?.id || job?.data?.id;
+        if (newJobId) setCreatedJobId(newJobId);
         
         // If publishing, confirm and close the modal immediately
         if ((data.status || 'draft') === 'active') {
@@ -1109,12 +1109,19 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
 
         // Otherwise show success screen for draft saves
         setCurrentStep('success');
-        setCreatedJob(job); // Store job data for success screen
+        setCreatedJob(job?.data || job); // Store job data for success screen
         setTimeout(scrollToTop, 100); // Auto-scroll to top for success step
       } else {
-        const errorData = await response.json();
-        console.error('API Error:', errorData);
-        alert(`Error ${isEditing ? 'updating' : 'creating'} job: ${errorData.error}`);
+        let errorText = '';
+        try {
+          const errorData = await response.json();
+          console.error('API Error JSON:', errorData);
+          errorText = errorData?.error || errorData?.message || JSON.stringify(errorData);
+        } catch {
+          errorText = await response.text();
+          console.error('API Error TEXT:', errorText);
+        }
+        alert(`Error ${isEditing ? 'updating' : 'creating'} job: ${errorText}`);
       }
     } catch (error) {
       console.error(`Error ${editingJob ? 'updating' : 'creating'} job:`, error);

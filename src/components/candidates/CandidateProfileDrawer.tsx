@@ -59,6 +59,7 @@ interface CommunicationMessage {
 
 interface SwissCandidate {
   id: number;
+  databaseId?: string;
   name: string;
   location: string;
   experience: string;
@@ -93,6 +94,10 @@ interface SwissCandidate {
     details?: string;
   }>;
   communications?: CommunicationMessage[];
+  // CV file information (real data from DB when available)
+  originalCvUrl?: string;
+  originalCvFileName?: string;
+  originalCvUploadedAt?: string;
 }
 
 interface CandidateProfileDrawerProps {
@@ -771,15 +776,57 @@ export function CandidateProfileDrawer({
                     <Download className="h-5 w-5 mr-2 text-primary-600" />
                     Documents & Files
                   </h3>
-                  <div className="text-center py-12">
-                    <div className="bg-gradient-to-br from-neutral-100 to-neutral-200 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-4 shadow-soft">
-                      <FileText className="h-10 w-10 text-gray-400" />
+                  {candidate.originalCvUrl ? (
+                    <div className="space-y-4">
+                      <div className="bg-white rounded-lg border border-gray-200 p-4 hover:shadow-md transition-shadow">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center space-x-3">
+                            <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
+                              <FileText className="h-5 w-5 text-red-600" />
+                            </div>
+                            <div>
+                              <h4 className="font-medium text-gray-900">{candidate.originalCvFileName || 'CV Document'}</h4>
+                              <p className="text-sm text-gray-500">Uploaded {candidate.originalCvUploadedAt ? new Date(candidate.originalCvUploadedAt).toLocaleDateString() : 'recently'}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <button
+                              onClick={() => window.open(candidate.originalCvUrl as string, '_blank')}
+                              className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                              title="View CV"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                const link = document.createElement('a');
+                                link.href = candidate.originalCvUrl as string;
+                                link.download = candidate.originalCvFileName || 'cv.pdf';
+                                link.target = '_blank';
+                                document.body.appendChild(link);
+                                link.click();
+                                document.body.removeChild(link);
+                              }}
+                              className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors"
+                              title="Download CV"
+                            >
+                              <Download className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
                     </div>
-                    <p className="text-gray-500 mb-4">No documents uploaded yet</p>
-                    <button className="bg-gradient-to-r from-primary-600 to-primary-700 text-white px-6 py-2 rounded-xl hover:from-primary-700 hover:to-primary-800 transition-all duration-200 shadow-soft hover:shadow-medium transform hover:-translate-y-0.5">
-                      Upload Document
-                    </button>
-                  </div>
+                  ) : (
+                    <div className="text-center py-12">
+                      <div className="bg-gradient-to-br from-neutral-100 to-neutral-200 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-4 shadow-soft">
+                        <FileText className="h-10 w-10 text-gray-400" />
+                      </div>
+                      <p className="text-gray-500 mb-4">No documents uploaded yet</p>
+                      <button className="bg-gradient-to-r from-primary-600 to-primary-700 text-white px-6 py-2 rounded-xl hover:from-primary-700 hover:to-primary-800 transition-all duration-200 shadow-soft hover:shadow-medium transform hover:-translate-y-0.5">
+                        Upload Document
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

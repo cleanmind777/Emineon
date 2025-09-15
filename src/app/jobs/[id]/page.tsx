@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useUser, useAuth } from '@clerk/nextjs';
 import { Layout } from '@/components/layout/Layout';
+import { CreateJobModal } from '@/components/jobs/CreateJobModal';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent } from '@/components/ui/Card';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
@@ -31,7 +32,11 @@ import {
   Zap,
   Target,
   X,
-  CheckCircle
+  CheckCircle,
+  ChevronDown,
+  ChevronUp,
+  Info,
+  Trash2
 } from 'lucide-react';
 
 interface Job {
@@ -95,6 +100,7 @@ interface Candidate {
 
 export default function JobDetailPage() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const { user, isLoaded: userLoaded } = useUser();
   const { getToken, isLoaded: authLoaded } = useAuth();
   
@@ -115,6 +121,11 @@ export default function JobDetailPage() {
   const [showAIMatching, setShowAIMatching] = useState(false);
   const [isMatching, setIsMatching] = useState(false);
   const [matchingResults, setMatchingResults] = useState<any[]>([]);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editingJob, setEditingJob] = useState<any>(null);
+  const [autoTriggeredMatching, setAutoTriggeredMatching] = useState(false);
+  const [matchingByCandidate, setMatchingByCandidate] = useState<Record<string, { score: number; reasoning?: string; keyMatches?: string[]; gaps?: string[]; recommendations?: string[] }>>({});
+  const [expandedInsights, setExpandedInsights] = useState<Set<string>>(new Set());
 
   // AI Matching function
   const handleAIMatching = async () => {
@@ -122,22 +133,48 @@ export default function JobDetailPage() {
     
     setIsMatching(true);
     try {
+      const token = await getToken();
+      // Build job context from overview description on the page
       const response = await fetch('/api/ai/candidate-job-matching', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({
           jobId: job.id,
           mode: 'job-to-candidates',
-          limit: 15
+          limit: 30,
+          jobDescription: `${job.title}\n${job.description}\nSkills: ${(job as any).requirements?.join?.(', ') || ''}`,
+          candidateIds: candidates.map(c => c.id),
+          scope: 'jobCandidatesOnly'
         })
       });
       
       const result = await response.json();
       if (result.success) {
         setMatchingResults(result.data.matches);
-        setShowAIMatching(true);
+        // Apply scores to visible candidates for Matching tab
+        const scoreMap: Record<string, number> = {};
+        const byId: Record<string, { score: number; reasoning?: string; keyMatches?: string[]; gaps?: string[]; recommendations?: string[] }> = {};
+        (result.data.matches || []).forEach((m: any) => {
+          if (m.candidateId) {
+            scoreMap[m.candidateId] = m.score;
+            byId[m.candidateId] = {
+              score: m.score,
+              reasoning: m.reasoning,
+              keyMatches: m.keyMatches || [],
+              gaps: m.gaps || [],
+              recommendations: m.recommendations || []
+            };
+          }
+        });
+        setMatchingByCandidate(byId);
+        setCandidates(prev => prev.map(c => ({ ...c, rating: Math.max(1, Math.min(5, Math.round(((scoreMap[c.id] || c.rating*20) / 20)))) })));
+        // Keep insights inline in Matching tab; modal not auto-opened
       } else {
-        alert('AI matching failed: ' + result.error);
+        console.error('AI matching failed response:', result);
+        alert('AI matching failed: ' + (result.error || 'Unknown error') + (result.details ? ' - ' + result.details : ''));
       }
     } catch (error) {
       console.error('AI matching error:', error);
@@ -146,6 +183,59 @@ export default function JobDetailPage() {
       setIsMatching(false);
     }
   };
+
+  // Handle deep-linking to Matching tab and optional auto AI trigger from query params
+  useEffect(() => {
+    const tab = searchParams?.get('tab');
+    const ai = searchParams?.get('ai');
+    if (tab === 'matching' && activeTab !== 'matching') {
+      setActiveTab('matching');
+    }
+    if (tab === 'matching' && ai && !autoTriggeredMatching && job) {
+      setAutoTriggeredMatching(true);
+      handleAIMatching();
+    }
+  }, [searchParams, job]);
+
+  // Persist last active tab per job
+  useEffect(() => {
+    if (!jobId) return;
+    try {
+      const saved = sessionStorage.getItem(`job:${jobId}:activeTab`);
+      if (saved && ['pipeline','overview','candidates','matching','settings'].includes(saved)) {
+        setActiveTab(saved);
+      }
+    } catch {}
+  }, [jobId]);
+
+  useEffect(() => {
+    if (!jobId) return;
+    try {
+      sessionStorage.setItem(`job:${jobId}:activeTab`, activeTab);
+    } catch {}
+  }, [jobId, activeTab]);
+
+  // Persist expanded insights per job in sessionStorage
+  useEffect(() => {
+    if (!jobId) return;
+    try {
+      const raw = sessionStorage.getItem(`job:${jobId}:expandedInsights`);
+      if (raw) {
+        const ids: string[] = JSON.parse(raw);
+        if (Array.isArray(ids)) {
+          setExpandedInsights(new Set(ids));
+        }
+      }
+    } catch {}
+  }, [jobId]);
+
+  useEffect(() => {
+    if (!jobId) return;
+    try {
+      const arr = Array.from(expandedInsights);
+      sessionStorage.setItem(`job:${jobId}:expandedInsights`, JSON.stringify(arr));
+    } catch {}
+  }, [jobId, expandedInsights]);
 
   // Wait for Clerk to be fully loaded before making API calls
   const isFullyLoaded = userLoaded && authLoaded;
@@ -280,7 +370,7 @@ export default function JobDetailPage() {
         const transformedJob: Job = {
           id: jobData.id || jobId,
           title: jobData.title || 'Unknown Job',
-          company: jobData.company || 'Company Name',
+          company: (jobData as any).client?.name || jobData.company || 'Company Name',
           location: jobData.location || 'Location Not Specified',
           contractType: jobData.employmentType?.[0] || 'Permanent',
           workMode: jobData.isRemote ? 'Remote' : 'Hybrid',
@@ -311,6 +401,20 @@ export default function JobDetailPage() {
                  // Transform candidates from applications
          const transformedCandidates: Candidate[] = (jobData.applications || []).map((app: any) => {
            const candidate = app.candidate || {};
+          const mapStatusToStageId = (status: string | null | undefined): string => {
+            const key = (status || '').toUpperCase();
+            switch (key) {
+              case 'PENDING': return 'sourced';
+              case 'REVIEWING': return 'screened';
+              case 'INTERVIEW_SCHEDULED': return 'interviewing';
+              case 'INTERVIEWED': return 'submitted';
+              case 'OFFER_EXTENDED': return 'offer';
+              case 'HIRED': return 'hired';
+              case 'REJECTED':
+              case 'WITHDRAWN':
+              default: return 'sourced';
+            }
+          };
            return {
              id: candidate.id || `candidate-${Math.random()}`,
              firstName: candidate.firstName || 'Unknown',
@@ -318,7 +422,7 @@ export default function JobDetailPage() {
              email: candidate.email || 'email@example.com',
              phone: candidate.phone || 'Phone not provided',
              currentLocation: candidate.currentLocation || 'Location not specified',
-             stage: app.stage || 'sourced',
+            stage: mapStatusToStageId(app.status),
              rating: 4.0, // Default rating
              avatar: `https://images.unsplash.com/photo-${Math.random() > 0.5 ? '1494790108755-2616b612b47c' : '1507003211169-0a1dd7228f2d'}?w=150&h=150&fit=crop&crop=face`,
              lastInteraction: app.createdAt ? new Date(app.createdAt).toLocaleDateString() : 'Recently',
@@ -329,6 +433,7 @@ export default function JobDetailPage() {
              currentRole: candidate.currentTitle || 'Professional',
              notes: `Applied for ${transformedJob.title}`,
              tags: candidate.technicalSkills?.slice(0, 3) || [],
+             resumeUrl: (candidate as any).originalCvUrl || undefined,
              timeline: [
                { 
                  date: app.createdAt ? new Date(app.createdAt).toISOString().split('T')[0] : new Date().toISOString().split('T')[0], 
@@ -366,6 +471,79 @@ export default function JobDetailPage() {
     fetchJobData();
   }, [isFullyLoaded, user, jobId, getToken]);
 
+  // After adding candidates, refresh the job candidates list
+  const handleCandidateAddedOptimistic = (candidate: any) => {
+    // Update UI optimistically
+    setCandidates(prev => [{
+      id: candidate.id,
+      firstName: candidate.firstName,
+      lastName: candidate.lastName,
+      email: candidate.email || '',
+      phone: candidate.phone || '',
+      currentLocation: candidate.currentLocation || '',
+      stage: 'sourced',
+      rating: 4.0,
+      lastInteraction: new Date().toISOString(),
+      availability: 'Available',
+      source: 'Manual',
+      skills: candidate.technicalSkills || [],
+      experience: candidate.experienceYears ? `${candidate.experienceYears} years` : '—',
+      currentRole: candidate.currentTitle || '—',
+      notes: `Added to ${job?.title || 'job'}`,
+      tags: (candidate.technicalSkills || []).slice(0,3),
+      timeline: [{ date: new Date().toISOString().split('T')[0], action: 'Added to job', type: 'added' }],
+    } as any, ...prev]);
+
+    // Re-fetch applications to ensure server truth
+    (async () => {
+      try {
+        const token = await getToken();
+        const res = await fetch(`/api/jobs/${jobId}`, { headers: { 'Authorization': `Bearer ${token}` } });
+        if (res.ok) {
+          const jobData = await res.json();
+          const transformedCandidates: Candidate[] = (jobData.applications || []).map((app: any) => ({
+            id: app.candidate?.id,
+            firstName: app.candidate?.firstName,
+            lastName: app.candidate?.lastName,
+            email: app.candidate?.email,
+            phone: app.candidate?.phone || '',
+            currentLocation: app.candidate?.currentLocation || '',
+            stage: ((): string => {
+              const key = (app.status || '').toUpperCase();
+              switch (key) {
+                case 'PENDING': return 'sourced';
+                case 'REVIEWING': return 'screened';
+                case 'INTERVIEW_SCHEDULED': return 'interviewing';
+                case 'INTERVIEWED': return 'submitted';
+                case 'OFFER_EXTENDED': return 'offer';
+                case 'HIRED': return 'hired';
+                default: return 'sourced';
+              }
+            })(),
+            rating: 4.0,
+            avatar: undefined,
+            lastInteraction: app.createdAt ? new Date(app.createdAt).toLocaleDateString() : 'Recently',
+            availability: 'Available',
+            source: 'Application',
+            skills: app.candidate?.technicalSkills || [],
+            experience: app.candidate?.experienceYears ? `${app.candidate?.experienceYears} years` : '—',
+            currentRole: app.candidate?.currentTitle || '—',
+            notes: `Applied for ${jobData.title}`,
+            tags: app.candidate?.technicalSkills?.slice(0,3) || [],
+            resumeUrl: app.candidate?.originalCvUrl || undefined,
+            timeline: [ { date: app.createdAt ? new Date(app.createdAt).toISOString().split('T')[0] : new Date().toISOString().split('T')[0], action: 'Applied to position', type: 'application' } ],
+            name: `${app.candidate?.firstName} ${app.candidate?.lastName}`,
+            title: app.candidate?.currentTitle || '—',
+            location: app.candidate?.currentLocation || '—',
+            matchScore: 85,
+            status: app.candidate?.status || 'ACTIVE'
+          }));
+          setCandidates(transformedCandidates);
+        }
+      } catch {}
+    })();
+  };
+
   // Pipeline handlers with safe checks
   const handleCandidateMove = async (candidateId: string, newStage: string) => {
     if (!candidateId || !newStage) return;
@@ -390,21 +568,21 @@ export default function JobDetailPage() {
       )
     );
 
-    // TODO: Update backend when candidate stage API is available
-    // try {
-    //   const token = await getToken();
-    //   await fetch(`/api/candidates/${candidateId}/stage`, {
-    //     method: 'PUT',
-    //     headers: {
-    //       'Authorization': `Bearer ${token}`,
-    //       'Content-Type': 'application/json',
-    //     },
-    //     body: JSON.stringify({ stage: newStage })
-    //   });
-    // } catch (error) {
-    //   console.error('Failed to update candidate stage:', error);
-    //   // Revert optimistic update on error
-    // }
+    // Persist stage change to backend
+    try {
+      const token = await getToken();
+      await fetch(`/api/jobs/${jobId}/candidates`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ candidateId, stage: newStage })
+      });
+    } catch (error) {
+      console.error('Failed to update candidate stage:', error);
+      // Optionally refetch or revert
+    }
   };
 
   const handleCandidateSelect = (candidate: Candidate) => {
@@ -451,7 +629,7 @@ export default function JobDetailPage() {
 
   const handleCandidateCreated = (newCandidate: any) => {
     console.log('New candidate created:', newCandidate);
-    handleCandidateAdded(newCandidate);
+    handleCandidateAddedOptimistic(newCandidate);
   };
 
   // Handle candidate removal
@@ -512,6 +690,7 @@ export default function JobDetailPage() {
     { id: 'pipeline', label: 'Pipeline', icon: Users },
     { id: 'overview', label: 'Overview', icon: Eye },
     { id: 'candidates', label: 'Candidates', icon: UserPlus },
+    { id: 'matching', label: 'Matching', icon: Target },
     { id: 'settings', label: 'Settings', icon: Settings }
   ];
 
@@ -559,11 +738,15 @@ export default function JobDetailPage() {
               onAddCandidate={() => setShowAddExistingModal(true)}
               onCandidateRemove={handleCandidateRemove}
             AddCandidateComponent={() => (
-                <AddCandidateDropdown
-                  onAddExisting={() => setShowAddExistingModal(true)}
-                  onCreateNew={() => setShowCreateCandidateModal(true)}
-                />
-              )}
+              <AddCandidateDropdown
+                onAddExisting={() => setShowAddExistingModal(true)}
+                onCreateNew={() => setShowCreateCandidateModal(true)}
+                onFindBestMatches={() => {
+                  setActiveTab('matching');
+                  handleAIMatching();
+                }}
+              />
+            )}
             />
           </div>
         );
@@ -579,9 +762,12 @@ export default function JobDetailPage() {
               </div>
               <div className="flex items-center space-x-3">
                 <Button
-                  onClick={handleAIMatching}
+                  onClick={() => {
+                    setActiveTab('matching');
+                    handleAIMatching();
+                  }}
                   disabled={isMatching}
-                  className="bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white"
+                  variant="primary"
                 >
                   {isMatching ? (
                     <>
@@ -591,13 +777,17 @@ export default function JobDetailPage() {
                   ) : (
                     <>
                       <Brain className="h-4 w-4 mr-2" />
-                      ✨ Find Best Matches
+                      Find Best Matches
                     </>
                   )}
                 </Button>
                 <AddCandidateDropdown
                   onAddExisting={() => setShowAddExistingModal(true)}
                   onCreateNew={() => setShowCreateCandidateModal(true)}
+                  onFindBestMatches={() => {
+                    setActiveTab('matching');
+                    handleAIMatching();
+                  }}
                 />
               </div>
             </div>
@@ -613,50 +803,62 @@ export default function JobDetailPage() {
                     <AddCandidateDropdown
                       onAddExisting={() => setShowAddExistingModal(true)}
                       onCreateNew={() => setShowCreateCandidateModal(true)}
+                      onFindBestMatches={() => {
+                        setActiveTab('matching');
+                        handleAIMatching();
+                      }}
                     />
                   </div>
                 ) : (
-                  <div className="divide-y divide-gray-200">
-                    {candidates.map((candidate) => (
+                  <div className="space-y-3">
+                    {candidates.map((c) => (
                       <div
-                        key={candidate.id}
-                        className="p-4 hover:bg-gray-50 cursor-pointer transition-colors"
-                        onClick={() => setSelectedCandidate(candidate)}
+                        key={c.id}
+                        className="group bg-white border border-gray-200 rounded-lg p-3 hover:shadow-md transition-all duration-200 cursor-pointer hover:border-gray-300"
+                        onClick={() => setSelectedCandidate(c)}
                       >
                         <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-4">
-                            <div className="w-10 h-10 bg-gray-300 rounded-full flex items-center justify-center">
-                              <span className="text-gray-600 font-medium">
-                                {candidate.firstName?.[0] || '?'}{candidate.lastName?.[0] || '?'}
-                              </span>
+                          <div className="flex items-center space-x-3 flex-1 min-w-0">
+                            <div className="w-8 h-8 bg-primary-600 rounded-full flex items-center justify-center text-white font-bold text-sm">
+                              {c.firstName?.[0] || '?'}{c.lastName?.[0] || '?'}
                             </div>
-                            <div>
-                              <h4 className="font-medium text-gray-900">
-                                {candidate.firstName} {candidate.lastName}
-                              </h4>
-                              <p className="text-sm text-gray-600">{candidate.currentRole}</p>
+                            <div className="min-w-0">
+                              <div className="flex items-center space-x-2">
+                                <p className="font-medium text-gray-900 truncate">{c.firstName} {c.lastName}</p>
+                                <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${c.rating >= 4 ? 'bg-green-100 text-green-700' : c.rating >= 3 ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-700'}`}>
+                                  {c.rating >= 4 ? 'Very Strong' : c.rating >= 3 ? 'Moderate' : 'Developing'}
+                                </span>
+                              </div>
+                              <p className="text-xs text-gray-600 truncate">{c.currentRole || '—'}{c.source ? ` • ${c.source}` : ''}</p>
                             </div>
                           </div>
-                          <div className="flex items-center space-x-4">
-                            <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                              candidate.stage === 'hired' ? 'bg-green-100 text-green-800' :
-                              candidate.stage === 'offer' ? 'bg-orange-100 text-orange-800' :
-                              candidate.stage === 'interviewing' ? 'bg-yellow-100 text-yellow-800' :
-                              candidate.stage === 'screened' ? 'bg-blue-100 text-blue-800' :
-                              'bg-gray-100 text-gray-800'
-                            }`}>
-                              {candidate.stage.charAt(0).toUpperCase() + candidate.stage.slice(1)}
-                            </span>
-                            <div className="flex items-center">
+                          <div className="flex items-center space-x-2">
+                            <div className="hidden sm:flex items-center">
                               {[...Array(5)].map((_, i) => (
-                                <Star
-                                  key={i}
-                                  className={`h-4 w-4 ${
-                                    i < candidate.rating ? 'text-yellow-400 fill-current' : 'text-gray-300'
-                                  }`}
-                                />
+                                <Star key={i} className={`h-4 w-4 ${i < (c.rating || 0) ? 'text-yellow-400 fill-current' : 'text-gray-300'}`} />
                               ))}
                             </div>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={(e) => { e.stopPropagation(); handleCandidateRemove(c.id); }}
+                              className="text-gray-400 hover:text-gray-600 opacity-0 group-hover:opacity-100"
+                              aria-label="Remove candidate"
+                              title="Remove"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
+                          <span>Active since: {c.lastInteraction || '—'}</span>
+                          <div className="flex flex-wrap gap-1">
+                            {c.skills.slice(0, 3).map((skill, i) => (
+                              <span key={i} className="px-2 py-0.5 bg-neutral-100 text-neutral-700 rounded">{skill}</span>
+                            ))}
+                            {c.skills.length === 0 && (
+                              <span className="px-2 py-0.5 bg-neutral-50 text-neutral-400 rounded">No insights</span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -665,6 +867,175 @@ export default function JobDetailPage() {
                 )}
               </CardContent>
             </Card>
+          </div>
+        );
+      case 'matching':
+        return (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-semibold text-gray-900">Matching</h3>
+                <p className="text-sm text-gray-600">Ranked candidates for this role</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <Button variant="outline" size="sm">Filters</Button>
+                <Button size="sm" variant="outline">Edit ranking criteria</Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={handleAIMatching}
+                  disabled={isMatching}
+                >
+                  {isMatching ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Updating...
+                    </>
+                  ) : (
+                    'Update ranking'
+                  )}
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {candidates.map((c, idx) => (
+                <div
+                  key={c.id}
+                  className="group bg-white border border-gray-200 rounded-lg p-3 hover:shadow-md transition-all duration-200 cursor-pointer hover:border-gray-300"
+                  onClick={() => setSelectedCandidate(c)}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-3 flex-1 min-w-0">
+                      <div className="w-8 h-8 bg-primary-600 rounded-full flex items-center justify-center text-white font-bold text-sm">
+                        {c.firstName?.[0] || '?'}{c.lastName?.[0] || '?'}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center space-x-2">
+                          <p className="font-medium text-gray-900 truncate">{c.firstName} {c.lastName}</p>
+                          <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${c.rating >= 4 ? 'bg-green-100 text-green-700' : c.rating >= 3 ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-700'}`}>
+                            {c.rating >= 4 ? 'Very Strong' : c.rating >= 3 ? 'Moderate' : 'Developing'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-600 truncate">{c.currentRole || '—'}{c.source ? ` • ${c.source}` : ''}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <div className="hidden sm:flex items-center">
+                        {[...Array(5)].map((_, i) => (
+                          <Star
+                            key={i}
+                            className={`h-4 w-4 ${i < (c.rating || 0) ? 'text-yellow-400 fill-current' : 'text-gray-300'}`}
+                          />
+                        ))}
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setExpandedInsights(prev => {
+                            const next = new Set(prev);
+                            if (next.has(c.id)) next.delete(c.id); else next.add(c.id);
+                            return next;
+                          });
+                        }}
+                        className="text-xs"
+                      >
+                        {expandedInsights.has(c.id) ? (
+                          <>
+                            <ChevronUp className="h-3 w-3 mr-1" /> Hide insights
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="h-3 w-3 mr-1" /> Show insights
+                          </>
+                        )}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => { e.stopPropagation(); handleCandidateRemove(c.id); }}
+                        className="text-gray-400 hover:text-gray-600 opacity-0 group-hover:opacity-100"
+                        aria-label="Remove candidate"
+                        title="Remove"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
+                    <span className="">Active since: {c.lastInteraction || '—'}</span>
+                    <div className="flex flex-wrap gap-1">
+                      {c.skills.slice(0, 3).map((skill, i) => (
+                        <span key={i} className="px-2 py-0.5 bg-neutral-100 text-neutral-700 rounded">{skill}</span>
+                      ))}
+                      {c.skills.length === 0 && (
+                        <span className="px-2 py-0.5 bg-neutral-50 text-neutral-400 rounded">No insights</span>
+                      )}
+                    </div>
+                  </div>
+                  {expandedInsights.has(c.id) && (
+                    <div className="mt-3 border-t border-gray-100 pt-3 text-sm">
+                      {matchingByCandidate[c.id] ? (
+                        <div className="space-y-3">
+                          {matchingByCandidate[c.id].keyMatches && matchingByCandidate[c.id].keyMatches!.length > 0 && (
+                            <div>
+                              <div className="text-green-700 font-medium flex items-center mb-1">
+                                <CheckCircle className="h-4 w-4 mr-1" /> Key matches
+                              </div>
+                              <ul className="list-disc ml-5 text-green-700">
+                                {matchingByCandidate[c.id].keyMatches!.map((km, i) => (
+                                  <li key={i}>{km}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {matchingByCandidate[c.id].gaps && matchingByCandidate[c.id].gaps!.length > 0 && (
+                            <div>
+                              <div className="text-orange-700 font-medium flex items-center mb-1">
+                                <AlertCircle className="h-4 w-4 mr-1" /> Potential gaps
+                              </div>
+                              <ul className="list-disc ml-5 text-orange-700">
+                                {matchingByCandidate[c.id].gaps!.map((gap, i) => (
+                                  <li key={i}>{gap}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {matchingByCandidate[c.id].recommendations && matchingByCandidate[c.id].recommendations!.length > 0 && (
+                            <div>
+                              <div className="text-blue-700 font-medium flex items-center mb-1">
+                                <Target className="h-4 w-4 mr-1" /> Recommendations
+                              </div>
+                              <ul className="list-disc ml-5 text-blue-700">
+                                {matchingByCandidate[c.id].recommendations!.map((rec, i) => (
+                                  <li key={i}>{rec}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {matchingByCandidate[c.id].reasoning && (
+                            <div className="text-gray-700">
+                              <div className="font-medium flex items-center mb-1">
+                                <Info className="h-4 w-4 mr-1" /> Why this candidate matches
+                              </div>
+                              <p className="leading-relaxed text-gray-600">{matchingByCandidate[c.id].reasoning}</p>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-gray-500 text-sm">No insights yet. Use "Find Best Matches" to generate AI insights.</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+              {candidates.length === 0 && (
+                <div className="bg-white border border-dashed border-gray-300 rounded-lg p-10 text-center text-gray-500">
+                  No matches yet. Click “Find Best Matches”.
+                </div>
+              )}
+            </div>
           </div>
         );
       
@@ -824,7 +1195,30 @@ export default function JobDetailPage() {
               <Share2 className="h-4 w-4 mr-2" />
               Share
             </Button>
-            <Button variant="outline" size="sm">
+            <Button 
+              variant="outline" 
+              size="sm"
+              onClick={() => {
+                if (job) {
+                  setEditingJob({
+                    id: job.id,
+                    title: job.title,
+                    company: job.company,
+                    location: job.location,
+                    contractType: job.contractType?.toLowerCase?.() || 'permanent',
+                    workMode: job.workMode?.toLowerCase?.() || 'hybrid',
+                    description: job.description,
+                    department: undefined,
+                    priority: (job as any).priority || 'medium',
+                    status: job.status?.toLowerCase?.() === 'active' ? 'active' : 'draft',
+                    skills: job.skills || [],
+                    pipelineStages: job.pipelineStages || ['Sourced','Screened','Interviewing','Offer','Hired'],
+                    slaDays: job.slaDays || 10,
+                  });
+                  setShowEditModal(true);
+                }
+              }}
+            >
               <Edit className="h-4 w-4 mr-2" />
               Edit
             </Button>
@@ -845,19 +1239,21 @@ export default function JobDetailPage() {
                   {job!.status}
                 </span>
               </div>
-              <div className="flex items-center space-x-6 text-gray-600 mb-4">
-                <div className="flex items-center">
-                  <Building2 className="h-4 w-4 mr-2" />
-                  <span>{job!.company}</span>
-                </div>
-                <div className="flex items-center">
-                  <MapPin className="h-4 w-4 mr-2" />
-                  <span>{job!.location}</span>
-                </div>
-                <div className="flex items-center">
-                  <Calendar className="h-4 w-4 mr-2" />
-                  <span>Posted {job!.posted}</span>
-                </div>
+              {/* Breadcrumb-like path: Jobs / Client / Job title */}
+              <div className="flex items-center space-x-2 text-gray-600 mb-4 text-sm">
+                <button onClick={() => window.location.assign('/jobs')} className="hover:underline">Jobs</button>
+                <span className="text-gray-400">/</span>
+                <button
+                  onClick={() => {
+                    const clientId = (job as any).client?.id;
+                    if (clientId) window.location.assign(`/clients/${clientId}`);
+                  }}
+                  className="hover:underline"
+                >
+                  {(job as any).client?.name || (job as any).project?.clientName || job!.company}
+                </button>
+                <span className="text-gray-400">/</span>
+                <span className="text-gray-900">{job!.title}</span>
               </div>
             </div>
           </div>
@@ -945,6 +1341,16 @@ export default function JobDetailPage() {
             )
           );
         }}
+      />
+
+      {/* Edit Job Modal */}
+      <CreateJobModal 
+        open={showEditModal} 
+        onClose={() => {
+          setShowEditModal(false);
+          setEditingJob(null);
+        }}
+        editingJob={editingJob}
       />
 
       {/* Add Existing Candidate Modal */}

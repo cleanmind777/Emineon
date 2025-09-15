@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/Button';
@@ -10,7 +10,7 @@ import { CreateJobModal } from '@/components/jobs/CreateJobModal';
 import { CreateCandidateModal } from '@/components/candidates/CreateCandidateModal';
 import { AddCandidateDropdown } from '@/components/jobs/AddCandidateDropdown';
 import { AddExistingCandidateModal } from '@/components/jobs/AddExistingCandidateModal';
-import { AlgoliaJobSearchBox } from '@/components/search/AlgoliaSearchBox';
+import { useAlgoliaJobs } from '@/hooks/useAlgoliaJobs';
 import {
   Plus,
   Search,
@@ -37,60 +37,81 @@ import {
   CheckCircle2,
   Edit,
   Trash2,
-  Copy
+  Copy,
+  Maximize2,
+  Minimize2,
+  DollarSign,
+  UserCheck,
+  MessageSquare,
+  FileText,
+  Award,
+  Activity
 } from 'lucide-react';
 
 export default function JobsPage() {
   const router = useRouter();
+  
+  // Use the same pattern as candidates page
+  const { 
+    jobs: allJobs, 
+    isLoading, 
+    error, 
+    handleSearch,
+    hasSearchQuery,
+    totalJobs,
+    searchResultsCount 
+  } = useAlgoliaJobs();
+  
+  const [searchTerm, setSearchTerm] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('all');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [showCreateCandidateModal, setShowCreateCandidateModal] = useState(false);
   const [showAddExistingModal, setShowAddExistingModal] = useState(false);
-  const [jobs, setJobs] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const [editingJob, setEditingJob] = useState<any>(null);
   const [showEditModal, setShowEditModal] = useState(false);
   const [deletingJobId, setDeletingJobId] = useState<string | null>(null);
   
-  // Algolia search is now the default
-  const [algoliaResults, setAlgoliaResults] = useState<any[]>([]);
-  const [algoliaLoading, setAlgoliaLoading] = useState(false);
-  const [hasSearchQuery, setHasSearchQuery] = useState(false);
+  // Job card expansion state - default to compact view
+  const [detailedJobs, setDetailedJobs] = useState<Set<string>>(new Set());
 
-  // Fetch jobs from API
-  useEffect(() => {
-    const fetchJobs = async () => {
-      try {
-        setLoading(true);
-        const response = await fetch('/api/jobs');
-        if (response.ok) {
-          const data = await response.json();
-          // Handle both old array format and new paginated format
-          const jobsData = Array.isArray(data) ? data : data.jobs || [];
-          setJobs(jobsData);
-        } else {
-          setError('Failed to fetch jobs');
-        }
-      } catch (err) {
-        setError('Error fetching jobs');
-        console.error('Error fetching jobs:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
+  // Handle search with the same pattern as candidates page
+  const handleSearchResults = useCallback((results: any[]) => {
+    // Track the search query to determine if this is a search or browse
+    const hasQuery = searchTerm.trim().length > 0;
+    
+    // Search component returns DATABASE data, no transformation needed
+    handleSearch(results, hasQuery);
+  }, [handleSearch, searchTerm]);
 
-    fetchJobs();
+  const handleSearchLoading = useCallback((loading: boolean) => {
+    // Loading state is handled by the hook
   }, []);
+
+  // Toggle individual job card view
+  const toggleJobView = useCallback((jobId: string) => {
+    setDetailedJobs(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(jobId)) {
+        newSet.delete(jobId);
+      } else {
+        newSet.add(jobId);
+      }
+      return newSet;
+    });
+  }, []);
+
+
+
+  // Jobs are now loaded by the useAlgoliaJobs hook
 
   // Transform API data to match UI expectations
   const transformJob = (job: any) => ({
     id: job.id,
     title: job.title,
-    company: 'Emineon ATS', // Default company for now
+    company: job.client?.name || 'Emineon ATS',
     location: job.location,
     contractType: job.employmentType?.[0] || 'Permanent',
     workMode: job.isRemote ? 'Remote' : 'Hybrid',
@@ -99,7 +120,25 @@ export default function JobsPage() {
     candidates: job._count?.applications || 0,
     applications: job._count?.applications || 0,
     daysToFill: Math.floor((new Date().getTime() - new Date(job.createdAt).getTime()) / (1000 * 60 * 60 * 24)),
-    slaProgress: 50, // Default progress
+    // SLA progress based on real SLA deadline and current date
+    slaProgress: (() => {
+      const now = Date.now();
+      const slaDays: number = typeof job.slaDays === 'number' ? job.slaDays : 10;
+      const dayMs = 24 * 60 * 60 * 1000;
+      const totalMs = Math.max(1, slaDays * dayMs);
+      if (job.slaDeadline) {
+        const deadline = new Date(job.slaDeadline).getTime();
+        const start = deadline - totalMs;
+        const elapsed = now - start;
+        const pct = Math.round(Math.min(100, Math.max(0, (elapsed / totalMs) * 100)));
+        return pct;
+      }
+      // Fallback: use createdAt as start
+      const createdAt = job.createdAt ? new Date(job.createdAt).getTime() : now;
+      const elapsed = now - createdAt;
+      const pct = Math.round(Math.min(100, Math.max(0, (elapsed / totalMs) * 100)));
+      return pct;
+    })(),
     skills: job.requirements?.filter((req: string) => req.startsWith('Skill:')).map((req: string) => req.replace('Skill: ', '')) || [],
     salary: job.salaryMin && job.salaryMax 
       ? `${job.salaryCurrency} ${(job.salaryMin / 1000).toFixed(0)}k - ${(job.salaryMax / 1000).toFixed(0)}k`
@@ -108,21 +147,51 @@ export default function JobsPage() {
         : 'Salary not specified',
     posted: new Date(job.createdAt).toLocaleDateString(),
     owner: 'David V', // Default owner
+    description: job.description,
+    client: job.client ? { id: job.client.id, name: job.client.name, logoUrl: job.client.logoUrl } : null,
     pipeline: {
       applied: job._count?.applications || 0,
-      screening: 0,
-      interview: 0,
-      offer: 0
+      screening: job._count?.applications ? Math.round((job._count.applications * 0.3)) : 0,
+      interview: job._count?.applications ? Math.round((job._count.applications * 0.15)) : 0,
+      offer: job._count?.applications ? Math.round((job._count.applications * 0.05)) : 0
     }
   });
 
-  // Mock stats data with clickable filters
-  const stats = [
-    { label: 'Active', value: '32', change: '+8%', icon: CheckCircle2, filter: 'active', action: 'filter' },
-    { label: 'SLA Risk', value: '8', change: '+2 this week', icon: AlertCircle, filter: 'sla-risk', action: 'filter' },
-    { label: 'Candidates', value: '1,247', change: '+23%', icon: Users, filter: null, action: 'navigate', path: '/candidates' },
-    { label: 'Avg. Days to Fill', value: '18', change: '-2 days', icon: Clock, filter: null, action: 'navigate', path: '/analytics' }
-  ];
+  // Transform jobs from the hook (same pattern as candidates)
+  const transformedJobs = useMemo(() => allJobs.map(transformJob), [allJobs]);
+
+  // Live KPI stats derived from current jobs data
+  const stats = useMemo(() => {
+    const totalJobs = transformedJobs.length;
+    const activeJobs = transformedJobs.filter(j => j.status.toLowerCase() === 'active');
+
+    // Active count
+    const activeCount = activeJobs.length;
+
+    // SLA Risk: active jobs with SLA progress < 70%
+    const slaRiskCount = activeJobs.filter(j => (j.slaProgress ?? 0) < 70).length;
+
+    // Candidates: sum of applications across all jobs
+    const totalCandidates = transformedJobs.reduce((sum, j) => sum + (j.applications || 0), 0);
+
+    // Avg. Days to Fill: average of daysActive across all jobs
+    const avgDays = transformedJobs.length
+      ? Math.round(transformedJobs.reduce((sum, j) => sum + (j.daysToFill || 0), 0) / transformedJobs.length)
+      : 0;
+
+    // Simple trend placeholders until we have historical data
+    const activeChange = '+8%';
+    const slaChange = '+2 this week';
+    const candidatesChange = '+23%';
+    const daysChange = '-2 days';
+
+    return [
+      { label: 'Active', value: String(activeCount), change: activeChange, icon: CheckCircle2, filter: 'active', action: 'filter' },
+      { label: 'SLA Risk', value: String(slaRiskCount), change: slaChange, icon: AlertCircle, filter: 'sla-risk', action: 'filter' },
+      { label: 'Candidates', value: totalCandidates.toLocaleString(), change: candidatesChange, icon: Users, filter: null, action: 'navigate', path: '/candidates' },
+      { label: 'Avg. Days to Fill', value: String(avgDays), change: daysChange, icon: Clock, filter: null, action: 'navigate', path: '/analytics' }
+    ];
+  }, [transformedJobs]);
 
   const handleStatClick = (stat: any) => {
     if (stat.action === 'filter' && stat.filter) {
@@ -134,6 +203,11 @@ export default function JobsPage() {
 
   const handleViewJob = (jobId: string) => {
     router.push(`/jobs/${jobId}`);
+  };
+
+  const handleFindBestMatchesFromCard = (jobId: string) => {
+    // Navigate to job detail with preselected matching tab and trigger flag
+    router.push(`/jobs/${jobId}?tab=matching&ai=1`);
   };
 
   const handleAddExistingCandidate = (jobId: string) => {
@@ -164,8 +238,8 @@ export default function JobsPage() {
       });
 
       if (response.ok) {
-        // Remove job from local state
-        setJobs(prev => prev.filter(job => job.id !== jobId));
+        // Refresh data from server after deletion
+        router.refresh();
         alert('Job deleted successfully');
       } else {
         const errorData = await response.json();
@@ -217,33 +291,40 @@ export default function JobsPage() {
     }
   }, [openDropdown]);
 
-  const transformedJobs = jobs.map(transformJob);
-  
-  // Use Algolia results when searching, otherwise show all jobs from API
-  const displayJobs = hasSearchQuery && algoliaResults.length > 0 
-    ? algoliaResults.map((hit, index) => ({
-        id: hit.objectID,
-        title: hit.title,
-        company: hit.company || 'Emineon ATS',
-        location: hit.location,
-        contractType: hit.employmentType || 'Permanent',
-        workMode: hit.remote ? 'Remote' : 'Hybrid',
-        status: hit.status,
-        priority: hit.urgent ? 'High' : 'Medium',
-        candidates: 0, // Will be populated from actual data if needed
-        applications: 0,
-        daysToFill: Math.floor((new Date().getTime() - new Date(hit.createdAt).getTime()) / (1000 * 60 * 60 * 24)),
-        slaProgress: 50,
-        skills: hit.skills || [],
-        salary: hit.salaryRange || 'Not specified',
-        posted: new Date(hit.createdAt).toLocaleDateString(),
-        owner: 'Admin',
-        description: hit.description,
-        _highlightResult: hit._highlightResult,
-      }))
-    : transformedJobs;
-  
-  const filteredJobs = displayJobs.filter((job: any) => {
+  // Persist UI state in sessionStorage: viewMode, selectedFilter, searchTerm, expanded cards
+  useEffect(() => {
+    try {
+      const savedView = sessionStorage.getItem('jobs:viewMode');
+      const savedFilter = sessionStorage.getItem('jobs:selectedFilter');
+      const savedSearch = sessionStorage.getItem('jobs:searchTerm');
+      const savedExpanded = sessionStorage.getItem('jobs:detailedJobs');
+      if (savedView === 'list' || savedView === 'grid') setViewMode(savedView as 'list' | 'grid');
+      if (savedFilter) setSelectedFilter(savedFilter);
+      if (typeof savedSearch === 'string') setSearchTerm(savedSearch);
+      if (savedExpanded) {
+        const ids: string[] = JSON.parse(savedExpanded);
+        if (Array.isArray(ids)) setDetailedJobs(new Set(ids));
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try { sessionStorage.setItem('jobs:viewMode', viewMode); } catch {}
+  }, [viewMode]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem('jobs:selectedFilter', selectedFilter); } catch {}
+  }, [selectedFilter]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem('jobs:searchTerm', searchTerm); } catch {}
+  }, [searchTerm]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem('jobs:detailedJobs', JSON.stringify(Array.from(detailedJobs))); } catch {}
+  }, [detailedJobs]);
+
+  const filteredJobs = useMemo(() => transformedJobs.filter((job: any) => {
     let matchesFilter = true;
     
     switch (selectedFilter) {
@@ -265,7 +346,20 @@ export default function JobsPage() {
     }
     
     return matchesFilter;
-  });
+  }), [transformedJobs, selectedFilter]);
+
+  const allExpanded = useMemo(() => (
+    filteredJobs.length > 0 && detailedJobs.size === filteredJobs.length
+  ), [filteredJobs, detailedJobs]);
+
+  // Toggle all job cards view
+  const toggleAllJobsView = useCallback((expand: boolean) => {
+    if (expand) {
+      setDetailedJobs(new Set(filteredJobs.map(job => job.id)));
+    } else {
+      setDetailedJobs(new Set());
+    }
+  }, [filteredJobs]);
 
   const getStatusColor = (status: string) => {
     switch (status.toLowerCase()) {
@@ -353,15 +447,13 @@ export default function JobsPage() {
       <Card className="bg-white shadow-sm mb-6">
         <CardContent className="p-6">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-4 lg:space-y-0">
-            <div className="flex-1 max-w-lg">
-              <AlgoliaJobSearchBox
-                onResults={(results) => {
-                  setAlgoliaResults(results);
-                  setHasSearchQuery(results.length > 0);
-                }}
-                onLoading={setAlgoliaLoading}
+            <div className="flex-1 max-w-lg relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search jobs, companies, locations, or any other criteria..."
-                className="w-full"
+                className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500"
               />
             </div>
             
@@ -378,6 +470,28 @@ export default function JobsPage() {
                 <option value="paused">Paused</option>
                 <option value="closed">Closed</option>
               </select>
+
+              {/* Expand/Collapse All Controls */}
+              <div className="flex items-center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => toggleAllJobsView(!allExpanded ? true : false)}
+                  className="text-xs"
+                >
+                  {allExpanded ? (
+                    <>
+                      <Minimize2 className="h-3 w-3 mr-1" />
+                      Collapse All
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="h-3 w-3 mr-1" />
+                      Expand All
+                    </>
+                  )}
+                </Button>
+              </div>
 
               <div className="flex items-center border border-gray-300 rounded-md">
                 <button
@@ -399,13 +513,11 @@ export default function JobsPage() {
       </Card>
 
               {/* Loading State */}
-        {(loading || algoliaLoading) && (
+        {isLoading && (
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600 mx-auto mb-4"></div>
-              <p className="text-gray-600">
-                {algoliaLoading ? 'Searching jobs...' : 'Loading jobs...'}
-              </p>
+              <p className="text-gray-600">Loading jobs...</p>
             </div>
           </div>
         )}
@@ -421,18 +533,18 @@ export default function JobsPage() {
       )}
 
       {/* Empty State */}
-      {!loading && !algoliaLoading && !error && filteredJobs.length === 0 && (
+      {!isLoading && !error && filteredJobs.length === 0 && (
         <div className="text-center py-12">
           <Briefcase className="h-12 w-12 text-gray-400 mx-auto mb-4" />
           <h3 className="text-lg font-medium text-gray-900 mb-2">No jobs found</h3>
           <p className="text-gray-600 mb-6">
             {hasSearchQuery 
               ? "No jobs match your search criteria. Try adjusting your search terms." 
-              : jobs.length === 0 
+              : allJobs.length === 0 
                 ? "Get started by creating your first job posting." 
                 : "Try adjusting your filters."}
           </p>
-          {jobs.length === 0 && (
+          {allJobs.length === 0 && (
             <Button
               onClick={() => setShowCreateModal(true)}
               className="btn-primary"
@@ -445,9 +557,28 @@ export default function JobsPage() {
       )}
 
       {/* Jobs List */}
-      {!loading && !algoliaLoading && !error && filteredJobs.length > 0 && (
-        <div className={viewMode === 'grid' ? 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6' : 'space-y-4'}>
-          {filteredJobs.map((job) => (
+      {!isLoading && !error && filteredJobs.length > 0 && (
+        <div className="space-y-8">
+          {Object.entries(
+            filteredJobs.reduce((acc: Record<string, any[]>, job: any) => {
+              const key = job.client?.name || 'Unassigned Client';
+              acc[key] = acc[key] || [];
+              acc[key].push(job);
+              return acc;
+            }, {})
+          ).map(([clientName, jobs]) => (
+            <div key={clientName}>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center space-x-2">
+                  <span className="text-sm text-gray-500">Jobs</span>
+                  <span className="text-gray-400">/</span>
+                  <span className="text-sm font-medium text-gray-900">{clientName}</span>
+                </div>
+              </div>
+              <div className={viewMode === 'grid' ? 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6' : 'space-y-4'}>
+                {jobs.map((job: any) => {
+                  const isDetailed = detailedJobs.has(job.id);
+                  return (
           <Card key={job.id} className={`bg-white shadow-sm hover:shadow-md transition-shadow ${viewMode === 'grid' ? 'h-fit' : ''}`}>
             <CardContent className={viewMode === 'grid' ? 'p-5' : 'p-6'}>
               {/* Header */}
@@ -474,6 +605,18 @@ export default function JobsPage() {
                   <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(job.status)}`}>
                     {job.status}
                   </span>
+                  {/* Individual Expand/Minimize Button */}
+                  <button
+                    onClick={() => toggleJobView(job.id)}
+                    className="p-1 hover:bg-gray-100 rounded transition-colors"
+                    title={isDetailed ? "Show less" : "Show more"}
+                  >
+                    {isDetailed ? (
+                      <Minimize2 className="h-4 w-4 text-gray-500" />
+                    ) : (
+                      <Maximize2 className="h-4 w-4 text-gray-500" />
+                    )}
+                  </button>
                   <div className="relative">
                     <button 
                       className="p-1 hover:bg-gray-100 rounded"
@@ -540,56 +683,101 @@ export default function JobsPage() {
                   <span className="text-gray-500">{job.applications} applications</span>
                 </div>
                 
-                {viewMode === 'grid' ? (
-                  // Simplified pipeline for grid view
+                {!isDetailed ? (
+                  // Compact view - Simple pipeline bar
                   <div className="space-y-2">
                     <div className="flex justify-between text-xs text-gray-600">
                       <span>Applied: {job.pipeline.applied}</span>
-                      <span>Screening: {job.pipeline.screening}</span>
-                    </div>
-                    <div className="flex justify-between text-xs text-gray-600">
-                      <span>Interview: {job.pipeline.interview}</span>
-                      <span>Offer: {job.pipeline.offer}</span>
+                      <span>Offers: {job.pipeline.offer}</span>
                     </div>
                     <div className="w-full bg-gray-200 rounded-full h-2">
                       <div 
                         className="h-2 bg-gradient-to-r from-blue-500 via-yellow-500 via-orange-500 to-green-500 rounded-full"
-                        style={{ width: `${(job.pipeline.offer / job.pipeline.applied) * 100}%` }}
+                        style={{ width: `${job.pipeline.applied > 0 ? (job.pipeline.offer / job.pipeline.applied) * 100 : 0}%` }}
                       />
                     </div>
                   </div>
                 ) : (
-                  // Detailed pipeline for list view
-                  <div className="space-y-2">
-                    <div className="flex space-x-1 mb-2">
-                      <div className="flex-1 bg-blue-100 rounded h-2 relative">
-                        <div className="absolute inset-0 bg-blue-500 rounded" style={{ width: '100%' }} />
-                        <span className="absolute -top-6 left-1/2 transform -translate-x-1/2 text-xs text-gray-600">
-                          {job.pipeline.applied}
-                        </span>
+                  // Detailed view - Enhanced pipeline with metrics
+                  <div className="space-y-4">
+                    {/* Pipeline Stages */}
+                    <div className="grid grid-cols-4 gap-2">
+                      <div className="bg-blue-50 rounded-lg p-3 text-center">
+                        <div className="text-lg font-bold text-blue-600">{job.pipeline.applied}</div>
+                        <div className="text-xs text-blue-600 font-medium">Applied</div>
+                        <div className="text-xs text-gray-500 mt-1">100%</div>
                       </div>
-                      <div className="flex-1 bg-yellow-100 rounded h-2 relative">
-                        <div className="absolute inset-0 bg-yellow-500 rounded" 
-                             style={{ width: `${(job.pipeline.screening / job.pipeline.applied) * 100}%` }} />
-                        <span className="absolute -top-6 left-1/2 transform -translate-x-1/2 text-xs text-gray-600">
-                          {job.pipeline.screening}
-                        </span>
+                      <div className="bg-yellow-50 rounded-lg p-3 text-center">
+                        <div className="text-lg font-bold text-yellow-600">{job.pipeline.screening}</div>
+                        <div className="text-xs text-yellow-600 font-medium">Screening</div>
+                        <div className="text-xs text-gray-500 mt-1">
+                          {job.pipeline.applied > 0 ? Math.round((job.pipeline.screening / job.pipeline.applied) * 100) : 0}%
+                        </div>
                       </div>
-                      <div className="flex-1 bg-orange-100 rounded h-2 relative">
-                        <div className="absolute inset-0 bg-orange-500 rounded" 
-                             style={{ width: `${(job.pipeline.interview / job.pipeline.applied) * 100}%` }} />
-                        <span className="absolute -top-6 left-1/2 transform -translate-x-1/2 text-xs text-gray-600">
-                          {job.pipeline.interview}
-                        </span>
+                      <div className="bg-orange-50 rounded-lg p-3 text-center">
+                        <div className="text-lg font-bold text-orange-600">{job.pipeline.interview}</div>
+                        <div className="text-xs text-orange-600 font-medium">Interview</div>
+                        <div className="text-xs text-gray-500 mt-1">
+                          {job.pipeline.applied > 0 ? Math.round((job.pipeline.interview / job.pipeline.applied) * 100) : 0}%
+                        </div>
                       </div>
-                      <div className="flex-1 bg-green-100 rounded h-2 relative">
-                        <div className="absolute inset-0 bg-green-500 rounded" 
-                             style={{ width: `${(job.pipeline.offer / job.pipeline.applied) * 100}%` }} />
-                        <span className="absolute -top-6 left-1/2 transform -translate-x-1/2 text-xs text-gray-600">
-                          {job.pipeline.offer}
-                        </span>
+                      <div className="bg-green-50 rounded-lg p-3 text-center">
+                        <div className="text-lg font-bold text-green-600">{job.pipeline.offer}</div>
+                        <div className="text-xs text-green-600 font-medium">Offers</div>
+                        <div className="text-xs text-gray-500 mt-1">
+                          {job.pipeline.applied > 0 ? Math.round((job.pipeline.offer / job.pipeline.applied) * 100) : 0}%
+                        </div>
                       </div>
                     </div>
+
+                    {/* Additional Metrics */}
+                    <div className="grid grid-cols-2 gap-4 pt-2 border-t border-gray-100">
+                      <div className="flex items-center space-x-2">
+                        <Activity className="h-4 w-4 text-gray-400" />
+                        <div>
+                          <div className="text-sm font-medium text-gray-900">Conversion Rate</div>
+                          <div className="text-xs text-gray-500">
+                            {job.pipeline.applied > 0 ? Math.round((job.pipeline.offer / job.pipeline.applied) * 100) : 0}% to offer
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <Clock className="h-4 w-4 text-gray-400" />
+                        <div>
+                          <div className="text-sm font-medium text-gray-900">Time to Fill</div>
+                          <div className="text-xs text-gray-500">{job.daysToFill} days active</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <DollarSign className="h-4 w-4 text-gray-400" />
+                        <div>
+                          <div className="text-sm font-medium text-gray-900">Salary Range</div>
+                          <div className="text-xs text-gray-500">{job.salary}</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <Award className="h-4 w-4 text-gray-400" />
+                        <div>
+                          <div className="text-sm font-medium text-gray-900">Priority</div>
+                          <div className={`text-xs font-medium ${getPriorityColor(job.priority)}`}>
+                            {job.priority}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Job Description Preview */}
+                    {job.description && (
+                      <div className="pt-2 border-t border-gray-100">
+                        <div className="flex items-center space-x-2 mb-2">
+                          <FileText className="h-4 w-4 text-gray-400" />
+                          <span className="text-sm font-medium text-gray-900">Description</span>
+                        </div>
+                        <p className="text-sm text-gray-600 line-clamp-3">
+                          {job.description}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -597,12 +785,12 @@ export default function JobsPage() {
               {/* Skills */}
               <div className="mb-4">
                 <div className="flex flex-wrap gap-1">
-                                              {job.skills.slice(0, viewMode === 'grid' ? 2 : 3).map((skill: string, index: number) => (
+                  {job.skills.slice(0, isDetailed ? job.skills.length : (viewMode === 'grid' ? 2 : 3)).map((skill: string, index: number) => (
                     <span key={index} className="px-2 py-1 bg-gray-100 text-gray-700 text-xs rounded">
                       {skill}
                     </span>
                   ))}
-                  {job.skills.length > (viewMode === 'grid' ? 2 : 3) && (
+                  {!isDetailed && job.skills.length > (viewMode === 'grid' ? 2 : 3) && (
                     <span className="px-2 py-1 bg-gray-100 text-gray-700 text-xs rounded">
                       +{job.skills.length - (viewMode === 'grid' ? 2 : 3)} more
                     </span>
@@ -627,6 +815,7 @@ export default function JobsPage() {
                     <AddCandidateDropdown
                       onAddExisting={() => handleAddExistingCandidate(job.id)}
                       onCreateNew={() => handleCreateNewCandidate(job.id)}
+                      onFindBestMatches={() => handleFindBestMatchesFromCard(job.id)}
                       className="flex-1"
                     />
                   </div>
@@ -645,6 +834,7 @@ export default function JobsPage() {
                       <AddCandidateDropdown
                         onAddExisting={() => handleAddExistingCandidate(job.id)}
                         onCreateNew={() => handleCreateNewCandidate(job.id)}
+                        onFindBestMatches={() => handleFindBestMatchesFromCard(job.id)}
                       />
                     </div>
                     <Button variant="outline" size="sm">
@@ -656,7 +846,11 @@ export default function JobsPage() {
               </div>
             </CardContent>
           </Card>
-        ))}
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       )}
 

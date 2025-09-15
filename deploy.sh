@@ -54,6 +54,12 @@ fi
 
 print_success "Environment variables configured"
 
+# Export .env into environment for Prisma CLI and build
+print_status "Exporting environment variables from .env..."
+set -a
+. ./.env
+set +a
+
 # Install dependencies
 print_status "Installing dependencies..."
 npm ci

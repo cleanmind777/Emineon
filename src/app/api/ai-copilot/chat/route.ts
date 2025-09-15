@@ -23,71 +23,55 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const { message, fileIds } = body;
+    const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL && process.env.NEXT_PUBLIC_SITE_URL.length > 0)
+      ? process.env.NEXT_PUBLIC_SITE_URL
+      : request.nextUrl.origin;
 
     if (!message) {
       return NextResponse.json({ error: 'Message is required' }, { status: 400 });
     }
 
-    // Get database context and search if relevant
+    // Context counts
     const candidateCount = await prisma.candidate.count();
     const jobCount = await prisma.job.count();
-    
-    let candidates: any[] = [];
-    let jobs: any[] = [];
-    
-    // Enhanced search based on message content
-    const searchTerms = message.toLowerCase();
-    
-    // Search candidates based on message
-    if (searchTerms.includes('candidate') || searchTerms.includes('find') || searchTerms.includes('search') || 
-        searchTerms.includes('match')) {
-      
-      const searchConditions: any[] = [
-        { firstName: { contains: message, mode: 'insensitive' } },
-        { lastName: { contains: message, mode: 'insensitive' } },
-        { currentTitle: { contains: message, mode: 'insensitive' } },
-        { summary: { contains: message, mode: 'insensitive' } },
-        { currentLocation: { contains: message, mode: 'insensitive' } }
-      ];
-      
-      candidates = await prisma.candidate.findMany({
-        where: {
-          OR: searchConditions
-        },
-        take: 10,
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true,
-          email: true,
-          technicalSkills: true,
-          experienceYears: true,
-          currentTitle: true,
-          currentLocation: true,
-          status: true,
-          summary: true
-        }
-      });
-    }
 
-    if (searchTerms.includes('job') || searchTerms.includes('position')) {
-      jobs = await prisma.job.findMany({
-        where: {
-          OR: [
-            { title: { contains: message, mode: 'insensitive' } },
-            { description: { contains: message, mode: 'insensitive' } },
-            { location: { contains: message, mode: 'insensitive' } }
-          ]
-        },
-        take: 5,
-        select: {
-          id: true,
-          title: true,
-          description: true,
-          location: true,
-          status: true
-        }
-      });
+    const hybridSearch = async (q: string, types?: string[], limit = 5) => {
+      try {
+        const res = await fetch(`${baseUrl}/api/ai/search`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: q, sourceTypes: types, limit })
+        });
+        if (!res.ok) return [] as any[];
+        const data = await res.json();
+        return (data as any).data || [];
+      } catch {
+        return [] as any[];
+      }
+    };
+
+    const listLatestJobs = async (limit = 3) => {
+      try {
+        const url = new URL(`${baseUrl}/api/jobs`);
+        url.searchParams.set('page', '1');
+        url.searchParams.set('limit', String(limit));
+        const res = await fetch(url.toString());
+        if (!res.ok) return [] as any[];
+        const data = await res.json();
+        return (data as any).jobs || [];
+      } catch {
+        return [] as any[];
+      }
+    };
+
+    const searchTerms = message.toLowerCase();
+    let hybridResults: any[] = [];
+    let jobs: any[] = [];
+    if (searchTerms.includes('mongo') || searchTerms.includes('find') || searchTerms.includes('search') || searchTerms.includes('candidate')) {
+      hybridResults = await hybridSearch(message, ['CANDIDATE','JOB','PROJECT'], 8);
+    }
+    if (searchTerms.includes('latest jobs') || searchTerms.includes('list') || searchTerms.includes('jobs')) {
+      jobs = await listLatestJobs(3);
     }
 
     const systemPrompt = `You are an AI assistant for Emineon ATS (Applicant Tracking System). You have access to real data and can search the database.
@@ -95,17 +79,11 @@ export async function POST(request: NextRequest) {
 Current database context:
 - Total candidates: ${candidateCount}
 - Total jobs: ${jobCount}
-- Search results: ${candidates.length} candidates, ${jobs.length} jobs
+- Search results returned: ${hybridResults.length}
 
-${candidates.length > 0 ? `
-Found Candidates:
-${candidates.map(c => `- ${c.firstName} ${c.lastName} (${c.currentTitle || 'No title'}) - ${c.technicalSkills?.slice(0, 3).join(', ') || 'No skills listed'} - ${c.experienceYears || 0} years exp`).join('\n')}
-` : ''}
+${hybridResults.length > 0 ? `\nTop matches:\n${hybridResults.map((r: any) => `- [${r.sourceType}] ${r.title || r.sourceId} (score ${(r.score || 0).toFixed(2)})`).slice(0,5).join('\n')}` : ''}
 
-${jobs.length > 0 ? `
-Found Jobs:
-${jobs.map(j => `- ${j.title} in ${j.location || 'Remote'} - ${j.status}`).join('\n')}
-` : ''}
+${jobs.length > 0 ? `\nLatest Jobs:\n${jobs.map((j: any) => `- ${j.title} in ${j.location || 'Remote'} - ${j.status}`).join('\n')}` : ''}
 
 You can help with:
 - Searching and analyzing real candidate data

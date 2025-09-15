@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Layout } from '@/components/layout/Layout';
 import { Card, CardHeader, CardContent } from '@/components/ui/Card';
 import { CreateCandidateModal } from '@/components/candidates/CreateCandidateModal';
@@ -8,8 +8,9 @@ import { CandidateProfileDrawer } from '@/components/candidates/CandidateProfile
 import { CandidateProfileModal } from '@/components/candidates/CandidateProfileModal';
 import { AdvancedFilterDrawer, CandidateFilters } from '@/components/candidates/AdvancedFilterDrawer';
 import { useCandidates } from '@/hooks/useCandidates';
+import { useAlgoliaCandidates } from '@/hooks/useAlgoliaCandidates';
 import { useAuth } from '@clerk/nextjs';
-import { AlgoliaSearchBox } from '@/components/search/AlgoliaSearchBox';
+import { DirectAlgoliaSearch } from '@/components/search/DirectAlgoliaSearch';
 import { 
   Users, 
   UserPlus, 
@@ -89,7 +90,19 @@ interface Candidate {
 export default function CandidatesPage() {
   const { getToken } = useAuth();
   const [token, setToken] = useState<string | null>(null);
-  const { candidates, isLoading, error, mutate } = useCandidates();
+  const { mutate } = useCandidates(); // Keep for refresh functionality
+  
+  // Use the new Algolia-first hook
+  const { 
+    candidates: allCandidates, 
+    isLoading, 
+    error, 
+    handleSearch,
+    hasSearchQuery,
+    totalCandidates,
+    searchResultsCount 
+  } = useAlgoliaCandidates();
+  
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('all');
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -103,11 +116,7 @@ export default function CandidatesPage() {
   const [openDropdown, setOpenDropdown] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState<number | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
-  const [compactCards, setCompactCards] = useState<Set<number>>(new Set());
-  // Algolia search is now the default - no toggle needed
-  const [algoliaResults, setAlgoliaResults] = useState<any[]>([]);
-  const [algoliaLoading, setAlgoliaLoading] = useState(false);
-  const [hasSearchQuery, setHasSearchQuery] = useState(false);
+  const [detailedCards, setDetailedCards] = useState<Set<number>>(new Set()); // Track detailed cards instead of compact ones
 
   useEffect(() => {
     const fetchToken = async () => {
@@ -131,49 +140,38 @@ export default function CandidatesPage() {
     }
   }, [openDropdown]);
 
-  // Use Algolia results when searching, otherwise show all candidates from API
-  const allCandidates = hasSearchQuery && algoliaResults.length > 0 
-    ? algoliaResults.map((hit, index) => ({
-        id: index + 1,
-        databaseId: hit.objectID,
-        name: hit.fullName || `${hit.firstName || ''} ${hit.lastName || ''}`.trim(),
-        location: hit.currentLocation || 'Not specified',
-        experience: `${hit.experienceYears || 0} years`,
-        currentRole: hit.currentTitle || 'Not specified',
-        score: 'Strong',
-        status: hit.status || 'NEW',
-        avatar: (hit.firstName?.charAt(0) || 'U') + (hit.lastName?.charAt(0) || 'U'),
-        skills: hit.technicalSkills || [],
-        rating: 4.5, // Default rating
-        email: hit.email || 'no-email@example.com',
-        phone: '',
-        company: 'Not specified',
-        summary: hit.summary || 'No summary available',
-        education: hit.degrees?.join(', ') || 'Not specified',
-        languages: hit.spokenLanguages || [],
-        availability: 'Available',
-        expectedSalary: hit.expectedSalary || 'Not specified',
-        linkedinUrl: undefined,
-        portfolioUrl: undefined,
-        lastInteraction: hit.createdAt || new Date().toISOString(),
-        source: hit.source || 'database',
-        workExperience: [],
-        timeline: [],
-        // Highlight matched terms
-        _highlightResult: hit._highlightResult,
-      }))
-    : candidates || [];
+  // Debug logging
+  useEffect(() => {
+    console.log('🔍 Candidates page debug:', {
+      allCandidatesLength: allCandidates.length,
+      isLoading,
+      error: typeof error === 'string' ? error : (error as any)?.message,
+      hasSearchQuery,
+      totalCandidates,
+      searchResultsCount
+    });
+  }, [allCandidates, isLoading, error, hasSearchQuery, totalCandidates, searchResultsCount]);
 
-  const getScoreColor = (score: string) => {
+  const getScoreColor = (score: string | undefined) => {
+    if (!score) return 'bg-gray-100 text-gray-800 border border-gray-200';
+    
     switch (score.toLowerCase()) {
+      case 'exceptional':
+        return 'bg-purple-100 text-purple-800 border border-purple-200';
       case 'very strong':
-        return 'bg-green-100 text-green-800';
+        return 'bg-green-100 text-green-800 border border-green-200';
       case 'strong':
-        return 'bg-blue-100 text-blue-800';
+        return 'bg-blue-100 text-blue-800 border border-blue-200';
+      case 'good':
+        return 'bg-cyan-100 text-cyan-800 border border-cyan-200';
       case 'moderate':
-        return 'bg-yellow-100 text-yellow-800';
+        return 'bg-yellow-100 text-yellow-800 border border-yellow-200';
+      case 'fair':
+        return 'bg-orange-100 text-orange-800 border border-orange-200';
+      case 'developing':
+        return 'bg-red-100 text-red-800 border border-red-200';
       default:
-        return 'bg-gray-100 text-gray-800';
+        return 'bg-gray-100 text-gray-800 border border-gray-200';
     }
   };
 
@@ -206,6 +204,14 @@ export default function CandidatesPage() {
     } else {
       setSelectedCandidates(allCandidates.map((c: Candidate) => c.id));
     }
+  };
+
+  const handleExpandAllToDetailed = () => {
+    setDetailedCards(new Set(allCandidates.map((c: Candidate) => c.id)));
+  };
+
+  const handleCollapseAllToCompact = () => {
+    setDetailedCards(new Set());
   };
 
   const handleBulkCompetenceFiles = () => {
@@ -290,17 +296,41 @@ export default function CandidatesPage() {
     console.log('Applied filters:', filters);
   };
 
-  const toggleCardView = (candidateId: number) => {
-    setCompactCards(prev => {
+  const toggleCardView = useCallback((candidateId: number) => {
+    setDetailedCards(prev => {
       const newSet = new Set(prev);
       if (newSet.has(candidateId)) {
-        newSet.delete(candidateId);
+        newSet.delete(candidateId); // Remove from detailed, making it compact
       } else {
-        newSet.add(candidateId);
+        newSet.add(candidateId); // Add to detailed, making it detailed
       }
       return newSet;
     });
+  }, []);
+
+  // Convert numerical rating to score label
+  const getScoreFromRating = (rating: number): string => {
+    if (rating >= 4.5) return 'Exceptional';
+    if (rating >= 4.0) return 'Very Strong';
+    if (rating >= 3.5) return 'Strong';
+    if (rating >= 3.0) return 'Good';
+    if (rating >= 2.5) return 'Moderate';
+    if (rating >= 2.0) return 'Fair';
+    return 'Developing';
   };
+
+  // Handle search results (now already in DATABASE format from search API)
+  const handleSearchResults = useCallback((results: any[]) => {
+    // Track the search query to determine if this is a search or browse
+    const hasQuery = searchTerm.trim().length > 0;
+    
+    // Search API now returns DATABASE data, no transformation needed
+    handleSearch(results, hasQuery);
+  }, [handleSearch, searchTerm]);
+
+  const handleSearchLoading = useCallback((loading: boolean) => {
+    // Loading state is handled by the hook
+  }, []);
 
   if (error) {
     return (
@@ -308,7 +338,7 @@ export default function CandidatesPage() {
         <div className="flex items-center justify-center min-h-[400px]">
           <div className="text-center">
             <div className="text-red-600 text-lg font-semibold mb-2">Error loading candidates</div>
-            <div className="text-gray-600">{error.message}</div>
+            <div className="text-gray-600">{typeof error === 'string' ? error : (error as any)?.message || 'Unknown error'}</div>
             <button 
               onClick={() => mutate()} 
               className="mt-4 btn-primary"
@@ -349,14 +379,12 @@ export default function CandidatesPage() {
           <div className="p-4">
             <div className="flex flex-col md:flex-row gap-3 items-center">
               <div className="flex-1 relative w-full">
-                <AlgoliaSearchBox
-                  onResults={(results) => {
-                    setAlgoliaResults(results);
-                    setHasSearchQuery(results.length > 0);
-                  }}
-                  onLoading={setAlgoliaLoading}
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                <input
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Search candidates by name, skills, location, or any other criteria..."
-                  className="w-full"
+                  className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
               </div>
               
@@ -381,31 +409,23 @@ export default function CandidatesPage() {
                   <span>Advanced Filters</span>
                 </button>
                 
-                {/* View Toggle */}
+                {/* Global View Toggle */}
                 <div className="flex items-center border border-gray-300 rounded-lg overflow-hidden">
                   <button
-                    onClick={() => setViewMode('detailed')}
-                    className={`px-3 py-2.5 text-sm font-medium transition-colors flex items-center space-x-1 ${
-                      viewMode === 'detailed' 
-                        ? 'bg-blue-600 text-white' 
-                        : 'bg-white text-gray-700 hover:bg-gray-50'
-                    }`}
-                    title="Detailed View"
+                    onClick={handleExpandAllToDetailed}
+                    className="px-3 py-2.5 text-sm font-medium transition-colors flex items-center space-x-1 bg-white text-gray-700 hover:bg-gray-50"
+                    title="Expand All to Detailed View"
                   >
-                    <List className="h-4 w-4" />
-                    <span className="hidden sm:inline">Detailed</span>
+                    <Maximize2 className="h-4 w-4" />
+                    <span className="hidden sm:inline">Expand All</span>
                   </button>
                   <button
-                    onClick={() => setViewMode('compact')}
-                    className={`px-3 py-2.5 text-sm font-medium transition-colors flex items-center space-x-1 ${
-                      viewMode === 'compact' 
-                        ? 'bg-blue-600 text-white' 
-                        : 'bg-white text-gray-700 hover:bg-gray-50'
-                    }`}
-                    title="Compact View"
+                    onClick={handleCollapseAllToCompact}
+                    className="px-3 py-2.5 text-sm font-medium transition-colors flex items-center space-x-1 bg-white text-gray-700 hover:bg-gray-50"
+                    title="Collapse All to Compact View"
                   >
-                    <Grid3X3 className="h-4 w-4" />
-                    <span className="hidden sm:inline">Compact</span>
+                    <Minimize2 className="h-4 w-4" />
+                    <span className="hidden sm:inline">Collapse All</span>
                   </button>
                 </div>
               </div>
@@ -434,8 +454,8 @@ export default function CandidatesPage() {
             <div className="text-sm text-gray-600">Interviews</div>
           </Card>
           <Card variant="elevated" className="text-center p-4">
-            <div className="text-2xl font-bold text-yellow-600">
-              {allCandidates.filter((c: Candidate) => c.score === 'Very strong').length}
+            <div className="text-2xl font-bold text-purple-600">
+              {allCandidates.filter((c: Candidate) => c.score === 'Exceptional' || c.score === 'Very Strong').length}
             </div>
             <div className="text-sm text-gray-600">Top Candidates</div>
           </Card>
@@ -466,19 +486,19 @@ export default function CandidatesPage() {
         )}
 
         {/* Loading State */}
-        {(isLoading || algoliaLoading) && (
+        {isLoading && (
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600 mx-auto mb-4"></div>
               <p className="text-gray-600">
-                {algoliaLoading ? 'Searching candidates...' : 'Loading candidates...'}
+                {hasSearchQuery ? 'Searching candidates...' : 'Loading candidates...'}
               </p>
             </div>
           </div>
         )}
 
         {/* Empty State */}
-        {!isLoading && !algoliaLoading && allCandidates.length === 0 && (
+        {!isLoading && allCandidates.length === 0 && (
           <Card variant="elevated">
             <CardContent className="p-12 text-center">
               <Users className="h-16 w-16 text-gray-300 mx-auto mb-4" />
@@ -498,7 +518,7 @@ export default function CandidatesPage() {
         )}
 
         {/* Candidates List */}
-        {!isLoading && !algoliaLoading && allCandidates.length > 0 && (
+        {!isLoading && allCandidates.length > 0 && (
           <Card variant="elevated">
             <CardHeader>
               <div className="flex items-center justify-between">
@@ -523,17 +543,18 @@ export default function CandidatesPage() {
             <CardContent>
               <div className="space-y-4">
                 {allCandidates.map((candidate: Candidate) => {
-                  const isCompact = compactCards.has(candidate.id);
-                  return isCompact ? (
+                  const isDetailed = detailedCards.has(candidate.id);
+                  return !isDetailed ? (
                     // Compact View
                     <div key={candidate.id} className={`bg-white border border-gray-200 rounded-lg p-3 hover:shadow-md transition-all duration-200 group cursor-pointer ${
                       selectedCandidates.includes(candidate.id) ? 'border-blue-500 bg-blue-50' : 'hover:border-gray-300'
-                    }`}>
+                    }`} onClick={() => handleViewProfile(candidate)}>
                       <div className="flex items-center justify-between">
                         <div className="flex items-center space-x-3 flex-1 min-w-0">
                           <input
                             type="checkbox"
                             checked={selectedCandidates.includes(candidate.id)}
+                            onClick={(e) => e.stopPropagation()}
                             onChange={() => handleSelectCandidate(candidate.id)}
                             className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                           />
@@ -549,8 +570,8 @@ export default function CandidatesPage() {
                                 <Star className="h-3 w-3 text-yellow-500 fill-current" />
                                 <span className="text-xs font-medium text-yellow-700">{candidate.rating}</span>
                               </div>
-                              <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${getScoreColor(candidate.score)}`}>
-                                {candidate.score}
+                              <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${getScoreColor(getScoreFromRating(candidate.rating || 3.0))}`}>
+                                {getScoreFromRating(candidate.rating || 3.0)}
                               </span>
                               <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${getStatusColor(candidate.status)}`}>
                                 {candidate.status}
@@ -583,19 +604,21 @@ export default function CandidatesPage() {
                         
                         <div className="flex items-center space-x-1 ml-4">
                           <button
-                            onClick={() => handleViewProfile(candidate, true)}
+                            onClick={(e) => { e.stopPropagation(); handleViewProfile(candidate, true); }}
                             className="p-1.5 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
                             title="View Profile"
                           >
                             <Eye className="h-4 w-4" />
                           </button>
                           <button
+                            onClick={(e) => { e.stopPropagation(); }}
                             className="p-1.5 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded transition-colors"
                             title="Send Email"
                           >
                             <Mail className="h-4 w-4" />
                           </button>
                           <button
+                            onClick={(e) => { e.stopPropagation(); }}
                             className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
                             title="Call"
                           >
@@ -603,7 +626,7 @@ export default function CandidatesPage() {
                           </button>
 
                           <button
-                            onClick={() => toggleCardView(candidate.id)}
+                            onClick={(e) => { e.stopPropagation(); toggleCardView(candidate.id); }}
                             className="p-1.5 text-gray-400 hover:text-orange-600 hover:bg-orange-50 rounded transition-colors"
                             title="Expand to Detailed View"
                           >
@@ -646,12 +669,13 @@ export default function CandidatesPage() {
                     <Card key={candidate.id} variant="elevated" className={`hover:shadow-xl transition-all duration-300 border-l-4 group cursor-pointer ${
                       selectedCandidates.includes(candidate.id) ? 'border-l-blue-500 bg-blue-50' : 'border-l-primary-500'
                     }`}>
-                    <CardContent className="p-6">
+                    <CardContent className="p-6" onClick={() => handleViewProfile(candidate)}>
                       <div className="flex items-start justify-between">
                         <div className="flex items-start space-x-4">
                           <input
                             type="checkbox"
                             checked={selectedCandidates.includes(candidate.id)}
+                            onClick={(e) => e.stopPropagation()}
                             onChange={() => handleSelectCandidate(candidate.id)}
                             className="mt-1 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                           />
@@ -668,8 +692,8 @@ export default function CandidatesPage() {
                                 <Star className="h-4 w-4 text-yellow-500 fill-current" />
                                 <span className="text-sm font-bold text-yellow-700">{candidate.rating}</span>
                               </div>
-                              <span className={`px-3 py-1 text-xs font-semibold rounded-full ${getScoreColor(candidate.score)}`}>
-                                {candidate.score}
+                              <span className={`px-3 py-1 text-xs font-semibold rounded-full ${getScoreColor(getScoreFromRating(candidate.rating || 3.0))}`}>
+                                {getScoreFromRating(candidate.rating || 3.0)}
                               </span>
                               <span className={`px-3 py-1 text-xs font-semibold rounded-full ${getStatusColor(candidate.status)}`}>
                                 {candidate.status}
@@ -773,7 +797,7 @@ export default function CandidatesPage() {
                         
                         <div className="flex items-center space-x-2">
                           <button
-                            onClick={() => handleViewProfile(candidate, true)}
+                            onClick={(e) => { e.stopPropagation(); handleViewProfile(candidate, true); }}
                             className="p-2 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors"
                             title="View Profile"
                           >
@@ -781,6 +805,7 @@ export default function CandidatesPage() {
                           </button>
                           
                           <button
+                            onClick={(e) => { e.stopPropagation(); }}
                             className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors"
                             title="Send Email"
                           >
@@ -788,6 +813,7 @@ export default function CandidatesPage() {
                           </button>
                           
                           <button
+                            onClick={(e) => { e.stopPropagation(); }}
                             className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                             title="Call"
                           >
@@ -795,7 +821,7 @@ export default function CandidatesPage() {
                           </button>
 
                           <button
-                            onClick={() => toggleCardView(candidate.id)}
+                            onClick={(e) => { e.stopPropagation(); toggleCardView(candidate.id); }}
                             className="p-2 text-gray-400 hover:text-orange-600 hover:bg-orange-50 rounded-lg transition-colors"
                             title="Minimize to Compact View"
                           >
@@ -849,7 +875,7 @@ export default function CandidatesPage() {
         onRefreshCandidates={() => mutate()}
         onViewCandidate={(candidateId) => {
           // Find the candidate by ID and open the candidate profile modal
-          const candidate = candidates?.find(c => c.id === candidateId);
+          const candidate = allCandidates?.find((c: any) => c.id === candidateId);
           if (candidate) {
             setSelectedCandidate(candidate);
             setShowModal(true);

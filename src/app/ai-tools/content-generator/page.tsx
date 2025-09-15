@@ -388,8 +388,8 @@ export default function ContentGeneratorPage() {
           <Card>
             <CardContent className="p-10">
               <div className="text-center mb-6">
-                <h2 className="text-2xl font-semibold text-gray-900 mb-2">Import your resume to get started</h2>
-                <p className="text-gray-600">Drag & drop a PDF/DOCX/TXT, or paste/type below. Dictation is supported.</p>
+                <h2 className="text-2xl font-semibold text-gray-900 mb-2">Add your content to get started</h2>
+                <p className="text-gray-600">Drag & drop a PDF/DOCX/TXT, paste or type below, or use dictation.</p>
               </div>
 
               <div
@@ -422,7 +422,7 @@ export default function ContentGeneratorPage() {
                     />
                     <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
                       <Paperclip className="h-4 w-4 mr-1" />
-                      Upload Resume
+                      Upload File
                     </Button>
                   {!isDictating ? (
                       <Button variant="outline" onClick={startDictation}>

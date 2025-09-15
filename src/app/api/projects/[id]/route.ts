@@ -201,6 +201,7 @@ export async function PUT(
       }
     });
 
+    try { const { revalidateTag } = await import('next/cache'); revalidateTag('projects:list'); revalidateTag(`project:${params.id}`); } catch {}
     return NextResponse.json(project);
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -257,7 +258,7 @@ export async function DELETE(
     await prisma.project.delete({
       where: { id: params.id }
     });
-
+    try { const { revalidateTag } = await import('next/cache'); revalidateTag('projects:list'); } catch {}
     return NextResponse.json({ message: 'Project deleted successfully' });
   } catch (error) {
     console.error('Error deleting project:', error);

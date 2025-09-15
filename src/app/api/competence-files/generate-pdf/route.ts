@@ -2588,9 +2588,24 @@ export async function POST(request: NextRequest) {
   
   try {
     console.log('🎯 PDF Generation Request received');
-    
     // Sanitize incoming body to avoid nulls violating strict types downstream
     const body = await request.json();
+    
+    // Optional: offload to queue if requested
+    if (body?.enqueue === true) {
+      try {
+        const res = await fetch(`${process.env.NEXT_PUBLIC_BASE_URL || ''}/api/ai/queue/enqueue`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'generate_pdf', payload: body })
+        });
+        if (res.ok) {
+          return NextResponse.json({ success: true, queued: true });
+        }
+      } catch (e) {
+        console.warn('Queue enqueue failed, processing inline', e);
+      }
+    }
     
     // Check if we're using preview HTML approach
     if (body.usePreviewHTML && body.previewHTML) {

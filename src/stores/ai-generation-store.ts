@@ -327,6 +327,7 @@ export interface SegmentState {
   error: string | null;
   
   // Actions
+  setSegments: (segments: Segment[]) => void;
   updateSegment: (id: string, updates: Partial<Segment>) => void;
   addSegment: (segment: Segment) => void;
   removeSegment: (id: string) => void;
@@ -353,6 +354,11 @@ export const useSegmentStore = create<SegmentState>()(
       isLoading: false,
       error: null,
       
+      setSegments: (segments) =>
+        set(() => ({
+          segments: [...segments].sort((a, b) => a.order - b.order),
+        }), false, 'setSegments'),
+
       updateSegment: (id, updates) =>
         set(state => ({
           segments: state.segments.map(s =>
@@ -787,7 +793,7 @@ export const useSegmentStore = create<SegmentState>()(
                 order: section.order || index,
                 visible: section.visible !== false,
                 type: section.type || 'general',
-                htmlContent: section.htmlContent || null
+                htmlContent: section.htmlContent || undefined
               };
               existingSegments.push(segment);
             });
@@ -803,7 +809,7 @@ export const useSegmentStore = create<SegmentState>()(
                 order: index,
                 visible: true,
                 type: key.toLowerCase().replace(/\s+/g, '_'),
-                htmlContent: null
+                htmlContent: undefined
               };
               existingSegments.push(segment);
             });

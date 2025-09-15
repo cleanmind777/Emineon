@@ -46,18 +46,44 @@ export async function POST(request: NextRequest) {
         if (fileName.endsWith('.pdf')) {
           console.log('📄 Extracting text from PDF...');
           try {
-            const pdfParse = (await import('pdf-parse')).default;
+            // Primary: pdf-parse (fast/simple)
+            const pdfParseMod: any = await import('pdf-parse');
+            const pdfParse = pdfParseMod?.default || pdfParseMod; // handle CJS/ESM interop
             const pdfData = await pdfParse(buffer);
             extractedText = pdfData.text;
-            console.log(`✅ PDF text extracted: ${extractedText.length} characters`);
-          } catch (error) {
-            console.error('❌ PDF extraction error:', error);
-            throw new Error(`Failed to extract text from PDF: ${file.name} - ${error instanceof Error ? error.message : 'Unknown error'}`);
+            console.log(`✅ PDF text extracted (pdf-parse): ${extractedText.length} characters`);
+          } catch (primaryError) {
+            console.warn('⚠️ pdf-parse failed, falling back to pdfjs-dist:', primaryError);
+            // Fallback: pdfjs-dist (more robust for some PDFs)
+            try {
+              const pdfjs: any = await import('pdfjs-dist/legacy/build/pdf.mjs');
+              // In Node we can disable the worker
+              if (pdfjs?.GlobalWorkerOptions) {
+                pdfjs.GlobalWorkerOptions.workerSrc = undefined as any;
+              }
+              const loadingTask = pdfjs.getDocument({ data: buffer });
+              const pdf = await loadingTask.promise;
+              let text = '';
+              for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+                const page = await pdf.getPage(pageNum);
+                const content = await page.getTextContent();
+                const pageText = content.items?.map((it: any) => it.str).join(' ') || '';
+                text += (pageNum > 1 ? '\n\n' : '') + pageText;
+              }
+              extractedText = text.trim();
+              console.log(`✅ PDF text extracted (pdfjs-dist): ${extractedText.length} characters`);
+            } catch (fallbackError) {
+              console.error('❌ PDF extraction fallback error (pdfjs-dist):', fallbackError);
+              throw new Error(
+                `Failed to extract text from PDF: ${file.name} - ${fallbackError instanceof Error ? fallbackError.message : 'Unknown error'}`
+              );
+            }
           }
         } else if (fileName.endsWith('.docx')) {
           console.log('📄 Extracting text from DOCX...');
           try {
-            const mammoth = await import('mammoth');
+            const mammothMod: any = await import('mammoth');
+            const mammoth = mammothMod?.default || mammothMod; // handle CJS/ESM interop
             const result = await mammoth.extractRawText({ buffer });
             extractedText = result.value;
             console.log(`✅ DOCX text extracted: ${extractedText.length} characters`);

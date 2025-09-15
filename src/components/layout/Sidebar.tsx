@@ -213,9 +213,11 @@ const navigationSections: NavigationSection[] = [
 export function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  // Initialize with only collapsible sections collapsed by default
+  // Initialize with collapsible sections collapsed, but keep Talent expanded for easy access
   const [collapsedSections, setCollapsedSections] = useState<string[]>(
-    navigationSections.filter(section => section.collapsible).map(section => section.name)
+    navigationSections
+      .filter(section => section.collapsible && section.name !== 'Talent')
+      .map(section => section.name)
   );
 
   const toggleSection = (sectionName: string) => {

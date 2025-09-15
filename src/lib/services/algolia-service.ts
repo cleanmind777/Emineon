@@ -206,14 +206,17 @@ export class AlgoliaService {
   // Search candidates
   static async searchCandidates(query: string, filters?: any, options?: any) {
     try {
+      // Extract limit and page from options, exclude them from spread
+      const { limit, page: optionsPage, ...otherOptions } = options || {};
+      
       const searchOptions = {
-        hitsPerPage: options?.limit || 20,
-        page: options?.page || 0,
+        hitsPerPage: limit || 20,
+        page: optionsPage || 0,
         filters: filters ? Object.entries(filters)
           .filter(([_, value]) => value !== undefined && value !== '')
           .map(([key, value]) => `${key}:"${value}"`)
           .join(' AND ') : '',
-        ...options
+        ...otherOptions
       };
 
       const result = await searchClient.search({
@@ -233,14 +236,17 @@ export class AlgoliaService {
   // Search jobs
   static async searchJobs(query: string, filters?: any, options?: any) {
     try {
+      // Extract limit and page from options, exclude them from spread
+      const { limit, page: optionsPage, ...otherOptions } = options || {};
+      
       const searchOptions = {
-        hitsPerPage: options?.limit || 20,
-        page: options?.page || 0,
+        hitsPerPage: limit || 20,
+        page: optionsPage || 0,
         filters: filters ? Object.entries(filters)
           .filter(([_, value]) => value !== undefined && value !== '')
           .map(([key, value]) => `${key}:"${value}"`)
           .join(' AND ') : '',
-        ...options
+        ...otherOptions
       };
 
       const result = await searchClient.search({

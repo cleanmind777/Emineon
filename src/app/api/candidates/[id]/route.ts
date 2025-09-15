@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs';
 import { prisma } from '@/lib/prisma';
-import { AlgoliaService } from '@/lib/services/algolia-service';
+import { indexCandidateById, removeFromIndex } from '@/lib/ai/search-index';
 
 export async function GET(
   request: NextRequest,
@@ -73,15 +73,10 @@ export async function PATCH(
 
     console.log(`✅ Candidate ${id} updated successfully`);
 
-    // Update candidate in Algolia
-    try {
-      await AlgoliaService.indexCandidate(id);
-      console.log('✅ Candidate updated in Algolia');
-    } catch (algoliaError) {
-      console.error('⚠️ Failed to update candidate in Algolia:', algoliaError);
-      // Don't fail the entire request if Algolia fails
-    }
+    // Incremental indexing (non-blocking)
+    indexCandidateById(id).catch(err => console.error('Index candidate failed:', err));
 
+    try { const { revalidateTag } = await import('next/cache'); revalidateTag('candidates:list'); revalidateTag(`candidate:${id}`); } catch {}
     return NextResponse.json({
       success: true,
       data: updatedCandidate,
@@ -143,15 +138,10 @@ export async function DELETE(
     
     console.log(`✅ Candidate ${id} archived successfully`);
     
-    // Remove candidate from Algolia index
-    try {
-      await AlgoliaService.removeCandidate(id);
-      console.log('✅ Candidate removed from Algolia');
-    } catch (algoliaError) {
-      console.error('⚠️ Failed to remove candidate from Algolia:', algoliaError);
-      // Don't fail the entire request if Algolia fails
-    }
+    // Remove from proprietary index (non-blocking)
+    removeFromIndex('CANDIDATE', id).catch(err => console.error('Remove from index failed:', err));
     
+    try { const { revalidateTag } = await import('next/cache'); revalidateTag('candidates:list'); revalidateTag(`candidate:${id}`); } catch {}
     return NextResponse.json({
       success: true,
       message: 'Candidate deleted successfully',

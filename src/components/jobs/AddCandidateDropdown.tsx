@@ -1,15 +1,16 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { ChevronDown, UserPlus, Users, Search } from 'lucide-react';
+import { ChevronDown, UserPlus, Users, Search, Brain } from 'lucide-react';
 
 interface AddCandidateDropdownProps {
   onAddExisting: () => void;
   onCreateNew: () => void;
+  onFindBestMatches?: () => void;
   className?: string;
 }
 
-export function AddCandidateDropdown({ onAddExisting, onCreateNew, className = '' }: AddCandidateDropdownProps) {
+export function AddCandidateDropdown({ onAddExisting, onCreateNew, onFindBestMatches, className = '' }: AddCandidateDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [dropdownPosition, setDropdownPosition] = useState<'left' | 'right'>('left');
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -91,6 +92,24 @@ export function AddCandidateDropdown({ onAddExisting, onCreateNew, className = '
                 <div className="text-sm text-gray-500">Upload CV, LinkedIn, or manual entry</div>
               </div>
             </button>
+
+            {onFindBestMatches && (
+              <button
+                onClick={() => {
+                  onFindBestMatches();
+                  setIsOpen(false);
+                }}
+                className="w-full px-4 py-3 text-left hover:bg-gray-50 flex items-center space-x-3 transition-colors"
+              >
+                <div className="flex-shrink-0 w-10 h-10 bg-primary-50 rounded-lg flex items-center justify-center">
+                  <Brain className="h-5 w-5 text-primary-600" />
+                </div>
+                <div>
+                  <div className="font-medium text-gray-900">Find Best Matches</div>
+                  <div className="text-sm text-gray-500">AI-ranked candidates for this role</div>
+                </div>
+              </button>
+            )}
           </div>
         </div>
       )}

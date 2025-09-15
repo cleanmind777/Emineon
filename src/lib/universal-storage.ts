@@ -1,5 +1,15 @@
 import { put, del, list } from '@vercel/blob';
 
+// Normalize possible env var names for Vercel Blob token
+const EFFECTIVE_BLOB_TOKEN =
+  process.env.BLOB_READ_WRITE_TOKEN ||
+  (process.env as any).Emineon_blob_READ_WRITE_TOKEN ||
+  process.env.VERCEL_BLOB_RW_TOKEN ||
+  '';
+if (!process.env.BLOB_READ_WRITE_TOKEN && EFFECTIVE_BLOB_TOKEN) {
+  process.env.BLOB_READ_WRITE_TOKEN = EFFECTIVE_BLOB_TOKEN;
+}
+
 export interface FileUploadResult {
   url: string;
   path: string;
@@ -258,11 +268,11 @@ export class LocalUniversalStorage {
 
 // Create storage service based on environment
 function createUniversalStorage() {
-  if (process.env.NODE_ENV === 'production' || process.env.BLOB_READ_WRITE_TOKEN) {
+  // Prefer Vercel Blob when token is present; otherwise fallback to local even in production
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
     return new UniversalStorageService();
-  } else {
-    return new LocalUniversalStorage();
   }
+  return new LocalUniversalStorage();
 }
 
 // Export default instance
