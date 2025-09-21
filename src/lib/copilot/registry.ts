@@ -178,6 +178,7 @@ const searchJobs: Tool<{ q: string; status?: string; limit?: number }, any[]> = 
       createdAt: j.created_at
     }));
   },
+};
 
 // Cross-database search for candidates and jobs with a single query
 const searchCandidatesAndJobs: Tool<{ q: string; limit?: number }, { candidates: any[]; jobs: any[] }> = {
