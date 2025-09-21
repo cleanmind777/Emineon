@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { handleAuth } from '@/lib/auth-utils';
-import { searchCandidatesByVector } from '@/lib/embeddings/openai-embeddings';
-import { prisma } from '@/lib/prisma';
+import { searchCandidatesByVector } from '@/lib/embeddings/neon-embeddings';
 
 export async function GET(request: NextRequest) {
   try {
@@ -31,68 +30,59 @@ export async function GET(request: NextRequest) {
     }
 
     try {
-      // Perform vector search
-      const results = await searchCandidatesByVector(query, limit);
+      // Perform vector search - now returns full candidate objects
+      const candidates = await searchCandidatesByVector(query, limit);
+
+      // Transform results to match UI expectations
+      const transformedResults = candidates.map((candidate, index) => ({
+        // Keep all original fields
+        ...candidate,
+        
+        // Add/override UI-specific fields
+        id: index + 1,
+        databaseId: candidate.id,
+        
+        // Name fields
+        name: `${candidate.first_name || 'Unknown'} ${candidate.last_name || 'User'}`,
+        firstName: candidate.first_name || 'Unknown',
+        lastName: candidate.last_name || 'User',
+        
+        // Professional info
+        currentRole: candidate.current_title || 'Not specified',
+        currentTitle: candidate.current_title,
+        title: candidate.current_title,
+        professionalHeadline: candidate.professional_headline,
+        
+        // Location and experience
+        location: candidate.current_location || 'Not specified',
+        currentLocation: candidate.current_location,
+        experience: `${candidate.experience_years || 0} years`,
+        experienceYears: candidate.experience_years,
+        
+        // Skills
+        skills: candidate.technical_skills || [],
+        technicalSkills: candidate.technical_skills || [],
+        softSkills: candidate.soft_skills || [],
+        programmingLanguages: candidate.programming_languages || [],
+        frameworks: candidate.frameworks || [],
+        
+        // Scoring
+        rating: Math.round((candidate._score || 0) * 5 * 100) / 100,
+        score: candidate._score,
+        
+        // Other fields
+        email: candidate.email || 'no-email@example.com',
+        phone: candidate.phone || '',
+        summary: candidate.summary || '',
+        expectedSalary: candidate.expected_salary || '',
+        source: candidate.source || 'manual',
+        status: candidate.status || 'active',
+      }));
       
-      // Fetch full candidate data
-      const candidateIds = results.map(r => r.candidateId);
-      const candidates = await prisma.candidate.findMany({
-        where: {
-          id: { in: candidateIds },
-          archived: false,
-        },
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true,
-          email: true,
-          phone: true,
-          currentTitle: true,
-          currentLocation: true,
-          experienceYears: true,
-          summary: true,
-          technicalSkills: true,
-          softSkills: true,
-          spokenLanguages: true,
-          expectedSalary: true,
-          programmingLanguages: true,
-          frameworks: true,
-          toolsAndPlatforms: true,
-          methodologies: true,
-          nationality: true,
-          freelancer: true,
-          relocationWillingness: true,
-          remotePreference: true,
-          primaryIndustry: true,
-          functionalDomain: true,
-          universities: true,
-          degrees: true,
-          certifications: true,
-          tags: true,
-          status: true,
-          source: true,
-          lastUpdated: true,
-          createdAt: true,
-          originalCvUrl: true,
-          originalCvFileName: true,
-        },
-      });
-
-      // Sort candidates by their vector similarity score
-      const sortedCandidates = candidates
-        .map(candidate => {
-          const result = results.find(r => r.candidateId === candidate.id);
-          return {
-            ...candidate,
-            vectorScore: result?.score || 0,
-          };
-        })
-        .sort((a, b) => b.vectorScore - a.vectorScore);
-
       return NextResponse.json({
         success: true,
-        data: sortedCandidates,
-        total: sortedCandidates.length,
+        data: transformedResults,
+        total: transformedResults.length,
         searchType: 'vector',
       });
 

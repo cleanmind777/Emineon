@@ -1,9 +1,8 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import { put } from '@vercel/blob';
 import { generatePDF } from '@/lib/pdf-service';
-import { CompetenceFileStatus } from '@prisma/client';
-
 // Types for the request
 interface SegmentContent {
   id: string;
@@ -2710,19 +2709,19 @@ export async function POST(request: NextRequest) {
       // Save to database for /competence-files page
       try {
         // Check if candidate exists in database
-        const candidateExists = await prisma.candidate.findUnique({
+        const candidateExists = await db.candidate.findUnique({
           where: { id: body.candidateData.id }
         });
 
         if (candidateExists) {
-          await prisma.competenceFile.create({
+          await db.competenceFile.create({
             data: {
               fileName: fileName,
               candidateId: body.candidateData.id,
               filePath: fileName,
               downloadUrl: blob.url,
               format: 'pdf',
-              status: CompetenceFileStatus.READY,
+              status: 'READY',
               version: 1,
               metadata: {
                 template: body.template || 'unknown',
@@ -2834,19 +2833,19 @@ export async function POST(request: NextRequest) {
     // Save metadata to database using Prisma
     try {
       // Check if candidate exists before creating competence file
-      const candidateExists = await prisma.candidate.findUnique({
+      const candidateExists = await db.candidate.findUnique({
         where: { id: candidateData.id }
       });
 
       if (candidateExists) {
-        await prisma.competenceFile.create({
+        await db.competenceFile.create({
           data: {
             fileName: fileName,
             candidateId: candidateData.id,
             filePath: fileName,
             downloadUrl: url,
             format: 'pdf',
-            status: CompetenceFileStatus.READY,
+            status: 'READY',
             version: 1,
             metadata: {
               client: client || 'Client',

@@ -1045,7 +1045,36 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
               } catch {}
             }
 
-            // Optimistic add for current job context and close
+            // Add to job if jobId is provided
+            if (jobId && result.data?.id) {
+              try {
+                const addToJobResponse = await fetch(`/api/jobs/${jobId}/candidates`, {
+                  method: 'POST',
+                  headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({ 
+                    candidateId: result.data.id,
+                    stage: 'sourced',
+                    source: 'manual'
+                  })
+                });
+                
+                if (!addToJobResponse.ok) {
+                  const errorData = await addToJobResponse.json();
+                  console.error('Failed to add candidate to job:', errorData);
+                  alert('Candidate created but failed to add to job pipeline. Please add manually.');
+                } else {
+                  console.log('Successfully added candidate to job pipeline');
+                }
+              } catch (error) {
+                console.error('Error adding candidate to job:', error);
+                alert('Candidate created but failed to add to job pipeline. Please add manually.');
+              }
+            }
+            
+            // Notify parent and close
             if (jobId) {
               onCandidateCreated?.(createdCandidateData);
               onClose();

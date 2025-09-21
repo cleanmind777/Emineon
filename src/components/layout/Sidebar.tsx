@@ -32,6 +32,7 @@ import {
   X,
   Pin,
   PinOff,
+  Search,
   LucideIcon
 } from 'lucide-react';
 import { Button } from '../ui/Button';
@@ -218,6 +219,7 @@ export function Sidebar({ collapsed = false, onToggle, pinned = false, onPinTogg
   const pathname = usePathname();
   const router = useRouter();
   const collapseTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   // Initialize with collapsible sections collapsed, but keep Talent expanded for easy access
   const [collapsedSections, setCollapsedSections] = useState<string[]>(
     navigationSections
@@ -264,7 +266,13 @@ export function Sidebar({ collapsed = false, onToggle, pinned = false, onPinTogg
         "relative flex flex-col bg-white border-r border-secondary-200 min-h-screen sticky top-0 transition-all duration-300 ease-in-out",
         collapsed ? "w-16" : "w-64"
       )}
-      onMouseEnter={cancelScheduledCollapse}
+      onMouseEnter={() => {
+        cancelScheduledCollapse();
+        // Open sidebar on hover when collapsed
+        if (collapsed && !pinned) {
+          onToggle?.();
+        }
+      }}
       onMouseLeave={() => {
         if (!pinned && !collapsed) scheduleGentleCollapse(1800);
       }}
@@ -331,12 +339,78 @@ export function Sidebar({ collapsed = false, onToggle, pinned = false, onPinTogg
 
       {/* Navigation - Scrollable */}
       <nav className="flex-1 px-2 pb-4 space-y-2 overflow-y-auto overflow-x-hidden">
-        {navigationSections.map((section) => {
+        {/* Search Bar */}
+        {!collapsed && (
+          <div className="mb-4 mt-2">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-secondary-400" />
+              <input
+                id="sidebar-search"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search..."
+                className="w-full pl-10 pr-8 py-2 bg-secondary-50 border border-secondary-200 rounded-lg text-sm placeholder-secondary-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all duration-200"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 transform -translate-y-1/2 p-1 hover:bg-secondary-100 rounded transition-colors"
+                  type="button"
+                >
+                  <X className="h-3 w-3 text-secondary-400" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        
+        {/* Search Icon for Collapsed State */}
+        {collapsed && (
+          <button
+            onClick={() => {
+              onToggle?.();
+              // Focus search input after expanding
+              setTimeout(() => {
+                const searchInput = document.querySelector('#sidebar-search') as HTMLInputElement;
+                searchInput?.focus();
+              }, 300);
+            }}
+            className="w-full mb-4 mt-2 p-3 rounded-lg hover:bg-secondary-50 transition-colors flex items-center justify-center"
+            title="Search"
+          >
+            <Search className="h-4 w-4 text-secondary-500" />
+          </button>
+        )}
+        
+        {navigationSections
+          .filter((section) => {
+            if (!searchQuery) return true;
+            const query = searchQuery.toLowerCase();
+            // Check if section name or any item matches
+            return (
+              section.name.toLowerCase().includes(query) ||
+              section.items.some(item => 
+                item.name.toLowerCase().includes(query)
+              )
+            );
+          })
+          .map((section) => {
           const sectionActive = isSectionActive(section);
           const isCollapsed = collapsedSections.includes(section.name);
-          const showItems = !section.collapsible || !isCollapsed;
           const mainItem = section.items[0]; // First item is considered the main page
           const subItems = section.items.slice(1); // Rest are sub-items
+          
+          // Filter sub-items based on search
+          const filteredSubItems = searchQuery 
+            ? subItems.filter(item => 
+                item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                section.name.toLowerCase().includes(searchQuery.toLowerCase())
+              )
+            : subItems;
+          
+          // Auto-expand sections when searching if they have matching sub-items
+          const showItems = !section.collapsible || !isCollapsed || (searchQuery && filteredSubItems.length > 0);
 
           return (
             <div key={section.name} className="space-y-1">
@@ -345,6 +419,7 @@ export function Sidebar({ collapsed = false, onToggle, pinned = false, onPinTogg
                 <div className="flex items-center">
                   <Link
                     href={mainItem.href}
+                    data-test={`nav-${mainItem.name.toLowerCase().replace(/\s+/g, '-')}`}
                     className={cn(
                       'flex-1 group flex items-center rounded-lg transition-all duration-200 px-3 py-2',
                       isItemActive(mainItem.href)
@@ -412,15 +487,16 @@ export function Sidebar({ collapsed = false, onToggle, pinned = false, onPinTogg
               )}
 
               {/* Sub-items */}
-              {!collapsed && showItems && subItems.length > 0 && (
+              {!collapsed && showItems && filteredSubItems.length > 0 && (
                 <div className="ml-6 space-y-1">
-                  {subItems.map((item) => {
+                  {filteredSubItems.map((item) => {
                     const isActive = isItemActive(item.href);
                     
                     return (
                       <Link
                         key={item.name}
                         href={item.href}
+                        data-test={`nav-${item.name.toLowerCase().replace(/\s+/g, '-')}`}
                         className={cn(
                           'group flex items-center rounded-lg transition-all duration-200 px-3 py-2',
                           isActive
@@ -468,19 +544,6 @@ export function Sidebar({ collapsed = false, onToggle, pinned = false, onPinTogg
             <Pin className="h-4 w-4" />
           )}
         </button>
-      )}
-      {/* Click-anywhere to open when collapsed */}
-      {collapsed && !pinned && (
-        <button
-          type="button"
-          aria-label="Expand sidebar"
-          title="Expand sidebar"
-          onClick={() => {
-            cancelScheduledCollapse();
-            onToggle?.();
-          }}
-          className="absolute inset-0 z-20 bg-transparent cursor-pointer"
-        />
       )}
     </div>
   );

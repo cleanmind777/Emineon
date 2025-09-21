@@ -1,7 +1,8 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs';
 import { z } from 'zod';
-import { prisma } from '@/lib/prisma';
 import { embedTextSmall1536, toVectorLiteral } from '@/lib/embeddings';
 
 export async function POST(req: NextRequest) {
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
   const vec = await embedTextSmall1536(`${title}\n\n${text}`);
 
   // store in SearchDocument; pgvector column named embedding
-  const doc = await prisma.searchDocument.create({
+  const doc = await db.searchDocument.create({
     data: {
       title,
       text,

@@ -1,7 +1,7 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs';
-import { prisma } from '@/lib/prisma';
-
 // Helper function to get template display name
 function getTemplateDisplayName(template: string): string {
   switch (template) {
@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Fetch competence files from database
-    const competenceFiles = await prisma.competenceFile.findMany({
+    const competenceFiles = await db.competenceFile.findMany({
       where: whereClause,
       include: {
         candidate: {

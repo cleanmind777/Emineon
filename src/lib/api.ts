@@ -237,13 +237,32 @@ class ApiClient {
       headers.Authorization = `Bearer ${token}`;
     }
 
-    const response = await fetch(url, {
-      ...options,
-      headers,
-    });
+    // Add timeout using AbortController
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
 
-    const data = await response.json();
-    return { ...data, status: response.status };
+    try {
+      const response = await fetch(url, {
+        ...options,
+        headers,
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+
+      const data = await response.json();
+      return { ...data, status: response.status };
+    } catch (error: any) {
+      clearTimeout(timeoutId);
+      
+      if (error.name === 'AbortError') {
+        console.error(`Request timeout for ${endpoint}`);
+        return { success: false, error: 'Request timeout', status: 408 };
+      }
+      
+      console.error(`Request failed for ${endpoint}:`, error);
+      return { success: false, error: error.message || 'Network error', status: 0 };
+    }
   }
 
   candidates = {

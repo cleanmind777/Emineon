@@ -1,9 +1,10 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { Server as HTTPServer } from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
-import { PrismaClient } from '@prisma/client';
 import jwt from 'jsonwebtoken';
 
-const prisma = new PrismaClient();
+// Database queries handled through db import
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
@@ -97,7 +98,7 @@ export class WebSocketServer {
       }) => {
         try {
           // Update in database
-          const application = await prisma.application.update({
+          const application = await db.application.update({
             where: { id: data.applicationId },
             data: { 
               stage: data.newStage,
@@ -125,13 +126,13 @@ export class WebSocketServer {
           });
 
           // Log activity
-          const job = await prisma.job.findUnique({
+          const job = await db.job.findUnique({
             where: { id: data.jobId },
             select: { projectId: true }
           });
 
           if (job) {
-            await prisma.projectActivity.create({
+            await db.projectActivity.create({
               data: {
                 projectId: job.projectId,
                 type: 'CANDIDATE_STAGE_CHANGED',
@@ -162,7 +163,7 @@ export class WebSocketServer {
       }) => {
         try {
           // Create application
-          const application = await prisma.application.create({
+          const application = await db.application.create({
             data: {
               jobId: data.jobId,
               candidateId: data.candidateId,
@@ -194,7 +195,7 @@ export class WebSocketServer {
         updates: any;
       }) => {
         try {
-          const job = await prisma.job.update({
+          const job = await db.job.update({
             where: { id: data.jobId },
             data: data.updates,
           });

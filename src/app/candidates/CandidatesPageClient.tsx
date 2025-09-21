@@ -8,7 +8,6 @@ import { CandidateProfileDrawer } from '@/components/candidates/CandidateProfile
 import { CandidateProfileModal } from '@/components/candidates/CandidateProfileModal';
 import { AdvancedFilterDrawer, CandidateFilters } from '@/components/candidates/AdvancedFilterDrawer';
 import { useCandidates } from '@/hooks/useCandidates';
-import { useAlgoliaCandidates } from '@/hooks/useAlgoliaCandidates';
 import { useAuth } from '@clerk/nextjs';
 import { 
   Users, 
@@ -43,7 +42,8 @@ import {
     Languages,
     TrendingUp,
     DollarSign,
-    CheckCircle
+    CheckCircle,
+    X
 } from 'lucide-react';
 
 // Candidate interface
@@ -97,23 +97,77 @@ interface Candidate {
 export default function CandidatesPageClient() {
   const { getToken } = useAuth();
   const [token, setToken] = useState<string | null>(null);
-  const { mutate } = useCandidates(); // Keep for refresh functionality
+  const { candidates: dbCandidates, isLoading: dbLoading, error: dbError, mutate } = useCandidates();
   const [justCreatedId, setJustCreatedId] = useState<string | null>(null);
-  
-  // Use DB-backed hook; search uses Postgres hybrid search via HybridSearchInput
-  const { 
-    candidates: allCandidates, 
-    isLoading, 
-    error, 
-    handleSearch,
-    hasSearchQuery,
-    totalCandidates,
-    searchResultsCount,
-    reload
-  } = useAlgoliaCandidates();
-  
+  const [allCandidates, setAllCandidates] = useState<Candidate[]>([]);
+  const [displayedCandidates, setDisplayedCandidates] = useState<Candidate[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchResults, setSearchResults] = useState<Candidate[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('all');
+  
+  // Convert database candidates to the expected format
+  useEffect(() => {
+    if (dbCandidates) {
+      const formattedCandidates = dbCandidates.map((c: any, index: number) => ({
+        id: index + 1,
+        databaseId: c.id,
+        name: `${c.first_name || ''} ${c.last_name || ''}`.trim() || 'Unknown',
+        firstName: c.first_name || '',
+        lastName: c.last_name || '',
+        currentRole: c.current_title || 'Not specified',
+        avatar: `${c.first_name?.charAt(0) || 'U'}${c.last_name?.charAt(0) || ''}`,
+        location: c.current_location || 'Not specified',
+        experience: `${c.experience_years || 0} years`,
+        experienceYears: c.experience_years || 0,
+        skills: c.technical_skills || [],
+        rating: c.matching_score || 0,
+        score: c.matching_score ? 'Strong' : 'Good',
+        email: c.email || '',
+        phone: c.phone || '',
+        source: c.source || 'Manual',
+        status: c.status || 'Active',
+        availability: c.available_from ? new Date(c.available_from).toLocaleDateString() : 'Immediate',
+        expectedSalary: c.expected_salary || 'Negotiable',
+        summary: c.summary || '',
+        linkedin: c.linkedin_url || '',
+        github: c.github_url || '',
+        portfolio: c.portfolio_url || '',
+        headline: c.professional_headline || '',
+        seniorityLevel: c.seniority_level || '',
+        contractType: c.preferred_contract_type || '',
+        remote: c.remote_preference || '',
+        languages: c.spoken_languages || [],
+        education: c.education_level || '',
+        universities: c.universities || [],
+        companies: c.companies || {},
+        primaryIndustry: c.primary_industry || '',
+        tags: c.tags || []
+      }));
+      setAllCandidates(formattedCandidates);
+      if (!isSearching) {
+        setDisplayedCandidates(formattedCandidates);
+      }
+    }
+  }, [dbCandidates, isSearching]);
+  
+  const isLoading = dbLoading;
+  const error = dbError;
+  const hasSearchQuery = searchTerm.length > 0;
+  const totalCandidates = allCandidates.length;
+  const searchResultsCount = searchResults.length;
+  const reload = mutate;
+  
+  const handleSearch = useCallback((results: Candidate[], isSearching: boolean) => {
+    setIsSearching(isSearching);
+    if (isSearching) {
+      setSearchResults(results);
+      setDisplayedCandidates(results);
+    } else {
+      setSearchResults([]);
+      setDisplayedCandidates(allCandidates);
+    }
+  }, [allCandidates]);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedCandidates, setSelectedCandidates] = useState<number[]>([]);
   const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null);
@@ -622,6 +676,7 @@ export default function CandidatesPageClient() {
     // Loading state is handled by the hook
   }, []);
 
+
   // Debounced search with vector search support
   useEffect(() => {
     let ignore = false;
@@ -765,18 +820,25 @@ export default function CandidatesPageClient() {
         )}
 
         {/* Search and Filters */}
-        <div className="bg-white rounded-lg border border-gray-200 shadow-sm">
-          <div className="p-4">
-            <div className="flex flex-col md:flex-row gap-3 items-center">
-              <div className="flex-1 relative w-full">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <input
-                  data-test="search-candidates"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search candidates by name, skills, location, or any other criteria..."
-                  className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500"
-                />
+        <div className="flex flex-col md:flex-row gap-3 items-center">
+          <div className="flex-1 relative w-full">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <input
+              data-test="search-candidates"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search candidates by name, skills, location, or any other criteria..."
+              className="w-full pl-10 pr-8 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            {searchTerm && (
+              <button
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2 top-1/2 transform -translate-y-1/2"
+                type="button"
+              >
+                <X className="h-4 w-4 text-gray-400 hover:text-gray-600" />
+              </button>
+            )}
               </div>
               
               <div className="flex items-center space-x-2 shrink-0">
@@ -831,15 +893,13 @@ export default function CandidatesPageClient() {
 
                 {/* Add Candidate at end */}
                 <button 
-                  data-test="create-candidate-button"
+                  data-test="create-candidate-btn"
                   onClick={() => setShowCreateModal(true)}
                   className="btn-primary flex items-center space-x-2"
                 >
                   <UserPlus className="h-4 w-4" />
                   <span>Add Candidate</span>
                 </button>
-              </div>
-            </div>
           </div>
         </div>
 

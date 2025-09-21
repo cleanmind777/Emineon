@@ -1,5 +1,6 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import Bull, { Queue, Job } from 'bull';
-import { PrismaClient } from '@prisma/client';
 import { getRedisClient } from '../cache/redis-client';
 import * as Sentry from '@sentry/nextjs';
 
@@ -54,7 +55,7 @@ export const jobProcessors = {
     const { candidateId } = job.data;
     
     try {
-      const candidate = await prisma.candidate.findUnique({
+      const candidate = await db.candidate.findUnique({
         where: { id: candidateId },
       });
 
@@ -71,7 +72,7 @@ export const jobProcessors = {
       };
 
       // Update candidate with enriched data
-      await prisma.candidate.update({
+      await db.candidate.update({
         where: { id: candidateId },
         data: {
           professionalHeadline: enrichedData.summary,
@@ -80,7 +81,7 @@ export const jobProcessors = {
       });
 
       // Mark enrichment job as completed
-      await prisma.enrichmentJob.update({
+      await db.enrichmentJob.update({
         where: {
           candidateId_type: {
             candidateId,
@@ -97,7 +98,7 @@ export const jobProcessors = {
       return enrichedData;
     } catch (error) {
       // Log error
-      await prisma.enrichmentJob.update({
+      await db.enrichmentJob.update({
         where: {
           candidateId_type: {
             candidateId,
@@ -141,7 +142,7 @@ export const jobProcessors = {
     
     // Update candidate with parsed data
     if (candidateId) {
-      await prisma.candidate.update({
+      await db.candidate.update({
         where: { id: candidateId },
         data: {
           technicalSkills: parsedData.skills,
@@ -156,7 +157,7 @@ export const jobProcessors = {
   [JobType.AI_MATCHING]: async (job: Job) => {
     const { jobId, limit = 50 } = job.data;
     
-    const jobDetails = await prisma.job.findUnique({
+    const jobDetails = await db.job.findUnique({
       where: { id: jobId },
       include: {
         applications: {
@@ -172,7 +173,7 @@ export const jobProcessors = {
     // Get candidates not already applied
     const appliedCandidateIds = jobDetails.applications.map(a => a.candidateId);
     
-    const candidates = await prisma.candidate.findMany({
+    const candidates = await db.candidate.findMany({
       where: {
         id: { notIn: appliedCandidateIds },
         status: { in: ['NEW', 'ACTIVE'] },
@@ -254,7 +255,7 @@ export const jobProcessors = {
     cutoffDate.setDate(cutoffDate.getDate() - daysToKeep);
     
     // Clean up old activities
-    const deletedActivities = await prisma.projectActivity.deleteMany({
+    const deletedActivities = await db.projectActivity.deleteMany({
       where: {
         createdAt: { lt: cutoffDate },
       },

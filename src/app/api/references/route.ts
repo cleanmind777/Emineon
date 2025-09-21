@@ -1,5 +1,6 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import { handleAuth } from '@/lib/auth-utils';
 import { z } from 'zod';
 
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
     }
     if (status) where.status = status as any;
 
-    const references = await prisma.clientReference.findMany({
+    const references = await db.clientReference.findMany({
       where,
       include: { outcomes: true },
       orderBy: { updatedAt: 'desc' },
@@ -85,7 +86,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const data = schema.parse(body);
 
-    const created = await prisma.clientReference.create({
+    const created = await db.clientReference.create({
       data: {
         clientName: data.clientName,
         anonymizedLabel: data.anonymizedLabel,
@@ -144,7 +145,7 @@ export async function PUT(request: NextRequest) {
     const id = url.searchParams.get('id');
     if (!id) return NextResponse.json({ success: false, error: 'id is required' }, { status: 400 });
     const body = await request.json();
-    const updated = await prisma.clientReference.update({ where: { id }, data: body, include: { outcomes: true } });
+    const updated = await db.clientReference.update({ where: { id }, data: body, include: { outcomes: true } });
     try { const { revalidateTag } = await import('next/cache'); revalidateTag('references:list'); revalidateTag(`reference:${id}`); } catch {}
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
@@ -161,7 +162,7 @@ export async function DELETE(request: NextRequest) {
     const url = new URL(request.url);
     const id = url.searchParams.get('id');
     if (!id) return NextResponse.json({ success: false, error: 'id is required' }, { status: 400 });
-    await prisma.clientReference.delete({ where: { id } });
+    await db.clientReference.delete({ where: { id } });
     try { const { revalidateTag } = await import('next/cache'); revalidateTag('references:list'); } catch {}
     return NextResponse.json({ success: true });
   } catch (error) {

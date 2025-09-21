@@ -1,21 +1,15 @@
 {
   "name": "emineon-ats",
   "version": "1.0.0",
-  "description": "Emineon ATS - Full-stack application with Next.js + Prisma + PostgreSQL",
+  "description": "Emineon ATS - AI-powered recruitment platform with Next.js + Neon PostgreSQL",
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "setup": "node scripts/setup-database.js",
-    "seed": "ts-node prisma/seed.ts",
-    "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
-    "db:seed": "tsx prisma/seed.ts",
-    "db:studio": "prisma studio",
-    "db:push": "prisma db push",
-    "postinstall": "prisma generate",
+    "setup": "node scripts/setup-full-application-database.js",
+    "db:setup": "node scripts/setup-full-application-database.js",
+    "db:seed": "node scripts/seed-test-data.js",
     "monitor": "node scripts/monitor-health.js",
     "health": "curl -s http://localhost:3000/api/health | jq .",
     "health:prod": "curl -s https://app-emineon.vercel.app/api/health | jq .",
@@ -66,10 +60,10 @@
     "@tiptap/starter-kit": "^3.4.3",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/multer": "^1.4.12",
+    "@types/pg": "^8.15.5",
     "@types/react-color": "^3.0.13",
     "@types/uuid": "^10.0.0",
     "@vercel/blob": "^1.1.1",
-    "algoliasearch": "^5.36.0",
     "autoprefixer": "^10.4.16",
     "bull": "^4.16.5",
     "class-variance-authority": "^0.7.1",
@@ -86,7 +80,6 @@
     "lucide-react": "^0.511.0",
     "mammoth": "^1.9.1",
     "next": "^14.0.4",
-    "node-fetch": "^3.3.2",
     "openai": "^4.104.0",
     "p-queue": "^8.1.0",
     "pdf-parse": "^1.1.1",
@@ -112,8 +105,8 @@
     "zustand": "^5.0.6"
   },
   "devDependencies": {
+    "@faker-js/faker": "^10.0.0",
     "@playwright/test": "^1.55.0",
-    "@prisma/client": "^6.15.0",
     "@types/node": "^20.19.0",
     "@types/pdf-parse": "^1.1.5",
     "@types/react": "^18.2.45",
@@ -121,9 +114,9 @@
     "dotenv": "^17.2.2",
     "eslint": "^8.56.0",
     "eslint-config-next": "^14.0.4",
+    "node-fetch": "^2.7.0",
     "pg": "^8.16.3",
     "playwright": "^1.55.0",
-    "prisma": "^6.15.0",
     "ts-node": "^10.9.2",
     "tsx": "^4.19.4",
     "typescript": "^5.3.3",
@@ -133,12 +126,8 @@
     "ats",
     "recruitment",
     "nextjs",
-    "prisma",
     "postgresql"
   ],
   "author": "Emineon Team",
-  "license": "MIT",
-  "prisma": {
-    "seed": "tsx prisma/seed.ts"
-  }
+  "license": "MIT"
 }

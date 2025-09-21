@@ -1,5 +1,6 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import { handleAuth } from '@/lib/auth-utils';
 import { z } from 'zod';
 
@@ -15,9 +16,9 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get('limit') || '20', 10)));
 
     const [tasks, meetings, clientActivities] = await Promise.all([
-      prisma.activityTask.findMany({ orderBy: { dueDate: 'asc' }, take: limit }),
-      prisma.meetingEvent.findMany({ orderBy: { startsAt: 'asc' }, take: limit }),
-      prisma.clientActivity.findMany({ orderBy: { createdAt: 'desc' }, take: limit })
+      db.activityTask.findMany({ orderBy: { dueDate: 'asc' }, take: limit }),
+      db.meetingEvent.findMany({ orderBy: { startsAt: 'asc' }, take: limit }),
+      db.clientActivity.findMany({ orderBy: { createdAt: 'desc' }, take: limit })
     ]);
 
     // @ts-ignore
@@ -54,7 +55,7 @@ export async function POST(request: NextRequest) {
         projectId: z.string().optional(),
       });
       const data = schema.parse(body);
-      const created = await prisma.activityTask.create({
+      const created = await db.activityTask.create({
         data: {
           title: data.title,
           description: data.description,
@@ -83,7 +84,7 @@ export async function POST(request: NextRequest) {
         projectId: z.string().optional(),
       });
       const data = schema.parse(body);
-      const created = await prisma.meetingEvent.create({
+      const created = await db.meetingEvent.create({
         data: {
           title: data.title,
           description: data.description,

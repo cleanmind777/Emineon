@@ -1,15 +1,20 @@
+import { query } from '@/lib/db/neon-client';
 import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
 import { auth } from '@clerk/nextjs/server';
-import { prisma } from '@/lib/prisma';
 
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 });
 
-
 export async function POST(request: NextRequest) {
   try {
+    // Check if OpenAI API key is configured
+    if (!process.env.OPENAI_API_KEY) {
+      console.error('❌ OpenAI API key not configured');
+      return NextResponse.json({ error: 'AI service not configured' }, { status: 500 });
+    }
+
     // Require authentication
     const { userId } = await auth();
     
@@ -30,9 +35,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Message is required' }, { status: 400 });
     }
 
-    // Context counts
-    const candidateCount = await prisma.candidate.count();
-    const jobCount = await prisma.job.count();
+    // Get context counts using direct SQL queries
+    let candidateCount = 0;
+    let jobCount = 0;
+    
+    try {
+      const candidateResult = await query('SELECT COUNT(*) as count FROM candidates WHERE archived = false');
+      candidateCount = parseInt(candidateResult[0]?.count || '0');
+      
+      const jobResult = await query('SELECT COUNT(*) as count FROM jobs WHERE status != $1', ['ARCHIVED']);
+      jobCount = parseInt(jobResult[0]?.count || '0');
+    } catch (dbError) {
+      console.error('Failed to get counts:', dbError);
+      // Continue without counts rather than failing the whole request
+    }
 
     const hybridSearch = async (q: string, types?: string[], limit = 5) => {
       try {
@@ -44,7 +60,8 @@ export async function POST(request: NextRequest) {
         if (!res.ok) return [] as any[];
         const data = await res.json();
         return (data as any).data || [];
-      } catch {
+      } catch (error) {
+        console.error('AI search error:', error);
         return [] as any[];
       }
     };
@@ -126,35 +143,11 @@ Provide detailed, actionable insights based on real data when available. If you 
       });
     }
 
-    // Quick intent router for candidates/jobs and unified search
+    // Quick intent router for candidates/jobs
     const intent = message.toLowerCase();
-    try {
-      if (/^search\b|\bfind\b/.test(intent)) {
-        const res = await fetch(`${baseUrl}/api/copilot/tools`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tool: 'searchCandidatesAndJobs', input: { q: message, limit: 10 } }),
-        });
-        if (res.ok) {
-          const js = await res.json();
-          if (js.success) {
-            const { candidates, jobs } = js.result || {};
-            const parts: string[] = [];
-            if (Array.isArray(candidates) && candidates.length) {
-              parts.push(`**Candidates (${candidates.length})**`);
-              parts.push(...candidates.slice(0, 10).map((c: any, i: number) => `${i + 1}. **${c.name}** — ${c.currentTitle || ''}`));
-            }
-            if (Array.isArray(jobs) && jobs.length) {
-              parts.push(`\n**Jobs (${jobs.length})**`);
-              parts.push(...jobs.slice(0, 10).map((j: any, i: number) => `${i + 1}. **${j.title}** — ${j.location || 'Remote'} [${j.status}]`));
-            }
-            if (parts.length) {
-              return NextResponse.json({ message: parts.join('\n') });
-            }
-          }
-        }
-      }
-    } catch {}
+    
+    // For now, skip the copilot tools endpoint as it needs updating
+    // We'll rely on the direct AI response below
 
     // Use the responses API if we have files, otherwise use chat completions
     if (fileIds && fileIds.length > 0) {

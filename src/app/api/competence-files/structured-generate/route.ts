@@ -1,3 +1,5 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { z } from 'zod';
@@ -5,9 +7,6 @@ import { structuredCompetenceService } from '@/lib/services/structured-competenc
 import { generatePDF } from '@/lib/pdf-service';
 import { put } from '@vercel/blob';
 import { getQueueMetrics } from '@/lib/ai/queue';
-import { prisma } from '@/lib/prisma';
-import { CompetenceFileStatus } from '@prisma/client';
-
 // Helper function to convert editor segments to structured markdown
 function convertEditorSegmentsToMarkdown(
   segments: Array<{
@@ -369,7 +368,7 @@ export async function POST(request: NextRequest) {
     // Save to database (NEW: ensure all generated files are persisted)
     let dbRecord = null;
     try {
-      dbRecord = await prisma.competenceFile.create({
+      dbRecord = await db.competenceFile.create({
         data: {
           fileName: fileName,
           candidateId: candidateData.id,
@@ -377,7 +376,7 @@ export async function POST(request: NextRequest) {
           filePath: fileName,
           downloadUrl: uploadResult.url,
                      format: 'pdf',
-           status: CompetenceFileStatus.READY,
+           status: 'READY',
           version: 1,
           metadata: {
             client: clientName || 'Unknown Client',
@@ -398,7 +397,7 @@ export async function POST(request: NextRequest) {
 
       // Update candidate top-level fields for quick access in portal lists
       try {
-        await prisma.candidate.update({
+        await db.candidate.update({
           where: { id: candidateData.id },
           data: {
             competenceFileUrl: uploadResult.url,

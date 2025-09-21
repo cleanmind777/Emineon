@@ -1,8 +1,9 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { prisma } from '@/lib/prisma';
 import { embedTextSmall1536, toVectorLiteral } from '@/lib/embeddings';
 
 const Query = z.object({
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
     let vectorRows: Array<{ sourceId: string; vec_score: number }> = [];
     if (vecLiteral) {
       try {
-        vectorRows = await prisma.$queryRawUnsafe(
+        vectorRows = await db.$queryRawUnsafe(
           `SELECT "sourceId", 1 - (embedding_vec <=> $1::vector) AS vec_score
            FROM search_documents
            WHERE "sourceType" = 'JOB' AND embedding_vec IS NOT NULL
@@ -55,7 +56,7 @@ export async function GET(req: NextRequest) {
 
     let lexicalRows: Array<{ sourceId: string; lex_score: number }> = [];
     try {
-      lexicalRows = await prisma.$queryRawUnsafe(
+      lexicalRows = await db.$queryRawUnsafe(
         `SELECT "sourceId", ts_rank(tsv, plainto_tsquery('simple', $1)) AS lex_score
          FROM search_documents
          WHERE "sourceType" = 'JOB' AND tsv @@ plainto_tsquery('simple', $1)

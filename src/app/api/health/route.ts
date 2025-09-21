@@ -1,18 +1,35 @@
-export const runtime = 'nodejs';
-
 import { NextResponse } from 'next/server';
+import { query } from '@/lib/db/neon-client';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const { prisma } = await import('@/lib/prisma');
+    // Test database connection
     const dbStart = Date.now();
-    await prisma.$queryRaw`select 1`;
+    await query('SELECT 1 as test');
     const dbMs = Date.now() - dbStart;
 
-    const algoliaOk = Boolean(process.env.ALGOLIA_APP_ID && process.env.ALGOLIA_SEARCH_KEY);
+    // Check other services
+    const openAiOk = Boolean(process.env.OPENAI_API_KEY);
 
-    return NextResponse.json({ ok: true, dbMs, algoliaOk });
+    return NextResponse.json({ 
+      ok: true, 
+      dbMs,
+      services: {
+        database: 'ok',
+        openai: openAiOk ? 'ok' : 'missing key'
+      }
+    });
   } catch (err: any) {
-    return NextResponse.json({ ok: false, error: err?.message ?? 'error' }, { status: 500 });
+    return NextResponse.json({ 
+      ok: false, 
+      error: err?.message ?? 'Database connection error',
+      services: {
+        database: 'error',
+        openai: Boolean(process.env.OPENAI_API_KEY) ? 'ok' : 'missing key'
+      }
+    }, { status: 500 });
   }
 }

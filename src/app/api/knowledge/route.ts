@@ -1,5 +1,6 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import { handleAuth } from '@/lib/auth-utils';
 import { z } from 'zod';
 import { FileTypeUtils } from '@/lib/universal-storage';
@@ -32,12 +33,12 @@ export async function GET(request: NextRequest) {
     if (projectId) whereDoc.projectId = projectId;
 
     const [documents, posts] = await Promise.all([
-      prisma.knowledgeDocument.findMany({
+      db.knowledgeDocument.findMany({
         where: whereDoc,
         orderBy: { updatedAt: 'desc' },
         take: limit,
       }),
-      prisma.teamPost.findMany({
+      db.teamPost.findMany({
         where: search
           ? {
               OR: [
@@ -96,7 +97,7 @@ export async function POST(request: NextRequest) {
       const buffer = Buffer.from(await file.arrayBuffer());
       const upload = await FileTypeUtils.uploadDocument(buffer, file.name, undefined, type);
 
-      const doc = await prisma.knowledgeDocument.create({
+      const doc = await db.knowledgeDocument.create({
         data: {
           title,
           summary,
@@ -133,7 +134,7 @@ export async function POST(request: NextRequest) {
         authorEmail: z.string().email().optional(),
       });
       const parsed = postSchema.parse(base);
-      const post = await prisma.teamPost.create({
+      const post = await db.teamPost.create({
         data: {
           title: parsed.title,
           content: parsed.content,
@@ -157,7 +158,7 @@ export async function POST(request: NextRequest) {
     });
     const parsedDoc = docSchema.parse(base);
 
-    const doc = await prisma.knowledgeDocument.create({
+    const doc = await db.knowledgeDocument.create({
       data: {
         title: parsedDoc.title,
         summary: parsedDoc.summary,
@@ -197,7 +198,7 @@ export async function PUT(request: NextRequest) {
     const id = url.searchParams.get('id');
     if (!id) return NextResponse.json({ success: false, error: 'id is required' }, { status: 400 });
     const body = await request.json();
-    const updated = await prisma.knowledgeDocument.update({ where: { id }, data: body });
+    const updated = await db.knowledgeDocument.update({ where: { id }, data: body });
     try { const { revalidateTag } = await import('next/cache'); revalidateTag('knowledge:list'); revalidateTag(`knowledge:${id}`); } catch {}
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
@@ -214,7 +215,7 @@ export async function DELETE(request: NextRequest) {
     const url = new URL(request.url);
     const id = url.searchParams.get('id');
     if (!id) return NextResponse.json({ success: false, error: 'id is required' }, { status: 400 });
-    await prisma.knowledgeDocument.delete({ where: { id } });
+    await db.knowledgeDocument.delete({ where: { id } });
     try { const { revalidateTag } = await import('next/cache'); revalidateTag('knowledge:list'); } catch {}
     return NextResponse.json({ success: true });
   } catch (error) {

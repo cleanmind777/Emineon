@@ -1,80 +1,75 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { handleAuth } from '@/lib/auth-utils';
+import { logger } from '@/lib/logger';
+import { jobQueries } from '@/lib/db/queries';
+import { z } from 'zod';
 
 export const runtime = 'nodejs';
 
-// POST /api/jobs/[id]/close
-// Body: { outcome: 'WON' | 'LOST', reason: string, notes?: string }
+// Schema for closing a job
+const closeJobSchema = z.object({
+  outcome: z.enum(['WON', 'LOST']),
+  reason: z.string().optional(),
+});
+
+// POST /api/jobs/[id]/close - Close a job with an outcome
 export async function POST(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    // Handle authentication
+    const authResult = await handleAuth();
+    if (!authResult.isAuthenticated && authResult.response) {
+      return authResult.response;
+    }
+
     const jobId = params.id;
-    const { outcome, reason, notes } = await request.json();
+    const body = await request.json();
+    
+    const validatedData = closeJobSchema.parse(body);
 
-    if (!jobId) {
-      return NextResponse.json({ error: 'Missing job id' }, { status: 400 });
-    }
-    if (!outcome || !['WON', 'LOST'].includes(outcome)) {
-      return NextResponse.json({ error: 'Invalid outcome' }, { status: 400 });
-    }
-    if (!reason || typeof reason !== 'string') {
-      return NextResponse.json({ error: 'Reason is required' }, { status: 400 });
-    }
-
-    const job = await prisma.job.findUnique({ where: { id: jobId } });
+    // Check if job exists
+    const job = await jobQueries.findById(jobId);
     if (!job) {
-      return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+      return NextResponse.json({
+        success: false,
+        error: 'Job not found'
+      }, { status: 404 });
     }
 
-    // Update status to CLOSED with robust fallback if close columns are missing
-    let updated;
-    try {
-      updated = await prisma.job.update({
-        where: { id: jobId },
-        data: { 
-          status: 'CLOSED' as any, 
-          closeOutcome: outcome as any,
-          closeReason: reason,
-          closedAt: new Date(),
-          updatedAt: new Date() 
-        },
-      });
-    } catch (e: any) {
-      console.warn('Primary close update failed, trying fallback without close columns:', e?.code || e?.message);
-      // Fallback: update only status if the DB hasn't been migrated yet
-      updated = await prisma.job.update({
-        where: { id: jobId },
-        data: { status: 'CLOSED' as any, updatedAt: new Date() },
-      });
+    // Close the job with the specified outcome
+    const closedJob = await jobQueries.close(jobId, validatedData.outcome, validatedData.reason);
+
+    if (!closedJob) {
+      return NextResponse.json({
+        success: false,
+        error: 'Failed to close job'
+      }, { status: 500 });
     }
 
-    // Record project activity with outcome/reason (if project exists)
-    try {
-      if ((job as any).projectId) {
-        await prisma.projectActivity.create({
-          data: {
-            projectId: (job as any).projectId as string,
-            type: 'STATUS_UPDATED' as any,
-            title: `Job ${outcome === 'WON' ? 'Closed as Won' : 'Closed as Lost'}`,
-            description: `Reason: ${reason}${notes ? `\nNotes: ${notes}` : ''}`,
-            metadata: { jobId, outcome, reason, notes } as any,
-          },
-        });
-      }
-    } catch (e) {
-      console.warn('Failed to create project activity for close event:', e);
-    }
+    logger.info(`Job ${jobId} closed with outcome: ${validatedData.outcome}`);
 
-    try { const { revalidateTag } = await import('next/cache'); revalidateTag('jobs:list'); revalidateTag(`job:${jobId}`); } catch {}
-    return NextResponse.json({ success: true, job: updated });
+    return NextResponse.json({
+      success: true,
+      data: closedJob,
+      message: `Job successfully closed as ${validatedData.outcome}`
+    });
+
   } catch (error: any) {
-    console.error('Error closing job:', error);
-    const body: any = { error: 'Internal server error', details: error?.message, code: error?.code };
-    if (process.env.NODE_ENV === 'development') body.stack = error?.stack;
-    return NextResponse.json(body, { status: 500 });
+    logger.error('Error closing job:', error);
+
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({
+        success: false,
+        error: 'Invalid input',
+        details: error.errors
+      }, { status: 400 });
+    }
+
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'Failed to close job'
+    }, { status: 500 });
   }
 }
-
-

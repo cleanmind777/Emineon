@@ -1,8 +1,9 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs';
 import { Agent, run, tool } from '@openai/agents';
 import { z } from 'zod';
-import { prisma } from '@/lib/prisma';
 import OpenAI from 'openai';
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
@@ -47,7 +48,7 @@ const candidateSearchTool = tool({
         whereClause.seniorityLevel = input.filters.seniorityLevel;
       }
 
-      const candidates = await prisma.candidate.findMany({
+      const candidates = await db.candidate.findMany({
         where: whereClause,
         take: input.limit,
         select: {

@@ -14,6 +14,7 @@ interface AddExistingCandidateModalProps {
 
 interface Candidate {
   id: string;
+  databaseId?: string;
   firstName: string;
   lastName: string;
   email: string;
@@ -130,63 +131,75 @@ export function AddExistingCandidateModal({
       const token = await getToken();
       console.log('Auth token obtained:', token ? 'Yes' : 'No');
       
-      const response = await fetch(`/api/jobs/${jobId}/candidates`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ candidateIds: selectedCandidates }),
-      });
+      // Add candidates one by one
+      const results = await Promise.all(
+        selectedCandidates.map(async (candidateId) => {
+          try {
+            const response = await fetch(`/api/jobs/${jobId}/candidates`, {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ 
+                candidateId,
+                stage: 'sourced',
+                source: 'manual'
+              }),
+            });
 
-      console.log('Response status:', response.status);
-      console.log('Response headers:', Object.fromEntries(response.headers.entries()));
-      
-      const responseText = await response.text();
-      console.log('Response text:', responseText);
-      
-      let result;
-      try {
-        result = JSON.parse(responseText);
-      } catch (parseError) {
-        console.error('Failed to parse JSON response:', parseError);
-        throw new Error(`Server returned invalid JSON. Status: ${response.status}, Response: ${responseText}`);
+            const responseText = await response.text();
+            let result;
+            try {
+              result = JSON.parse(responseText);
+            } catch (parseError) {
+              console.error(`Failed to parse JSON for candidate ${candidateId}:`, parseError);
+              return { success: false, candidateId, error: 'Invalid JSON response' };
+            }
+
+            if (!response.ok) {
+              console.error(`Failed to add candidate ${candidateId}:`, result);
+              return { success: false, candidateId, error: result.error || 'Failed to add' };
+            }
+
+            return { success: true, candidateId, data: result.data };
+          } catch (error) {
+            console.error(`Error adding candidate ${candidateId}:`, error);
+            return { success: false, candidateId, error: error instanceof Error ? error.message : 'Unknown error' };
+          }
+        })
+      );
+
+      // Count successes and failures
+      const successes = results.filter(r => r.success).length;
+      const failures = results.filter(r => !r.success);
+
+      if (failures.length > 0) {
+        console.warn('Some candidates failed to add:', failures);
+        if (successes === 0) {
+          throw new Error('Failed to add any candidates');
+        }
+        // Show partial success message
+        alert(`Added ${successes} candidate(s) successfully. ${failures.length} failed.`);
       }
 
-      // Treat 200 as success, and also handle conflict/partial success gracefully
-      if (!response.ok) {
-        // If already assigned (409) or other soft errors, proceed to stage forcing
-        if (response.status !== 409) {
-          console.error('API Error Response:', result);
-          throw new Error(result.error || result.message || `Failed to add candidates. Status ${response.status}`);
+      // Notify parent about the first successfully added candidate
+      if (successes > 0) {
+        const firstSuccess = results.find(r => r.success);
+        if (firstSuccess) {
+          const candidate = candidates.find(c => (c.databaseId || c.id) === firstSuccess.candidateId);
+          if (candidate) {
+            onCandidateAdded({ ...candidate, stage: 'sourced', id: candidate.databaseId || candidate.id });
+          }
         }
       }
 
-      console.log('Add/assign response:', result);
-
-      // Force stage to 'sourced' for all selected candidates (best effort)
-      try {
-        const tokenPut = await getToken();
-        await Promise.all(selectedCandidates.map((cid) => (
-          fetch(`/api/jobs/${jobId}/candidates`, {
-            method: 'PUT',
-            headers: {
-              'Authorization': `Bearer ${tokenPut}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ candidateId: cid, stage: 'sourced' })
-          }).catch(() => undefined)
-        )));
-      } catch (e) {
-        console.warn('Stage force failed (non-fatal):', e);
-      }
-
-      // Notify parent (use the first candidate) for immediate optimistic UI
-      const first = candidates.find(c => c.id === selectedCandidates[0]);
-      if (first) onCandidateAdded({ ...first, stage: 'sourced' });
-
       // Close modal
       onClose();
+      
+      // Reset selection
+      setSelectedCandidates([]);
+      
     } catch (error) {
       console.error('Error adding candidates:', error);
       const errorMessage = error instanceof Error ? error.message : 'Please try again.';
@@ -260,11 +273,12 @@ export function AddExistingCandidateModal({
                         ) : (
             <div className="space-y-3">
               {filteredCandidates.map((candidate) => {
-                const isSelected = selectedCandidates.includes(candidate.id);
+                const candidateId = candidate.databaseId || candidate.id;
+                const isSelected = selectedCandidates.includes(candidateId);
                 return (
                   <div
                     key={candidate.id}
-                    onClick={() => handleCandidateToggle(candidate.id)}
+                    onClick={() => handleCandidateToggle(candidateId)}
                     className={`p-4 border-2 rounded-lg cursor-pointer transition-all ${
                       isSelected 
                         ? 'border-[#0A2F5A] bg-[#0A2F5A]/5' 

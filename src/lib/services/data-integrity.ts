@@ -1,8 +1,9 @@
-import { PrismaClient } from '@prisma/client';
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { z } from 'zod';
 import * as Sentry from '@sentry/nextjs';
 
-const prisma = new PrismaClient();
+// Database queries handled through db import
 
 // Validation schemas
 export const CandidateSchema = z.object({
@@ -79,7 +80,7 @@ export class DataIntegrityService {
     duplicateApplications: number;
   }> {
     // Find applications without valid job or candidate
-    const orphanedApplications = await prisma.$queryRaw<[{ count: bigint }]>`
+    const orphanedApplications = await db.$queryRaw<[{ count: bigint }]>`
       SELECT COUNT(*) as count
       FROM "Application" a
       WHERE NOT EXISTS (SELECT 1 FROM "Job" j WHERE j.id = a.job_id)
@@ -87,14 +88,14 @@ export class DataIntegrityService {
     `;
 
     // Find activities without valid project
-    const orphanedActivities = await prisma.$queryRaw<[{ count: bigint }]>`
+    const orphanedActivities = await db.$queryRaw<[{ count: bigint }]>`
       SELECT COUNT(*) as count
       FROM "ProjectActivity" pa
       WHERE NOT EXISTS (SELECT 1 FROM "Project" p WHERE p.id = pa.project_id)
     `;
 
     // Find duplicate applications (same candidate in same job)
-    const duplicateApplications = await prisma.$queryRaw<[{ count: bigint }]>`
+    const duplicateApplications = await db.$queryRaw<[{ count: bigint }]>`
       SELECT COUNT(*) as count
       FROM (
         SELECT job_id, candidate_id, COUNT(*) as cnt
@@ -117,14 +118,14 @@ export class DataIntegrityService {
     deletedActivities: number;
   }> {
     // Delete orphaned applications
-    const deletedApplications = await prisma.$executeRaw`
+    const deletedApplications = await db.$executeRaw`
       DELETE FROM "Application" a
       WHERE NOT EXISTS (SELECT 1 FROM "Job" j WHERE j.id = a.job_id)
          OR NOT EXISTS (SELECT 1 FROM "Candidate" c WHERE c.id = a.candidate_id)
     `;
 
     // Delete orphaned activities
-    const deletedActivities = await prisma.$executeRaw`
+    const deletedActivities = await db.$executeRaw`
       DELETE FROM "ProjectActivity" pa
       WHERE NOT EXISTS (SELECT 1 FROM "Project" p WHERE p.id = pa.project_id)
     `;
@@ -141,7 +142,7 @@ export class DataIntegrityService {
     candidateId: string,
     stage: string = 'sourced'
   ) {
-    return await prisma.$transaction(async (tx) => {
+    return await db.$transaction(async (tx) => {
       // Verify job exists and is active
       const job = await tx.job.findUnique({
         where: { id: jobId },
@@ -210,7 +211,7 @@ export class DataIntegrityService {
     applicationId: string,
     newStage: string
   ) {
-    return await prisma.$transaction(async (tx) => {
+    return await db.$transaction(async (tx) => {
       // Get current application
       const application = await tx.application.findUnique({
         where: { id: applicationId },
@@ -264,7 +265,7 @@ export class DataIntegrityService {
     jobId: string,
     candidateIds: string[]
   ) {
-    return await prisma.$transaction(async (tx) => {
+    return await db.$transaction(async (tx) => {
       // Verify job
       const job = await tx.job.findUnique({
         where: { id: jobId },
@@ -351,11 +352,11 @@ export class DataIntegrityService {
       pendingApplications,
       integrityCheck
     ] = await Promise.all([
-      prisma.candidate.count(),
-      prisma.job.count(),
-      prisma.application.count(),
-      prisma.job.count({ where: { status: 'ACTIVE' } }),
-      prisma.application.count({ where: { status: 'PENDING' } }),
+      db.candidate.count(),
+      db.job.count(),
+      db.application.count(),
+      db.job.count({ where: { status: 'ACTIVE' } }),
+      db.application.count({ where: { status: 'PENDING' } }),
       this.checkReferentialIntegrity()
     ]);
 

@@ -1,5 +1,6 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import { handleAuth } from '@/lib/auth-utils';
 import { z } from 'zod';
 
@@ -18,7 +19,7 @@ export async function GET(request: NextRequest) {
     const where: any = {};
     if (stage) where.stage = stage as any;
 
-    const items = await prisma.opportunity.findMany({ where, orderBy: { updatedAt: 'desc' }, take: limit });
+    const items = await db.opportunity.findMany({ where, orderBy: { updatedAt: 'desc' }, take: limit });
     return NextResponse.json({ success: true, data: items });
   } catch (error) {
     console.error('Error listing opportunities:', error);
@@ -46,7 +47,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const data = schema.parse(body);
 
-    const created = await prisma.opportunity.create({
+    const created = await db.opportunity.create({
       data: {
         name: data.name,
         clientId: data.clientId,
@@ -79,7 +80,7 @@ export async function PUT(request: NextRequest) {
     const body = await request.json();
     const data = schema.parse(body);
 
-    const updated = await prisma.opportunity.update({ where: { id: data.id }, data: { stage: data.stage as any } });
+    const updated = await db.opportunity.update({ where: { id: data.id }, data: { stage: data.stage as any } });
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
     console.error('Error updating opportunity:', error);
@@ -97,7 +98,7 @@ export async function DELETE(request: NextRequest) {
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ success: false, error: 'Missing id' }, { status: 400 });
 
-    await prisma.opportunity.delete({ where: { id } });
+    await db.opportunity.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error deleting opportunity:', error);

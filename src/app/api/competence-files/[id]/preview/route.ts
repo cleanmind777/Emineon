@@ -1,7 +1,7 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs';
-import { prisma } from '@/lib/prisma';
-
 // Import generation functions and AI enrichment service
 import { generateAntaesCompetenceFileHTML, generateCompetenceFileHTML } from '../../generate/route';
 import { competenceEnrichmentService } from '@/lib/ai/competence-enrichment';
@@ -24,7 +24,7 @@ export async function GET(
     const { id } = params;
     
     // Fetch competence file from database with all necessary relations
-    const competenceFile = await prisma.competenceFile.findUnique({
+    const competenceFile = await db.competenceFile.findUnique({
       where: { id },
       include: {
         candidate: {

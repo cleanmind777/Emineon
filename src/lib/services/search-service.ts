@@ -1,8 +1,9 @@
-import { PrismaClient } from '@prisma/client';
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { searchCache, CacheStrategies } from '../cache/redis-client';
 import { performanceMonitor } from '../monitoring/performance';
 
-const prisma = new PrismaClient();
+// Database queries handled through db import
 
 export interface SearchFilters {
   status?: string[];
@@ -95,7 +96,7 @@ export class SearchService {
       
       // Execute search with count
       const [candidates, total] = await Promise.all([
-        prisma.candidate.findMany({
+        db.candidate.findMany({
           where,
           skip: offset,
           take: limit,
@@ -129,7 +130,7 @@ export class SearchService {
             } : {})
           }
         }),
-        prisma.candidate.count({ where })
+        db.candidate.count({ where })
       ]);
       
       // Calculate relevance scores if searching
@@ -218,7 +219,7 @@ export class SearchService {
       
       // Execute search
       const [jobs, total] = await Promise.all([
-        prisma.job.findMany({
+        db.job.findMany({
           where,
           skip: offset,
           take: limit,
@@ -237,7 +238,7 @@ export class SearchService {
             }
           }
         }),
-        prisma.job.count({ where })
+        db.job.count({ where })
       ]);
       
       return {
@@ -259,7 +260,7 @@ export class SearchService {
     
     if (type === 'candidates') {
       // Get skill suggestions
-      const skills = await prisma.candidate.findMany({
+      const skills = await db.candidate.findMany({
         where: {
           technicalSkills: {
             hasSome: [query]
@@ -288,7 +289,7 @@ export class SearchService {
         .map(([skill]) => skill);
     } else {
       // Get job title suggestions
-      const jobs = await prisma.job.findMany({
+      const jobs = await db.job.findMany({
         where: {
           title: {
             contains: query,

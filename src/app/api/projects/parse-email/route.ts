@@ -1,5 +1,6 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import OpenAI from 'openai';
 import { z } from 'zod';
 
@@ -90,7 +91,7 @@ Only return the JSON object, no other text.`
     }
 
     // Create the project with parsed data
-    const project = await prisma.project.create({
+    const project = await db.project.create({
       data: {
         name: parsedData.projectName || `Project from ${parsedData.clientName}`,
         description: parsedData.description,
@@ -169,7 +170,7 @@ Only return the JSON object, no other text.`
     // Automatically create actual Job records for pitch demo
     const createdJobs = [];
     for (const suggestion of jobSuggestions) {
-      const job = await prisma.job.create({
+      const job = await db.job.create({
         data: {
           title: suggestion.title,
           description: suggestion.description + '\n\nResponsibilities:\n- ' + suggestion.responsibilities.join('\n- '),
@@ -193,7 +194,7 @@ Only return the JSON object, no other text.`
 
     // Create project activity for job creation
     if (createdJobs.length > 0) {
-      await prisma.projectActivity.create({
+      await db.projectActivity.create({
         data: {
           projectId: project.id,
           type: 'JOB_CREATED',

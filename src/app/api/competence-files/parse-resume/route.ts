@@ -1,8 +1,8 @@
+import { candidateQueries } from '@/lib/db/queries';
+import { query } from '@/lib/db/neon-client';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs';
 import OpenAI from 'openai';
-import { prisma } from '@/lib/prisma';
-
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 });
@@ -458,57 +458,51 @@ ${text}`
     const email = candidateData.email || `${candidateData.fullName.replace(/\s+/g, '').toLowerCase()}@temp.generated`;
 
     // Try to find existing candidate by email or name
-    let dbCandidate = await prisma.candidate.findFirst({
-      where: {
-        OR: [
-          { email: email },
-          {
-            AND: [
-              { firstName: firstName || '' },
-              { lastName: lastName || '' }
-            ]
-          }
-        ]
-      }
-    });
-
-    if (!dbCandidate) {
-      // Create new candidate
-      dbCandidate = await prisma.candidate.create({
-        data: {
-          firstName: firstName || 'Unknown',
-          lastName: lastName || '',
-          email: email,
-          currentTitle: candidateData.currentTitle || '',
-          phone: candidateData.phone || null,
-          currentLocation: candidateData.location || null,
-          experienceYears: candidateData.yearsOfExperience || null,
-          summary: candidateData.summary || null,
-          technicalSkills: candidateData.skills || [],
-          certifications: candidateData.certifications || [],
-          spokenLanguages: candidateData.languages || [],
-          lastUpdated: new Date(),
-          status: 'ACTIVE'
-        }
-      });
+    let dbCandidate = null;
+    const existingCandidates = await query(
+      `SELECT * FROM candidates 
+       WHERE email = $1 
+       OR (first_name = $2 AND last_name = $3)
+       LIMIT 1`,
+      [email, firstName || '', lastName || '']
+    );
+    
+    if (existingCandidates.length > 0) {
+      dbCandidate = existingCandidates[0];
     } else {
-      // Optionally update candidate info here if needed
+      // Create new candidate
+      dbCandidate = await candidateQueries.create({
+        first_name: firstName || 'Unknown',
+        last_name: lastName || '',
+        email: email,
+        current_title: candidateData.currentTitle || '',
+        phone: candidateData.phone || null,
+        current_location: candidateData.location || null,
+        experience_years: candidateData.yearsOfExperience || null,
+        summary: candidateData.summary || null,
+        technical_skills: candidateData.skills || [],
+        certifications: candidateData.certifications || [],
+        spoken_languages: candidateData.languages || [],
+        status: 'ACTIVE',
+        gdpr_consent: true,
+        gdpr_consent_date: new Date()
+      });
     }
 
     // Build the response candidate object
     const responseCandidate = {
       id: dbCandidate.id,
-      fullName: `${dbCandidate.firstName} ${dbCandidate.lastName}`.trim(),
-      currentTitle: dbCandidate.currentTitle,
+      fullName: `${dbCandidate.first_name} ${dbCandidate.last_name}`.trim(),
+      currentTitle: dbCandidate.current_title,
       email: dbCandidate.email,
       phone: dbCandidate.phone,
-      location: dbCandidate.currentLocation,
-      yearsOfExperience: typeof dbCandidate.experienceYears === 'number' && Number.isFinite(dbCandidate.experienceYears) ? dbCandidate.experienceYears : 0,
-      skills: dbCandidate.technicalSkills,
+      location: dbCandidate.current_location,
+      yearsOfExperience: typeof dbCandidate.experience_years === 'number' && Number.isFinite(dbCandidate.experience_years) ? dbCandidate.experience_years : 0,
+      skills: dbCandidate.technical_skills,
       certifications: dbCandidate.certifications,
       experience: candidateData.experience || [],
       education: candidateData.education || [],
-      languages: dbCandidate.spokenLanguages,
+      languages: dbCandidate.spoken_languages,
       summary: dbCandidate.summary || ''
     };
 

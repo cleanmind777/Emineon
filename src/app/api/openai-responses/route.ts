@@ -1,7 +1,8 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
 import { responsesCreateWithRetry, buildIdempotencyKey } from '@/lib/ai/openai-client';
-import { prisma } from '@/lib/prisma';
 import { type JobDescription, type CandidateData } from '@/types';
 
 const openai = new OpenAI({
@@ -1093,8 +1094,8 @@ export async function POST(request: NextRequest) {
 export async function handleQueuedOptimize(payload: any) {
   const { jobId, segmentType, candidateId, jobId: jobRelId, language, order } = payload || {};
   try {
-    const candidate = candidateId ? await prisma.candidate.findUnique({ where: { id: candidateId } }) : null;
-    const job = jobRelId ? await prisma.job.findUnique({ where: { id: jobRelId } }) : null;
+    const candidate = candidateId ? await db.candidate.findUnique({ where: { id: candidateId } }) : null;
+    const job = jobRelId ? await db.job.findUnique({ where: { id: jobRelId } }) : null;
     const body = {
       segmentType,
       candidateData: candidate ? {

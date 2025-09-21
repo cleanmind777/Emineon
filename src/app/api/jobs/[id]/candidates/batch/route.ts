@@ -1,3 +1,5 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs';
 import { DataIntegrityService } from '@/lib/services/data-integrity';
@@ -105,11 +107,10 @@ export async function PUT(
     const result = await performanceMonitor.measureAsync(
       'api:jobs:candidates:batchUpdate',
       async () => {
-        const { PrismaClient } = await import('@prisma/client');
-        const prisma = new PrismaClient();
+        const { query } = await import('@/lib/db/neon-client');
 
         try {
-          return await prisma.$transaction(async (tx) => {
+          return await db.$transaction(async (tx) => {
             // Update all applications
             const updateResult = await tx.application.updateMany({
               where: {
@@ -143,7 +144,7 @@ export async function PUT(
             return updateResult;
           });
         } finally {
-          await prisma.$disconnect();
+          await db.$disconnect();
         }
       },
       {
@@ -212,11 +213,10 @@ export async function DELETE(
     const result = await performanceMonitor.measureAsync(
       'api:jobs:candidates:batchDelete',
       async () => {
-        const { PrismaClient } = await import('@prisma/client');
-        const prisma = new PrismaClient();
+        const { query } = await import('@/lib/db/neon-client');
 
         try {
-          return await prisma.$transaction(async (tx) => {
+          return await db.$transaction(async (tx) => {
             // Get applications before deletion for logging
             const applications = await tx.application.findMany({
               where: {
@@ -257,7 +257,7 @@ export async function DELETE(
             return deleteResult;
           });
         } finally {
-          await prisma.$disconnect();
+          await db.$disconnect();
         }
       },
       {

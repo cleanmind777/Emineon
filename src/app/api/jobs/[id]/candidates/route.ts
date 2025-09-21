@@ -1,83 +1,64 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import { handleAuth } from '@/lib/auth-utils';
+import { logger } from '@/lib/logger';
+import { jobQueries, candidateQueries, applicationQueries } from '@/lib/db/queries';
+import { z } from 'zod';
 
-export const runtime = 'nodejs';
-
-// Helper: map kanban stage id/name to ApplicationStatus enum
-function mapStageToStatus(stage: string): any {
-  const key = (stage || '').toLowerCase();
-  switch (key) {
-    case 'sourced':
-    case 'applied':
-      return 'PENDING';
-    case 'screened':
-      return 'REVIEWING';
-    case 'interview':
-      return 'INTERVIEWED';
-    case 'offer':
-      return 'OFFER_EXTENDED';
-    case 'hired':
-      return 'HIRED';
-    case 'rejected':
-      return 'REJECTED';
-    case 'withdrawn':
-      return 'WITHDRAWN';
-    default:
-      return 'REVIEWING';
-  }
-}
-
-// GET /api/jobs/[id]/candidates — list candidates (applications) for a job
+// GET /api/jobs/[id]/candidates - Get all candidates for a job
 export async function GET(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    // Handle authentication
     const authResult = await handleAuth();
     if (!authResult.isAuthenticated && authResult.response) {
       return authResult.response;
     }
 
     const jobId = params.id;
+    
+    // Check if job exists
+    const job = await jobQueries.findById(jobId);
+    if (!job) {
+      return NextResponse.json({
+        success: false,
+        error: 'Job not found'
+      }, { status: 404 });
+    }
 
-    const applications = await prisma.application.findMany({
-      where: { jobId },
-      include: {
-        candidate: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-            phone: true,
-            currentTitle: true,
-            currentLocation: true,
-            technicalSkills: true,
-            experienceYears: true,
-            summary: true,
-            status: true,
-          }
-        }
-      },
-      orderBy: { createdAt: 'desc' }
+    // Get all candidates for this job
+    const candidates = await jobQueries.getCandidates(jobId);
+
+    return NextResponse.json({
+      success: true,
+      data: candidates
     });
 
-    // @ts-ignore
-    (NextResponse as any).revalidateTag?.(`job:${jobId}:candidates`);
-    return NextResponse.json(applications);
   } catch (error) {
-    console.error('Error fetching job candidates:', error);
-    return NextResponse.json({ error: 'Failed to fetch candidates' }, { status: 500 });
+    logger.error('Error fetching job candidates:', error);
+    return NextResponse.json({
+      success: false,
+      error: 'Failed to fetch job candidates'
+    }, { status: 500 });
   }
 }
 
-// POST /api/jobs/[id]/candidates — add one or many candidates to a job
+// Schema for adding a candidate to a job
+const addCandidateSchema = z.object({
+  candidateId: z.string().min(1, 'Candidate ID is required'),
+  stage: z.string().default('sourced'),
+  source: z.string().optional(),
+  notes: z.string().optional(),
+});
+
+// POST /api/jobs/[id]/candidates - Add a candidate to a job
 export async function POST(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    // Handle authentication
     const authResult = await handleAuth();
     if (!authResult.isAuthenticated && authResult.response) {
       return authResult.response;
@@ -85,153 +66,193 @@ export async function POST(
 
     const jobId = params.id;
     const body = await request.json();
-    const stageInput: string | undefined = body.stage;
-    const candidateIds: string[] = body.candidateIds || (body.candidateId ? [body.candidateId] : []);
+    
+    const validatedData = addCandidateSchema.parse(body);
 
-    if (!candidateIds || candidateIds.length === 0) {
-      return NextResponse.json({ error: 'No candidate IDs provided' }, { status: 400 });
-    }
-
-    const job = await prisma.job.findUnique({ where: { id: jobId } });
+    // Check if job exists
+    const job = await jobQueries.findById(jobId);
     if (!job) {
-      return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+      return NextResponse.json({
+        success: false,
+        error: 'Job not found'
+      }, { status: 404 });
     }
 
-    const candidates = await prisma.candidate.findMany({
-      where: { id: { in: candidateIds } }
+    // Check if candidate exists
+    const candidate = await candidateQueries.findById(validatedData.candidateId);
+    if (!candidate) {
+      return NextResponse.json({
+        success: false,
+        error: 'Candidate not found'
+      }, { status: 404 });
+    }
+
+    // Create application (candidate-job relationship)
+    const application = await applicationQueries.create({
+      candidate_id: validatedData.candidateId,
+      job_id: jobId,
+      stage: validatedData.stage,
+      status: 'APPLIED',
+      source: validatedData.source || 'manual',
+      notes: validatedData.notes,
     });
-    if (candidates.length !== candidateIds.length) {
-      const foundIds = candidates.map(c => c.id);
-      const missingIds = candidateIds.filter((id: string) => !foundIds.includes(id));
-      return NextResponse.json({ error: `Candidates not found: ${missingIds.join(', ')}` }, { status: 404 });
-    }
 
-    const results = {
-      success: true,
-      added: [] as Array<{
-        applicationId: string;
-        candidate: {
-          id: string;
-          firstName: string;
-          lastName: string;
-          email: string;
-          currentTitle: string | null;
-        };
-      }>,
-      skipped: [] as Array<{ id: string; name: string; reason: string }>,
-      total: candidateIds.length
+    logger.info(`Added candidate ${validatedData.candidateId} to job ${jobId}`);
+
+    // Return the candidate with application info
+    const result = {
+      ...candidate,
+      applicationId: application.id,
+      stage: application.stage,
+      applicationStatus: application.status,
+      appliedAt: application.created_at,
     };
 
-    const statusForStage = stageInput ? mapStageToStatus(stageInput) : 'PENDING';
+    return NextResponse.json({
+      success: true,
+      data: result
+    }, { status: 201 });
 
-    // Upsert one by one for robustness and clearer errors
-    for (const cid of candidateIds) {
-      try {
-        const app = await prisma.application.upsert({
-          where: { candidateId_jobId: { candidateId: cid, jobId } },
-          update: {
-            // If already exists and a stage is provided, update status accordingly
-            ...(stageInput ? { status: statusForStage, updatedAt: new Date() } : { updatedAt: new Date() })
-          },
-          create: {
-            jobId,
-            candidateId: cid,
-            status: statusForStage,
-            source: 'manual_assignment',
-            updatedAt: new Date(),
-          },
-          include: {
-            candidate: {
-              select: { id: true, firstName: true, lastName: true, email: true, currentTitle: true }
-            }
-          }
-        });
-        results.added.push({ applicationId: app.id, candidate: app.candidate as any });
-      } catch (e: any) {
-        const c = candidates.find(x => x.id === cid);
-        results.skipped.push({ id: cid, name: c ? `${c.firstName} ${c.lastName}` : cid, reason: e?.message || 'Unknown error' });
-      }
-    }
-
-    try { const { revalidateTag } = await import('next/cache'); revalidateTag(`job:${jobId}:candidates`); } catch {}
-    return NextResponse.json(results);
   } catch (error: any) {
-    console.error('Error adding candidates to job:', error);
-    if (error.code === 'P2002') {
-      return NextResponse.json(
-        { error: 'One or more candidates are already assigned to this job' },
-        { status: 409 }
-      );
+    logger.error('Error adding candidate to job:', error);
+
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({
+        success: false,
+        error: 'Invalid input',
+        details: error.errors
+      }, { status: 400 });
     }
-    return NextResponse.json(
-      { error: 'Failed to add candidates to job', code: error.code, details: error.message, stack: process.env.NODE_ENV==='development'? error.stack: undefined },
-      { status: 500 }
-    );
+
+    if (error.message?.includes('duplicate key') || error.message?.includes('unique constraint')) {
+      return NextResponse.json({
+        success: false,
+        error: 'Candidate is already added to this job'
+      }, { status: 409 });
+    }
+
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'Failed to add candidate to job'
+    }, { status: 500 });
   }
 }
 
-// PUT /api/jobs/[id]/candidates — update candidate stage for this job
+// Schema for updating candidate stage
+const updateCandidateStageSchema = z.object({
+  candidateId: z.string().min(1, 'Candidate ID is required'),
+  stage: z.string().min(1, 'Stage is required'),
+});
+
+// PUT /api/jobs/[id]/candidates - Update candidate stage in job pipeline
 export async function PUT(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    // Handle authentication
     const authResult = await handleAuth();
     if (!authResult.isAuthenticated && authResult.response) {
       return authResult.response;
     }
 
     const jobId = params.id;
-    const { candidateId, stage } = await request.json();
+    const body = await request.json();
+    
+    const validatedData = updateCandidateStageSchema.parse(body);
 
-    if (!candidateId || !stage) {
-      return NextResponse.json({ error: 'candidateId and stage are required' }, { status: 400 });
+    // Update application stage
+    const updatedApplication = await applicationQueries.updateStage(
+      validatedData.candidateId,
+      jobId,
+      validatedData.stage
+    );
+
+    if (!updatedApplication) {
+      return NextResponse.json({
+        success: false,
+        error: 'Application not found'
+      }, { status: 404 });
     }
 
-    const status = mapStageToStatus(stage);
+    logger.info(`Updated candidate ${validatedData.candidateId} stage to ${validatedData.stage} in job ${jobId}`);
 
-    const app = await prisma.application.update({
-      where: { candidateId_jobId: { candidateId, jobId } },
-      data: { status, updatedAt: new Date() },
-      include: { candidate: true }
+    return NextResponse.json({
+      success: true,
+      data: updatedApplication
     });
 
-    try { const { revalidateTag } = await import('next/cache'); revalidateTag(`job:${jobId}:candidates`); } catch {}
-    return NextResponse.json({ success: true, application: app });
-  } catch (error) {
-    console.error('Error updating application stage:', error);
-    return NextResponse.json({ error: 'Failed to update stage' }, { status: 500 });
+  } catch (error: any) {
+    logger.error('Error updating candidate stage:', error);
+
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({
+        success: false,
+        error: 'Invalid input',
+        details: error.errors
+      }, { status: 400 });
+    }
+
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'Failed to update candidate stage'
+    }, { status: 500 });
   }
 }
 
-// DELETE /api/jobs/[id]/candidates — remove candidate from job
+// Schema for removing a candidate
+const removeCandidateSchema = z.object({
+  candidateId: z.string().min(1, 'Candidate ID is required'),
+});
+
+// DELETE /api/jobs/[id]/candidates - Remove a candidate from a job
 export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    // Handle authentication
     const authResult = await handleAuth();
     if (!authResult.isAuthenticated && authResult.response) {
       return authResult.response;
     }
 
     const jobId = params.id;
-    const { candidateId } = await request.json();
-    if (!candidateId) {
-      return NextResponse.json({ error: 'Candidate ID is required' }, { status: 400 });
+    const body = await request.json();
+    
+    const validatedData = removeCandidateSchema.parse(body);
+
+    // Delete the application
+    const deleted = await applicationQueries.delete(validatedData.candidateId, jobId);
+
+    if (!deleted) {
+      return NextResponse.json({
+        success: false,
+        error: 'Application not found'
+      }, { status: 404 });
     }
 
-    await prisma.application.delete({
-      where: { candidateId_jobId: { candidateId, jobId } }
+    logger.info(`Removed candidate ${validatedData.candidateId} from job ${jobId}`);
+
+    return NextResponse.json({
+      success: true,
+      message: 'Candidate removed from job successfully'
     });
 
-    try { const { revalidateTag } = await import('next/cache'); revalidateTag(`job:${jobId}:candidates`); } catch {}
-    return NextResponse.json({ success: true });
   } catch (error: any) {
-    console.error('Error removing candidate from job:', error);
-    return NextResponse.json(
-      { error: 'Failed to remove candidate from job', details: error.message },
-      { status: 500 }
-    );
+    logger.error('Error removing candidate from job:', error);
+
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({
+        success: false,
+        error: 'Invalid input',
+        details: error.errors
+      }, { status: 400 });
+    }
+
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'Failed to remove candidate from job'
+    }, { status: 500 });
   }
 }

@@ -1,6 +1,6 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest) {
@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
-    const job = await prisma.aIJob.findUnique({ where: { id } });
+    const job = await db.aIJob.findUnique({ where: { id } });
     if (!job) return NextResponse.json({ error: 'not_found' }, { status: 404 });
 
     return NextResponse.json({

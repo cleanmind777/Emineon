@@ -1,8 +1,8 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { embedTextSmall1536, toVectorLiteral } from '@/lib/embeddings';
-import { prisma } from '@/lib/prisma';
-
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
     // Try pgvector similarity (<->). If vector column not available, fallback to simple LIKE search.
     try {
       const rows: Array<{ id: string; title: string | null; text: string | null; score: number }>
-        = await prisma.$queryRawUnsafe(
+        = await db.$queryRawUnsafe(
           `SELECT id, title, text, 1 - (embedding <#> ($1)::vector) AS score
            FROM "search_documents"
            ORDER BY embedding <-> ($1)::vector
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, results: rows });
     } catch (e) {
       // Fallback: naive LIKE search
-      const docs = await prisma.searchDocument.findMany({
+      const docs = await db.searchDocument.findMany({
         where: { OR: [{ title: { contains: query, mode: 'insensitive' } }, { text: { contains: query, mode: 'insensitive' } }] },
         take: topK,
         select: { id: true, title: true, text: true },

@@ -8,14 +8,25 @@ export function useCandidates() {
   const { getToken } = useAuth();
 
   const fetcher = async (): Promise<any[]> => {
-    const token = await getToken();
-    const response = await api.candidates.list(token || undefined);
-    
-    if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch candidates');
+    try {
+      console.log('🔍 useCandidates: Fetching candidates...');
+      const token = await getToken();
+      console.log('🔐 useCandidates: Got token:', !!token);
+      
+      const response = await api.candidates.list(token || undefined);
+      console.log('📡 useCandidates: API response:', response);
+      
+      if (!response.success) {
+        console.error('❌ useCandidates: API error:', response.error);
+        throw new Error(response.error || 'Failed to fetch candidates');
+      }
+      
+      console.log(`✅ useCandidates: Got ${response.data?.length || 0} candidates`);
+      return response.data || [];
+    } catch (error) {
+      console.error('❌ useCandidates: Fetch error:', error);
+      throw error;
     }
-    
-    return response.data || [];
   };
 
   const { data, error, isLoading, mutate } = useSWR<any[]>(
@@ -24,6 +35,8 @@ export function useCandidates() {
     {
       revalidateOnFocus: false,
       revalidateOnReconnect: true,
+      shouldRetryOnError: false, // Don't retry on error to avoid blocking
+      errorRetryCount: 0, // No retries
     }
   );
 

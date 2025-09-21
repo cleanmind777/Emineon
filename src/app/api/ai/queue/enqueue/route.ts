@@ -1,11 +1,11 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { normalPriorityQueue } from '@/lib/ai/queue';
 
 export const runtime = 'nodejs';
 
 // Minimal enqueue endpoint for AI/PDF jobs using Vercel Queues
-import { prisma } from '@/lib/prisma';
-
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Create DB job record first
-    const job = await prisma.aIJob.create({
+    const job = await db.aIJob.create({
       data: {
         type: type,
         status: 'pending',
@@ -52,10 +52,10 @@ export async function POST(req: NextRequest) {
             default:
               console.warn('Local queue: unknown job type', type);
           }
-          await prisma.aIJob.update({ where: { id: job.id }, data: { status: 'completed', progress: { percentage: 100, message: 'Done' } } });
+          await db.aIJob.update({ where: { id: job.id }, data: { status: 'completed', progress: { percentage: 100, message: 'Done' } } });
         } catch (err) {
           console.error('Local queue job failed', err);
-          await prisma.aIJob.update({ where: { id: job.id }, data: { status: 'failed', error: String(err) } });
+          await db.aIJob.update({ where: { id: job.id }, data: { status: 'failed', error: String(err) } });
         }
       });
       return NextResponse.json({ success: true, provider: 'local-queue', jobId: job.id });

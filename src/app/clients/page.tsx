@@ -1202,30 +1202,32 @@ export default function ClientsPage() {
 
         {/* Removed legacy top search bar */}
 
-        {/* Horizontal Workspace Menu */}
-        <div className="bg-white rounded-2xl border border-neutral-200 overflow-hidden shadow-soft mb-6">
-          <div className="px-4 py-3 overflow-x-auto">
-            <nav className="flex items-center gap-2 min-w-max">
-              {[
-                { key: 'clients', label: 'Clients' },
-                { key: 'activities', label: 'Activities & Comms' },
-                { key: 'pipeline', label: 'Pipeline & Deals' },
-                { key: 'projects', label: 'Project Status' },
-                { key: 'resources', label: 'Resource & Skills' },
-                { key: 'financials', label: 'Financials & Reports' },
-                { key: 'knowledge', label: 'Knowledge & Collab' },
-                { key: 'ai', label: 'AI Insights & Automation' },
-              ].map((item) => (
-                <button
-                  key={item.key}
-                  onClick={() => setActiveSection(item.key as any)}
-                  className={`${activeSection === (item.key as any) ? 'bg-primary-600 text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'} px-3 py-2 rounded-lg text-sm whitespace-nowrap`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </nav>
-          </div>
+        {/* Tabs - matching competence-files style */}
+        <div className="border-b border-gray-200 mb-6">
+          <nav className="-mb-px flex space-x-8">
+            {[
+              { key: 'clients', label: 'Clients', count: displayItems.length },
+              { key: 'activities', label: 'Activities & Comms', count: 0 },
+              { key: 'pipeline', label: 'Pipeline & Deals', count: 0 },
+              { key: 'projects', label: 'Project Status', count: 0 },
+              { key: 'resources', label: 'Resource & Skills', count: 0 },
+              { key: 'financials', label: 'Financials & Reports', count: 0 },
+              { key: 'knowledge', label: 'Knowledge & Collab', count: 0 },
+              { key: 'ai', label: 'AI Insights & Automation', count: 0 },
+            ].map((item) => (
+              <button
+                key={item.key}
+                onClick={() => setActiveSection(item.key as any)}
+                className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                  activeSection === item.key
+                    ? 'border-blue-500 text-blue-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                {item.label} {item.count > 0 && `(${item.count})`}
+              </button>
+            ))}
+          </nav>
         </div>
 
         {/* Section: Clients */}

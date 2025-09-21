@@ -1,3 +1,5 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -6,34 +8,46 @@ import { OpenAI } from 'openai';
 type ToolResult = { type: string; payload: any };
 
 async function runDbQuery(payload: any): Promise<ToolResult> {
-  const { prisma } = await import('@/lib/prisma');
+  const { query } = await import('@/lib/db/neon-client');
   // Very simple passthrough; in production restrict/validate
-  const { model, where = {}, take = 20 } = payload || {};
-  if (!model || !prisma[model]) throw new Error('Invalid model');
-  // @ts-ignore dynamic access
-  const items = await prisma[model].findMany({ where, take });
-  return { type: 'db_query', payload: { items } };
+  const { table, where = {}, limit = 20 } = payload || {};
+  if (!table) throw new Error('Table required');
+  
+  try {
+    // Build a simple query - in production this should be properly parameterized
+    let sql = `SELECT * FROM ${table}`;
+    const conditions = Object.entries(where).map(([key, value]) => `${key} = '${value}'`);
+    if (conditions.length > 0) {
+      sql += ` WHERE ${conditions.join(' AND ')}`;
+    }
+    sql += ` LIMIT ${limit}`;
+    
+    const items = await query(sql);
+    return { type: 'db_query', payload: { items } };
+  } catch (err: any) {
+    throw new Error(err.message);
+  }
 }
 
 async function runSearch(payload: any): Promise<ToolResult> {
-  const appId = process.env.ALGOLIA_APP_ID!;
-  const searchKey = process.env.ALGOLIA_SEARCH_KEY!;
+  const { query } = await import('@/lib/db/neon-client');
   const q = payload?.q ?? '';
   const limit = Math.min(Number(payload?.limit ?? 20), 100);
-  const filters = payload?.filters;
-  const endpoint = `https://${appId}-dsn.algolia.net/1/indexes/emineon_entities/query`;
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Algolia-Application-Id': appId,
-      'X-Algolia-API-Key': searchKey,
-    },
-    body: JSON.stringify({ query: q, hitsPerPage: limit, filters }),
-  });
-  if (!res.ok) throw new Error(`Algolia error ${res.status}`);
-  const data = await res.json();
-  return { type: 'search', payload: { items: data.hits || [], total: data.nbHits || 0 } };
+  
+  try {
+    // Simple text search across candidates
+    const sql = `
+      SELECT * FROM candidates 
+      WHERE search_text ILIKE $1 
+      LIMIT $2
+    `;
+    const searchTerm = `%${q}%`;
+    const hits = await query(sql, [searchTerm, limit]);
+    
+    return { type: 'search', payload: { items: hits || [], total: hits.length || 0 } };
+  } catch (err: any) {
+    throw new Error(`Search error: ${err.message}`);
+  }
 }
 
 export async function POST(req: NextRequest) {

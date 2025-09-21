@@ -7,7 +7,6 @@ const devPublicExtras = process.env.NODE_ENV === 'development'
       '/api/ai/search/reindex',
       '/api/search/entities',
       '/api/agent/execute',
-      '/api/algolia/initialize',
       // Uncomment locally if you want to hit these without auth
       '/api/jobs',
       '/api/jobs/(.*)',

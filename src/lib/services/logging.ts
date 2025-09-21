@@ -1,5 +1,5 @@
-// import { prisma } from '@/lib/prisma';
-
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 export interface LogEntry {
   actor?: string;
   action: string;
@@ -15,7 +15,7 @@ export class LoggingService {
       console.log('LOG:', entry);
       return;
       
-      // await prisma.log.create({
+      // await db.log.create({
       //   data: {
       //     actor: entry.actor,
       //     action: entry.action,
@@ -76,7 +76,7 @@ export class LoggingService {
     //   if (filters.endDate) where.timestamp.lte = filters.endDate;
     // }
 
-    // return prisma.log.findMany({
+    // return db.log.findMany({
     //   where,
     //   orderBy: { timestamp: 'desc' },
     //   take: filters?.limit || 100,
@@ -113,12 +113,12 @@ export class LoggingService {
 
     const [totalLogs, errorLogs, warningLogs, actionCounts] = await Promise.all([
       // Total logs count
-      prisma.log.count({
+      db.log.count({
         where: { timestamp: { gte: startDate } },
       }),
       
       // Error logs count
-      prisma.log.count({
+      db.log.count({
         where: { 
           timestamp: { gte: startDate },
           level: 'ERROR',
@@ -126,7 +126,7 @@ export class LoggingService {
       }),
       
       // Warning logs count
-      prisma.log.count({
+      db.log.count({
         where: { 
           timestamp: { gte: startDate },
           level: 'WARN',
@@ -134,7 +134,7 @@ export class LoggingService {
       }),
       
       // Action breakdown
-      prisma.log.groupBy({
+      db.log.groupBy({
         by: ['action'],
         where: { timestamp: { gte: startDate } },
         _count: { action: true },

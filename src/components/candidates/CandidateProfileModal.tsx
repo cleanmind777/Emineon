@@ -282,6 +282,7 @@ export function CandidateProfileModal({
   };
 
   const getScoreColor = (score: string) => {
+    if (!score) return 'bg-gray-100 text-gray-800';
     switch (score.toLowerCase()) {
       case 'very strong':
         return 'bg-green-100 text-green-800';
