@@ -13,17 +13,26 @@ require('dotenv').config();
 const { PrismaClient } = require('@prisma/client');
 const { algoliasearch } = require('algoliasearch');
 
+// Prefer DIRECT_DATABASE_URL for CLI/long-running scripts; fallback to DATABASE_URL
+const rawDbUrl = process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL || '';
+// Use direct PostgreSQL connection for scripts (no prisma+postgres rewrite)
+const normalizedDbUrl = rawDbUrl;
+
 const prisma = new PrismaClient({
   datasources: {
     db: {
-      url: process.env.DATABASE_URL
-    }
-  }
+      url: normalizedDbUrl,
+    },
+  },
 });
 
-// Algolia configuration
-const ALGOLIA_APP_ID = '9U680JAGZW';
-const ALGOLIA_WRITE_API_KEY = 'bdaaee793d25f0dfa3a67ebf95a2efe1';
+// Algolia configuration from environment
+const ALGOLIA_APP_ID = process.env.ALGOLIA_APP_ID;
+const ALGOLIA_WRITE_API_KEY = process.env.ALGOLIA_ADMIN_API_KEY || process.env.ALGOLIA_WRITE_API_KEY;
+if (!ALGOLIA_APP_ID || !ALGOLIA_WRITE_API_KEY) {
+  console.error('❌ Missing ALGOLIA_APP_ID or ALGOLIA_ADMIN_API_KEY in environment');
+  process.exit(1);
+}
 
 const client = algoliasearch(ALGOLIA_APP_ID, ALGOLIA_WRITE_API_KEY);
 
@@ -31,6 +40,7 @@ const client = algoliasearch(ALGOLIA_APP_ID, ALGOLIA_WRITE_API_KEY);
 function transformCandidateForAlgolia(candidate) {
   return {
     objectID: candidate.id,
+    type: 'CANDIDATE',
     firstName: candidate.firstName,
     lastName: candidate.lastName,
     fullName: `${candidate.firstName || ''} ${candidate.lastName || ''}`.trim(),
@@ -98,6 +108,7 @@ function transformCandidateForAlgolia(candidate) {
 function transformJobForAlgolia(job) {
   return {
     objectID: job.id,
+    type: 'JOB',
     title: job.title,
     company: job.company,
     location: job.location,
@@ -136,96 +147,23 @@ async function setupAlgoliaIndices() {
   try {
     console.log('🔧 Setting up Algolia indices...');
 
-    // Candidate index settings
-    const candidateSettings = {
-      searchableAttributes: [
-        'fullName',
-        'firstName',
-        'lastName',
-        'email',
-        'currentTitle',
-        'currentLocation',
-        'summary',
-        'professionalHeadline',
-        'technicalSkills',
-        'softSkills',
-        'spokenLanguages',
-        'programmingLanguages',
-        'frameworks',
-        'toolsAndPlatforms',
-        'methodologies',
-        'certifications',
-        'degrees',
-        'universities',
-        'tags',
-        '_searchableText',
-      ],
-      attributesForFaceting: [
-        'status',
-        'seniorityLevel',
-        'primaryIndustry',
-        'remotePreference',
-        'educationLevel',
-        'functionalDomain',
-        'preferredContractType',
-        'nationality',
-        'workPermitType',
-        'technicalSkills',
-        'programmingLanguages',
-        'frameworks',
-        'source',
-      ],
-      customRanking: [
-        'desc(experienceYears)',
-        'desc(createdAt)',
-      ],
-    };
-
-    // Job index settings
-    const jobSettings = {
-      searchableAttributes: [
-        'title',
-        'company',
-        'location',
-        'description',
-        'requirements',
-        'responsibilities',
-        'department',
-        'skills',
-        'benefits',
-        '_searchableText',
-      ],
-      attributesForFaceting: [
-        'status',
-        'employmentType',
-        'experienceLevel',
-        'department',
-        'remote',
-        'urgent',
-        'featured',
-        'skills',
-        'company',
-        'location',
-      ],
-      customRanking: [
-        'desc(featured)',
-        'desc(urgent)',
-        'desc(createdAt)',
-      ],
-    };
-
-    // Configure indices
+    // Configure unified entities index to match app usage
     await client.setSettings({
-      indexName: 'candidates',
-      indexSettings: candidateSettings
+      indexName: 'emineon_entities',
+      indexSettings: {
+        searchableAttributes: [
+          'fullName', 'firstName', 'lastName', 'email', 'currentTitle', 'currentLocation',
+          'summary', 'professionalHeadline', 'technicalSkills', 'skills', 'responsibilities',
+          'requirements', 'title', 'company', 'department', '_searchableText'
+        ],
+        attributesForFaceting: [
+          'type', 'status', 'seniorityLevel', 'primaryIndustry', 'remotePreference', 'employmentType',
+          'experienceLevel', 'department', 'location', 'source', 'tags'
+        ],
+        customRanking: ['desc(createdAt)']
+      }
     });
-    console.log('✅ Candidates index configured');
-
-    await client.setSettings({
-      indexName: 'jobs',
-      indexSettings: jobSettings
-    });
-    console.log('✅ Jobs index configured');
+    console.log('✅ emineon_entities index configured');
 
     return true;
   } catch (error) {
@@ -250,7 +188,7 @@ async function indexAllCandidates() {
     if (algoliaObjects.length > 0) {
       console.log('🚀 Uploading candidates to Algolia...');
       const result = await client.saveObjects({
-        indexName: 'candidates',
+        indexName: 'emineon_entities',
         objects: algoliaObjects
       });
       console.log(`✅ Successfully indexed ${algoliaObjects.length} candidates`);
@@ -283,7 +221,7 @@ async function indexAllJobs() {
     if (algoliaObjects.length > 0) {
       console.log('🚀 Uploading jobs to Algolia...');
       const result = await client.saveObjects({
-        indexName: 'jobs',
+        indexName: 'emineon_entities',
         objects: algoliaObjects
       });
       console.log(`✅ Successfully indexed ${algoliaObjects.length} jobs`);

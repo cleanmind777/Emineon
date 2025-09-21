@@ -29,6 +29,7 @@ import {
   Briefcase,
   MapPin
 } from 'lucide-react';
+import { AnimatedPageTitle } from '@/components/ui/AnimatedPageTitle';
 
 interface Project {
   id: string;
@@ -333,7 +334,7 @@ export default function ProjectsPage() {
         <div className="mb-8">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">Projects</h1>
+              <AnimatedPageTitle title="Projects" Icon={Briefcase} />
               <p className="text-gray-600 mt-1">
                 Manage multi-position recruitment projects and track progress
               </p>

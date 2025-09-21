@@ -13,9 +13,7 @@ function mapStageToStatus(stage: string): any {
       return 'PENDING';
     case 'screened':
       return 'REVIEWING';
-    case 'interviewing':
-      return 'INTERVIEW_SCHEDULED';
-    case 'submitted':
+    case 'interview':
       return 'INTERVIEWED';
     case 'offer':
       return 'OFFER_EXTENDED';
@@ -87,7 +85,8 @@ export async function POST(
 
     const jobId = params.id;
     const body = await request.json();
-    const candidateIds = body.candidateIds || (body.candidateId ? [body.candidateId] : []);
+    const stageInput: string | undefined = body.stage;
+    const candidateIds: string[] = body.candidateIds || (body.candidateId ? [body.candidateId] : []);
 
     if (!candidateIds || candidateIds.length === 0) {
       return NextResponse.json({ error: 'No candidate IDs provided' }, { status: 400 });
@@ -107,13 +106,6 @@ export async function POST(
       return NextResponse.json({ error: `Candidates not found: ${missingIds.join(', ')}` }, { status: 404 });
     }
 
-    const existingApplications = await prisma.application.findMany({
-      where: { jobId, candidateId: { in: candidateIds } }
-    });
-
-    const existingCandidateIds = existingApplications.map(app => app.candidateId);
-    const newCandidateIds = candidateIds.filter((id: string) => !existingCandidateIds.includes(id));
-
     const results = {
       success: true,
       added: [] as Array<{
@@ -130,45 +122,35 @@ export async function POST(
       total: candidateIds.length
     };
 
-    if (existingCandidateIds.length > 0) {
-      const skippedCandidates = candidates.filter(c => existingCandidateIds.includes(c.id));
-      results.skipped = skippedCandidates.map(c => ({
-        id: c.id,
-        name: `${c.firstName} ${c.lastName}`,
-        reason: 'Already assigned to this job'
-      }));
-    }
+    const statusForStage = stageInput ? mapStageToStatus(stageInput) : 'PENDING';
 
-    if (newCandidateIds.length > 0) {
-      await prisma.application.createMany({
-        data: newCandidateIds.map((candidateId: string) => ({
-          jobId,
-          candidateId,
-          status: 'PENDING',
-          source: 'manual_assignment',
-          updatedAt: new Date(),
-        }))
-      });
-
-      const createdApplications = await prisma.application.findMany({
-        where: { jobId, candidateId: { in: newCandidateIds } },
-        include: {
-          candidate: {
-            select: {
-              id: true,
-              firstName: true,
-              lastName: true,
-              email: true,
-              currentTitle: true,
+    // Upsert one by one for robustness and clearer errors
+    for (const cid of candidateIds) {
+      try {
+        const app = await prisma.application.upsert({
+          where: { candidateId_jobId: { candidateId: cid, jobId } },
+          update: {
+            // If already exists and a stage is provided, update status accordingly
+            ...(stageInput ? { status: statusForStage, updatedAt: new Date() } : { updatedAt: new Date() })
+          },
+          create: {
+            jobId,
+            candidateId: cid,
+            status: statusForStage,
+            source: 'manual_assignment',
+            updatedAt: new Date(),
+          },
+          include: {
+            candidate: {
+              select: { id: true, firstName: true, lastName: true, email: true, currentTitle: true }
             }
           }
-        }
-      });
-
-      results.added = createdApplications.map(app => ({
-        applicationId: app.id,
-        candidate: app.candidate
-      }));
+        });
+        results.added.push({ applicationId: app.id, candidate: app.candidate as any });
+      } catch (e: any) {
+        const c = candidates.find(x => x.id === cid);
+        results.skipped.push({ id: cid, name: c ? `${c.firstName} ${c.lastName}` : cid, reason: e?.message || 'Unknown error' });
+      }
     }
 
     try { const { revalidateTag } = await import('next/cache'); revalidateTag(`job:${jobId}:candidates`); } catch {}
@@ -182,7 +164,7 @@ export async function POST(
       );
     }
     return NextResponse.json(
-      { error: 'Failed to add candidates to job', details: error.message },
+      { error: 'Failed to add candidates to job', code: error.code, details: error.message, stack: process.env.NODE_ENV==='development'? error.stack: undefined },
       { status: 500 }
     );
   }

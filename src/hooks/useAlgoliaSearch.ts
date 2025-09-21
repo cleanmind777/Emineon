@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { searchClient, CANDIDATES_INDEX, JOBS_INDEX } from '@/lib/algolia';
 
 export interface AlgoliaSearchOptions {
   query: string;
@@ -47,22 +46,35 @@ export function useAlgoliaCandidateSearch(options: AlgoliaSearchOptions) {
 
   useEffect(() => {
     const performSearch = async () => {
-      if (!searchClient) return;
-      
       setIsLoading(true);
       setError(null);
 
       try {
-        const result = await searchClient.search({
-          requests: [{
-            indexName: CANDIDATES_INDEX,
-            query: options.query,
-            ...searchOptions
-          }]
+        const params = new URLSearchParams();
+        params.set('q', options.query || '');
+        params.set('limit', String(options.limit || 20));
+        // Convert filters object to Algolia filter string if provided
+        const filterString = options.filters ? Object.entries(options.filters)
+          .filter(([_, value]) => value !== undefined && value !== '' && value !== null)
+          .map(([key, value]) => Array.isArray(value)
+            ? value.map(v => `${key}:"${v}"`).join(' OR ')
+            : `${key}:"${value}"`
+          ).join(' AND ') : '';
+        if (filterString) params.set('filters', filterString);
+
+        const res = await fetch(`/api/search/entities?${params.toString()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        setResults({
+          hits: data.items || [],
+          nbHits: data.total || 0,
+          page: 0,
+          nbPages: 1,
+          hitsPerPage: options.limit || 20,
+          processingTimeMS: 0,
         });
-        setResults(result.results[0]);
       } catch (err) {
-        console.error('Algolia search error:', err);
+        console.error('Search error:', err);
         setError(err instanceof Error ? err.message : 'Search failed');
       } finally {
         setIsLoading(false);
@@ -78,22 +90,34 @@ export function useAlgoliaCandidateSearch(options: AlgoliaSearchOptions) {
     error,
     refetch: () => {
       const performSearch = async () => {
-        if (!searchClient) return;
-        
         setIsLoading(true);
         setError(null);
 
         try {
-          const result = await searchClient.search({
-            requests: [{
-              indexName: CANDIDATES_INDEX,
-              query: options.query,
-              ...searchOptions
-            }]
+          const params = new URLSearchParams();
+          params.set('q', options.query || '');
+          params.set('limit', String(options.limit || 20));
+          const filterString = options.filters ? Object.entries(options.filters)
+            .filter(([_, value]) => value !== undefined && value !== '' && value !== null)
+            .map(([key, value]) => Array.isArray(value)
+              ? value.map(v => `${key}:"${v}"`).join(' OR ')
+              : `${key}:"${value}"`
+            ).join(' AND ') : '';
+          if (filterString) params.set('filters', filterString);
+
+          const res = await fetch(`/api/search/entities?${params.toString()}`, { cache: 'no-store' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          setResults({
+            hits: data.items || [],
+            nbHits: data.total || 0,
+            page: 0,
+            nbPages: 1,
+            hitsPerPage: options.limit || 20,
+            processingTimeMS: 0,
           });
-          setResults(result.results[0]);
         } catch (err) {
-          console.error('Algolia search error:', err);
+          console.error('Search error:', err);
           setError(err instanceof Error ? err.message : 'Search failed');
         } finally {
           setIsLoading(false);
@@ -131,22 +155,34 @@ export function useAlgoliaJobSearch(options: AlgoliaSearchOptions) {
 
   useEffect(() => {
     const performSearch = async () => {
-      if (!searchClient) return;
-      
       setIsLoading(true);
       setError(null);
 
       try {
-        const result = await searchClient.search({
-          requests: [{
-            indexName: JOBS_INDEX,
-            query: options.query,
-            ...searchOptions
-          }]
+        const params = new URLSearchParams();
+        params.set('q', options.query || '');
+        params.set('limit', String(options.limit || 20));
+        const filterString = options.filters ? Object.entries(options.filters)
+          .filter(([_, value]) => value !== undefined && value !== '' && value !== null)
+          .map(([key, value]) => Array.isArray(value)
+            ? value.map(v => `${key}:"${v}"`).join(' OR ')
+            : `${key}:"${value}"`
+          ).join(' AND ') : '';
+        if (filterString) params.set('filters', filterString);
+
+        const res = await fetch(`/api/search/entities?${params.toString()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        setResults({
+          hits: data.items || [],
+          nbHits: data.total || 0,
+          page: 0,
+          nbPages: 1,
+          hitsPerPage: options.limit || 20,
+          processingTimeMS: 0,
         });
-        setResults(result.results[0]);
       } catch (err) {
-        console.error('Algolia search error:', err);
+        console.error('Search error:', err);
         setError(err instanceof Error ? err.message : 'Search failed');
       } finally {
         setIsLoading(false);
@@ -162,22 +198,34 @@ export function useAlgoliaJobSearch(options: AlgoliaSearchOptions) {
     error,
     refetch: () => {
       const performSearch = async () => {
-        if (!searchClient) return;
-        
         setIsLoading(true);
         setError(null);
 
         try {
-          const result = await searchClient.search({
-            requests: [{
-              indexName: JOBS_INDEX,
-              query: options.query,
-              ...searchOptions
-            }]
+          const params = new URLSearchParams();
+          params.set('q', options.query || '');
+          params.set('limit', String(options.limit || 20));
+          const filterString = options.filters ? Object.entries(options.filters)
+            .filter(([_, value]) => value !== undefined && value !== '' && value !== null)
+            .map(([key, value]) => Array.isArray(value)
+              ? value.map(v => `${key}:"${v}"`).join(' OR ')
+              : `${key}:"${value}"`
+            ).join(' AND ') : '';
+          if (filterString) params.set('filters', filterString);
+
+          const res = await fetch(`/api/search/entities?${params.toString()}`, { cache: 'no-store' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          setResults({
+            hits: data.items || [],
+            nbHits: data.total || 0,
+            page: 0,
+            nbPages: 1,
+            hitsPerPage: options.limit || 20,
+            processingTimeMS: 0,
           });
-          setResults(result.results[0]);
         } catch (err) {
-          console.error('Algolia search error:', err);
+          console.error('Search error:', err);
           setError(err instanceof Error ? err.message : 'Search failed');
         } finally {
           setIsLoading(false);

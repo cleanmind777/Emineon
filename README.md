@@ -23,16 +23,15 @@ A modern, AI-powered Applicant Tracking System built with Next.js, featuring enh
 - **User Management**: Role-based access control
 
 ### 📊 **Database & Performance**
-- **Railway PostgreSQL**: Cloud-hosted database
+- **PostgreSQL**: Cloud-hosted database (e.g., Railway, RDS, Supabase, self-hosted)
 - **Prisma ORM**: Type-safe database operations
-- **Prisma Accelerate**: Connection pooling and query optimization
 
 ## 🚀 Quick Start
 
 ### Prerequisites
 - Node.js 18+ 
 - npm or yarn
-- Railway account (for database)
+- PostgreSQL instance (local or managed)
 - Clerk account (for authentication)
 - OpenAI API key (for AI features)
 
@@ -56,8 +55,9 @@ A modern, AI-powered Applicant Tracking System built with Next.js, featuring enh
    
    Update `.env` with your credentials:
    ```env
-   # Database - Railway PostgreSQL with Prisma Accelerate
-   DATABASE_URL="prisma+postgres://accelerate.prisma-data.net/?api_key=YOUR_PRISMA_ACCELERATE_KEY"
+   # Database - Standard PostgreSQL connection string
+   DATABASE_URL="postgresql://username:password@host:5432/database"
+   DIRECT_DATABASE_URL="postgresql://username:password@host:5432/database"
    
    # Clerk Authentication
    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="pk_test_..."
@@ -70,6 +70,7 @@ A modern, AI-powered Applicant Tracking System built with Next.js, featuring enh
 
 4. **Database Setup**
    ```bash
+   npx prisma generate
    npx prisma db push
    npx prisma db seed
    ```
@@ -84,7 +85,7 @@ A modern, AI-powered Applicant Tracking System built with Next.js, featuring enh
 ### Tech Stack
 - **Frontend**: Next.js 14, React, TailwindCSS
 - **Backend**: Next.js API Routes
-- **Database**: PostgreSQL (Railway) + Prisma
+- **Database**: PostgreSQL + Prisma
 - **Authentication**: Clerk
 - **AI**: OpenAI GPT
 - **UI Components**: Radix UI, Lucide Icons
@@ -124,6 +125,7 @@ A modern, AI-powered Applicant Tracking System built with Next.js, featuring enh
 3. **Environment Variables for Vercel**
    ```
    DATABASE_URL
+   DIRECT_DATABASE_URL
    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
    CLERK_SECRET_KEY
    CLERK_JWT_KEY
@@ -221,7 +223,7 @@ The application uses a comprehensive candidate schema with 40+ fields organized 
    ```
    Can't reach database server
    ```
-   **Solution**: Verify `DATABASE_URL` and Railway database status
+   **Solution**: Verify `DATABASE_URL` and PostgreSQL server status
 
 3. **Build Warnings**
    ```

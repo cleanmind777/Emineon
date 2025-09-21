@@ -12,6 +12,7 @@ import {
   Settings, Users2, Briefcase,
   Shield, Brain, PieChart, Handshake, Target, BarChart3, Eye, DollarSign, MessageSquare, Activity
 } from 'lucide-react';
+import { AnimatedPageTitle } from '@/components/ui/AnimatedPageTitle';
 import { CreateClientModal } from '@/components/clients/CreateClientModal';
 import { ClientDrawer } from '@/components/clients/ClientDrawer';
 import { Search as SearchIcon } from 'lucide-react';
@@ -989,6 +990,7 @@ export default function ClientsPage() {
   const [error, setError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<'clients' | 'activities' | 'pipeline' | 'projects' | 'resources' | 'financials' | 'knowledge' | 'ai'>('clients');
   const [openKnowledgeModal, setOpenKnowledgeModal] = useState(false);
+  const [showHeaderMetrics, setShowHeaderMetrics] = useState(false);
 
   const fetchClients = async (search: string, p: number) => {
     setLoading(true);
@@ -1138,52 +1140,65 @@ export default function ClientsPage() {
   // Removed static categories in favor of live industry aggregation
 
   return (
-    <Layout>
-      <div className="min-h-screen">
+    <Layout fullWidth>
+      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8">
         {/* Header Section */}
-        <div className="mb-8">
+        <div className="mb-6">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">Clients</h1>
-              <p className="mt-1 text-sm text-gray-500">
-                Manage your client relationships and track engagement & activities
-              </p>
+              <AnimatedPageTitle title="Clients" Icon={Building} />
+              <p className="mt-1 text-sm text-gray-500">Manage your client relationships and track engagement & activities</p>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowHeaderMetrics(v => !v)}
+              className="inline-flex items-center gap-2 text-neutral-600 hover:text-neutral-800"
+              aria-expanded={showHeaderMetrics}
+            >
+              {showHeaderMetrics ? (
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M11.47 8.47a.75.75 0 011.06 0l7 7a.75.75 0 11-1.06 1.06L12 9.56l-6.47 6.97a.75.75 0 11-1.06-1.06l7-7z" clipRule="evenodd" /></svg>
+              ) : (
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M12.53 15.53a.75.75 0 01-1.06 0l-7-7a.75.75 0 111.06-1.06L12 13.44l6.47-6.97a.75.75 0 111.06 1.06l-7 7z" clipRule="evenodd" /></svg>
+              )}
+              <span>{showHeaderMetrics ? 'Hide header overview' : 'Show header overview'}</span>
+            </button>
           </div>
         </div>
 
         {/* Top Metrics (single row: KPIs + Quick metrics) */}
-        <div className="flex flex-nowrap items-stretch gap-3 overflow-x-auto mb-8">
-          {kpiSummary.map((kpi, idx) => (
-            <div key={`kpi-${idx}`} className="min-w-[200px] shrink-0 bg-white rounded-2xl p-5 shadow-soft border border-neutral-200 hover:shadow-medium transition-all">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-neutral-600">{kpi.label}</p>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold text-neutral-900">{kpi.value}</span>
-                    {kpi.trend && <span className="text-xs text-green-600">{kpi.trend}</span>}
-                </div>
-                </div>
-                <div className="h-10 w-10 rounded-xl bg-neutral-100 flex items-center justify-center">
-                  <kpi.icon className="h-5 w-5 text-neutral-600" />
-                </div>
-              </div>
-            </div>
-          ))}
-          {clientMetrics.map((metric, index) => (
-            <div key={`metric-${index}`} className="min-w-[200px] shrink-0 bg-white rounded-2xl p-5 shadow-soft border border-neutral-200 hover:shadow-medium transition-all">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-neutral-600">{metric.label}</p>
-                  <p className="text-2xl font-bold text-neutral-900">{metric.value}</p>
-                </div>
-                <div className={`h-10 w-10 rounded-xl flex items-center justify-center bg-${metric.color}-50`}>
-                  <metric.icon className={`h-5 w-5 text-${metric.color}-600`} />
+        {showHeaderMetrics && (
+          <div className="flex flex-nowrap items-stretch gap-3 overflow-x-auto mb-8">
+            {kpiSummary.map((kpi, idx) => (
+              <div key={`kpi-${idx}`} className="min-w-[200px] shrink-0 bg-white rounded-2xl p-5 shadow-soft border border-neutral-200 hover:shadow-medium transition-all">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm text-neutral-600">{kpi.label}</p>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-2xl font-bold text-neutral-900">{kpi.value}</span>
+                      {kpi.trend && <span className="text-xs text-green-600">{kpi.trend}</span>}
+                    </div>
+                  </div>
+                  <div className="h-10 w-10 rounded-xl bg-neutral-100 flex items-center justify-center">
+                    <kpi.icon className="h-5 w-5 text-neutral-600" />
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+            {clientMetrics.map((metric, index) => (
+              <div key={`metric-${index}`} className="min-w-[200px] shrink-0 bg-white rounded-2xl p-5 shadow-soft border border-neutral-200 hover:shadow-medium transition-all">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm text-neutral-600">{metric.label}</p>
+                    <p className="text-2xl font-bold text-neutral-900">{metric.value}</p>
+                  </div>
+                  <div className={`h-10 w-10 rounded-xl flex items-center justify-center bg-${metric.color}-50`}>
+                    <metric.icon className={`h-5 w-5 text-${metric.color}-600`} />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Removed legacy top search bar */}
 

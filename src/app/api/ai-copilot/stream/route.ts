@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs';
 import { Agent, run, tool } from '@openai/agents';
 import { z } from 'zod';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
 import OpenAI from 'openai';
 
-const prisma = new PrismaClient();
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 // Enhanced candidate search tool with better error handling
@@ -170,8 +169,8 @@ Return a JSON object with:
 
 // Simplified streaming copilot agent without MCP tools
 const streamingCopilotAgent = new Agent({
-  name: 'Emineon ATS Streaming Copilot',
-  instructions: `You are an advanced AI copilot for Emineon ATS, a sophisticated recruitment platform. You provide real-time assistance with:
+  name: 'Emineon Streaming Copilot',
+  instructions: `You are an advanced AI copilot for Emineon, a sophisticated recruitment platform. You provide real-time assistance with:
 
 1. **Candidate Search & Analysis**
    - Find candidates based on skills, experience, location

@@ -153,17 +153,38 @@ export function AddExistingCandidateModal({
         throw new Error(`Server returned invalid JSON. Status: ${response.status}, Response: ${responseText}`);
       }
 
+      // Treat 200 as success, and also handle conflict/partial success gracefully
       if (!response.ok) {
-        console.error('API Error Response:', result);
-        throw new Error(result.error || result.message || `Failed to add candidates. Server responded with status ${response.status}`);
+        // If already assigned (409) or other soft errors, proceed to stage forcing
+        if (response.status !== 409) {
+          console.error('API Error Response:', result);
+          throw new Error(result.error || result.message || `Failed to add candidates. Status ${response.status}`);
+        }
       }
 
-      console.log('Success! Added candidates:', result);
-      
-      // Notify parent component (first candidate for immediate UI refresh)
-      const candidate = candidates.find(c => c.id === selectedCandidates[0]);
-      if (candidate) onCandidateAdded(candidate);
-      
+      console.log('Add/assign response:', result);
+
+      // Force stage to 'sourced' for all selected candidates (best effort)
+      try {
+        const tokenPut = await getToken();
+        await Promise.all(selectedCandidates.map((cid) => (
+          fetch(`/api/jobs/${jobId}/candidates`, {
+            method: 'PUT',
+            headers: {
+              'Authorization': `Bearer ${tokenPut}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ candidateId: cid, stage: 'sourced' })
+          }).catch(() => undefined)
+        )));
+      } catch (e) {
+        console.warn('Stage force failed (non-fatal):', e);
+      }
+
+      // Notify parent (use the first candidate) for immediate optimistic UI
+      const first = candidates.find(c => c.id === selectedCandidates[0]);
+      if (first) onCandidateAdded({ ...first, stage: 'sourced' });
+
       // Close modal
       onClose();
     } catch (error) {

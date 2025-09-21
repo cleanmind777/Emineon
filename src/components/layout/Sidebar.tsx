@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -30,6 +30,8 @@ import {
   Bot,
   Menu,
   X,
+  Pin,
+  PinOff,
   LucideIcon
 } from 'lucide-react';
 import { Button } from '../ui/Button';
@@ -39,6 +41,8 @@ import { useUser } from '@clerk/nextjs';
 interface SidebarProps {
   collapsed?: boolean;
   onToggle?: () => void;
+  pinned?: boolean;
+  onPinToggle?: () => void;
 }
 
 interface NavigationItem {
@@ -155,8 +159,8 @@ const navigationSections: NavigationSection[] = [
         icon: Brain,
       },
       {
-        name: 'AI Co-pilot',
-        href: '/ai-copilot',
+            name: 'AI Co-pilot',
+            href: '/ai-copilot',
         icon: Bot,
       },
       {
@@ -210,9 +214,10 @@ const navigationSections: NavigationSection[] = [
   },
 ];
 
-export function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
+export function Sidebar({ collapsed = false, onToggle, pinned = false, onPinToggle }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const collapseTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   // Initialize with collapsible sections collapsed, but keep Talent expanded for easy access
   const [collapsedSections, setCollapsedSections] = useState<string[]>(
     navigationSections
@@ -236,11 +241,34 @@ export function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
     return section.items.some(item => isItemActive(item.href));
   };
 
+  const scheduleGentleCollapse = (delayMs: number = 1200) => {
+    if (!onToggle) return;
+    if (collapseTimeoutRef.current) clearTimeout(collapseTimeoutRef.current);
+    collapseTimeoutRef.current = setTimeout(() => {
+      onToggle?.();
+      collapseTimeoutRef.current = null;
+    }, delayMs);
+  };
+
+  const cancelScheduledCollapse = () => {
+    if (collapseTimeoutRef.current) {
+      clearTimeout(collapseTimeoutRef.current);
+      collapseTimeoutRef.current = null;
+    }
+  };
+
   return (
-    <div className={cn(
-      "flex flex-col bg-white border-r border-secondary-200 h-screen transition-all duration-300",
-      collapsed ? "w-16" : "w-64"
-    )}>
+    <div
+      id="app-sidebar"
+      className={cn(
+        "relative flex flex-col bg-white border-r border-secondary-200 min-h-screen sticky top-0 transition-all duration-300 ease-in-out",
+        collapsed ? "w-16" : "w-64"
+      )}
+      onMouseEnter={cancelScheduledCollapse}
+      onMouseLeave={() => {
+        if (!pinned && !collapsed) scheduleGentleCollapse(1800);
+      }}
+    >
       {/* Header with Toggle Button */}
       <div className="flex-shrink-0 flex items-center justify-between px-4 py-4 border-b border-secondary-200">
         {!collapsed && (
@@ -265,17 +293,20 @@ export function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
             </div>
           </Link>
         )}
-        <button
-          onClick={onToggle}
-          className="p-2 rounded-lg hover:bg-secondary-100 transition-colors"
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          {collapsed ? (
-            <Menu className="h-5 w-5 text-secondary-600" />
-          ) : (
-            <X className="h-5 w-5 text-secondary-600" />
-          )}
-        </button>
+        <div className="flex items-center gap-2">
+          {/* Collapse toggle */}
+          <button
+            onClick={onToggle}
+            className="p-2 rounded-lg hover:bg-secondary-100 transition-colors"
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {collapsed ? (
+              <Menu className="h-5 w-5 text-secondary-600" />
+            ) : (
+              <X className="h-5 w-5 text-secondary-600" />
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Logo - Collapsed State */}
@@ -351,16 +382,15 @@ export function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
                   )}
                 </div>
               ) : (
-                // Collapsed sidebar - show only icon with expand functionality
+                // Collapsed sidebar - click expands first, keep open to allow submenu selection
                 <button
                   onClick={() => {
-                    if (onToggle) {
-                      onToggle(); // Expand the sidebar first
-                      // Navigate after a short delay to allow sidebar to expand
-                      setTimeout(() => {
-                        router.push(mainItem.href);
-                      }, 150);
-                    }
+                    cancelScheduledCollapse();
+                    if (!pinned) onToggle?.();
+                    // Ensure the clicked section is expanded when sidebar opens
+                    setCollapsedSections(prev => prev.filter(name => name !== section.name));
+                    // Schedule a gentle collapse if user does nothing
+                    if (!pinned) scheduleGentleCollapse(2500);
                   }}
                   className={cn(
                     'group flex items-center rounded-lg transition-all duration-200 px-3 py-3 justify-center w-full',
@@ -419,6 +449,39 @@ export function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
           );
         })}
       </nav>
+      {/* Bottom-right discreet pin control (visible only when expanded) */}
+      {!collapsed && (
+        <button
+          onClick={onPinToggle}
+          className={cn(
+            "absolute bottom-3 right-3 p-2 rounded-full transition-colors border shadow-sm",
+            pinned
+              ? "bg-primary-50 border-primary-200 text-primary-700 hover:bg-primary-100"
+              : "bg-white/70 border-secondary-200/70 text-secondary-500 hover:text-secondary-700 hover:bg-white"
+          )}
+          title={pinned ? "Unpin sidebar" : "Pin sidebar"}
+          aria-label={pinned ? "Unpin sidebar" : "Pin sidebar"}
+        >
+          {pinned ? (
+            <PinOff className="h-4 w-4" />
+          ) : (
+            <Pin className="h-4 w-4" />
+          )}
+        </button>
+      )}
+      {/* Click-anywhere to open when collapsed */}
+      {collapsed && !pinned && (
+        <button
+          type="button"
+          aria-label="Expand sidebar"
+          title="Expand sidebar"
+          onClick={() => {
+            cancelScheduledCollapse();
+            onToggle?.();
+          }}
+          className="absolute inset-0 z-20 bg-transparent cursor-pointer"
+        />
+      )}
     </div>
   );
 } 

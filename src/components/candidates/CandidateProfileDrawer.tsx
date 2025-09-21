@@ -98,6 +98,45 @@ interface SwissCandidate {
   originalCvUrl?: string;
   originalCvFileName?: string;
   originalCvUploadedAt?: string;
+  // Extended profile fields (optional)
+  dateOfBirth?: string;
+  age?: number;
+  nationality?: string;
+  timezone?: string;
+  workPermitType?: string;
+  address?: { street?: string; city?: string; postalCode?: string; country?: string };
+  mobilityCountries?: string[];
+  mobilityCities?: string[];
+  professionalHeadline?: string;
+  seniorityLevel?: string;
+  functionalDomain?: string;
+  primaryIndustry?: string;
+  preferredContractType?: string;
+  remotePreference?: string;
+  relocationWillingness?: boolean;
+  degrees?: string[];
+  certifications?: string[];
+  universities?: string[];
+  graduationYear?: number;
+  // Skills taxonomy
+  programmingLanguages?: string[];
+  frameworks?: string[];
+  toolsAndPlatforms?: string[];
+  databases?: string[];
+  cloudPlatforms?: string[];
+  devOpsTools?: string[];
+  testingTools?: string[];
+  dataEngineeringTools?: string[];
+  mlFrameworks?: string[];
+  analyticsTools?: string[];
+  mobileTechnologies?: string[];
+  webTechnologies?: string[];
+  securityTools?: string[];
+  monitoringTools?: string[];
+  messagingSystems?: string[];
+  cmsPlatforms?: string[];
+  crmErp?: string[];
+  methodologies?: string[];
 }
 
 interface CandidateProfileDrawerProps {
@@ -118,7 +157,7 @@ export function CandidateProfileDrawer({
   const [showCreateCompetenceModal, setShowCreateCompetenceModal] = useState(false);
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
-  const [communicationFilter, setCommunicationFilter] = useState<'all' | 'email' | 'linkedin' | 'whatsapp' | 'phone' | 'sms'>('all');
+  const [communicationFilter, setCommunicationFilter] = useState<'all' | 'email' | 'linkedin' | 'whatsapp'>('all');
   const [communicationSearch, setCommunicationSearch] = useState('');
 
   if (!isOpen) return null;
@@ -286,40 +325,39 @@ export function CandidateProfileDrawer({
       <div className="absolute right-0 top-0 h-full w-full max-w-4xl bg-white shadow-large transform transition-transform duration-300 ease-in-out rounded-l-2xl">
         <div className="flex flex-col h-full">
           {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-teal-600 via-primary-600 to-primary-800 rounded-tl-2xl">
+          <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50 rounded-tl-2xl">
             <div className="flex items-center space-x-4">
-              <div className="w-16 h-16 bg-white/20 backdrop-blur-sm rounded-full flex items-center justify-center text-white font-bold text-xl shadow-medium">
+              <div className="w-16 h-16 bg-[#0A2F5A]/10 rounded-full flex items-center justify-center text-[#0A2F5A] font-bold text-xl shadow-medium">
                 {candidate.avatar}
               </div>
               <div>
-                <h2 className="text-2xl font-bold text-white">
+                <h2 className="text-2xl font-bold text-gray-900">
                   {candidate.name}
                 </h2>
-                <p className="text-blue-100 font-medium">{candidate.currentRole}</p>
-                <div className="flex items-center space-x-3 mt-2">
+                <p className="text-gray-600 font-medium">{candidate.currentRole}</p>
+                <div className="flex items-center space-x-3 mt-2 text-gray-700">
                   <div className="flex items-center">
-                    {[...Array(5)].map((_, i) => (
-                      <Star
-                        key={i}
-                        className={`h-4 w-4 ${
-                          i < candidate.rating ? 'text-yellow-300 fill-current' : 'text-white/40'
-                        }`}
-                      />
-                    ))}
-                    <span className="ml-2 text-sm text-white/90">({candidate.rating}/5)</span>
+                    <Mail className="h-4 w-4 mr-3 text-gray-500" />
+                    <a href={`mailto:${candidate.email}`} className="text-primary-600 hover:text-primary-700 font-medium">
+                      {candidate.email}
+                    </a>
                   </div>
-                  <span className={`px-3 py-1 text-xs font-semibold rounded-full bg-white/20 backdrop-blur-sm text-white ${getScoreColor(candidate.score)}`}>
-                    {candidate.score}
-                  </span>
-                  <span className={`px-3 py-1 text-xs font-semibold rounded-full bg-white/20 backdrop-blur-sm text-white ${getStatusColor(candidate.status)}`}>
-                    {candidate.status}
-                  </span>
+                  <div className="flex items-center">
+                    <Phone className="h-4 w-4 mr-3 text-gray-500" />
+                    <a href={`tel:${candidate.phone}`} className="text-primary-600 hover:text-primary-700 font-medium">
+                      {candidate.phone}
+                    </a>
+                  </div>
+                  <div className="flex items-center text-sm text-gray-700">
+                    <MapPin className="h-4 w-4 mr-3 text-gray-500" />
+                    {candidate.location}
+                  </div>
                 </div>
               </div>
             </div>
             <button
               onClick={onClose}
-              className="p-2 text-white/80 hover:text-white transition-colors rounded-lg hover:bg-white/10 backdrop-blur-sm"
+              className="p-2 text-gray-600 hover:text-gray-800 transition-colors rounded-lg hover:bg-gray-100"
             >
               <X className="h-6 w-6" />
             </button>
@@ -461,6 +499,12 @@ export function CandidateProfileDrawer({
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="space-y-3">
+                      {candidate.professionalHeadline && (
+                        <div>
+                          <label className="text-sm font-medium text-gray-700">Professional Headline</label>
+                          <p className="text-sm text-gray-600">{candidate.professionalHeadline}</p>
+                        </div>
+                      )}
                       <div>
                         <label className="text-sm font-medium text-gray-700">Current Role</label>
                         <p className="text-sm text-gray-600">{candidate.currentRole}</p>
@@ -473,8 +517,26 @@ export function CandidateProfileDrawer({
                         <label className="text-sm font-medium text-gray-700">Expected Salary</label>
                         <p className="text-sm text-gray-600">{candidate.expectedSalary}</p>
                       </div>
+                      {candidate.primaryIndustry && (
+                        <div>
+                          <label className="text-sm font-medium text-gray-700">Primary Industry</label>
+                          <p className="text-sm text-gray-600">{candidate.primaryIndustry}</p>
+                        </div>
+                      )}
                     </div>
                     <div className="space-y-3">
+                      {candidate.seniorityLevel && (
+                        <div>
+                          <label className="text-sm font-medium text-gray-700">Seniority Level</label>
+                          <p className="text-sm text-gray-600">{candidate.seniorityLevel}</p>
+                        </div>
+                      )}
+                      {candidate.functionalDomain && (
+                        <div>
+                          <label className="text-sm font-medium text-gray-700">Functional Domain</label>
+                          <p className="text-sm text-gray-600">{candidate.functionalDomain}</p>
+                        </div>
+                      )}
                       <div>
                         <label className="text-sm font-medium text-gray-700">Source</label>
                         <p className="text-sm text-gray-600">{candidate.source}</p>
@@ -488,6 +550,115 @@ export function CandidateProfileDrawer({
                         <p className="text-sm text-gray-600">{candidate.education}</p>
                       </div>
                     </div>
+                  </div>
+                </div>
+
+                {/* Personal Information */}
+                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Personal Information</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                    {candidate.dateOfBirth && (<div><span className="text-gray-500">Date of Birth</span><div className="text-gray-900">{candidate.dateOfBirth}</div></div>)}
+                    {typeof candidate.age === 'number' && (<div><span className="text-gray-500">Age</span><div className="text-gray-900">{candidate.age}</div></div>)}
+                    {candidate.nationality && (<div><span className="text-gray-500">Nationality</span><div className="text-gray-900">{candidate.nationality}</div></div>)}
+                    {candidate.timezone && (<div><span className="text-gray-500">Timezone</span><div className="text-gray-900">{candidate.timezone}</div></div>)}
+                    {candidate.workPermitType && (<div><span className="text-gray-500">Work Permit</span><div className="text-gray-900">{candidate.workPermitType}</div></div>)}
+                  </div>
+                </div>
+
+                {/* Address & Mobility */}
+                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Address & Mobility</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="space-y-2 text-sm">
+                      <div className="text-gray-900">{candidate.location}</div>
+                      <div className="text-xs text-gray-500">{[candidate.address?.street, candidate.address?.postalCode, candidate.address?.city, candidate.address?.country].filter(Boolean).join(', ')}</div>
+                    </div>
+                    <div className="space-y-2">
+                      {candidate.mobilityCountries && candidate.mobilityCountries.length>0 && (
+                        <div>
+                          <div className="text-sm text-gray-500 mb-1">Mobility Countries</div>
+                          <div className="flex flex-wrap gap-2">{candidate.mobilityCountries.map((c,i)=>(<span key={i} className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs">{c}</span>))}</div>
+                        </div>
+                      )}
+                      {candidate.mobilityCities && candidate.mobilityCities.length>0 && (
+                        <div>
+                          <div className="text-sm text-gray-500 mb-1">Mobility Cities</div>
+                          <div className="flex flex-wrap gap-2">{candidate.mobilityCities.map((c,i)=>(<span key={i} className="px-2 py-1 bg-gray-100 text-gray-800 rounded text-xs">{c}</span>))}</div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Work Preferences */}
+                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Work Preferences</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                    {candidate.remotePreference && (<div><span className="text-gray-500">Remote Preference</span><div className="text-gray-900">{candidate.remotePreference}</div></div>)}
+                    {candidate.preferredContractType && (<div><span className="text-gray-500">Contract Type</span><div className="text-gray-900">{candidate.preferredContractType}</div></div>)}
+                    {typeof candidate.relocationWillingness === 'boolean' && (<div><span className="text-gray-500">Open to relocation</span><div className="text-gray-900">{candidate.relocationWillingness ? 'Yes' : 'No'}</div></div>)}
+                  </div>
+                </div>
+
+                {/* Expanded Skills & Technologies */}
+                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Skills & Technologies</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {candidate.programmingLanguages && candidate.programmingLanguages.length>0 && (
+                      <div><div className="text-sm text-gray-500 mb-1">Programming Languages</div><div className="flex flex-wrap gap-2">{candidate.programmingLanguages.map((s,i)=>(<span key={i} className="px-2 py-1 bg-purple-100 text-purple-800 rounded text-xs">{s}</span>))}</div></div>
+                    )}
+                    {candidate.frameworks && candidate.frameworks.length>0 && (
+                      <div><div className="text-sm text-gray-500 mb-1">Frameworks & Libraries</div><div className="flex flex-wrap gap-2">{candidate.frameworks.map((s,i)=>(<span key={i} className="px-2 py-1 bg-[#0A2F5A]/10 text-[#0A2F5A] rounded text-xs">{s}</span>))}</div></div>
+                    )}
+                    {candidate.toolsAndPlatforms && candidate.toolsAndPlatforms.length>0 && (
+                      <div><div className="text-sm text-gray-500 mb-1">Tools & Platforms</div><div className="flex flex-wrap gap-2">{candidate.toolsAndPlatforms.map((s,i)=>(<span key={i} className="px-2 py-1 bg-orange-100 text-orange-800 rounded text-xs">{s}</span>))}</div></div>
+                    )}
+                    {candidate.databases && candidate.databases.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Databases</div><div className="flex flex-wrap gap-2">{candidate.databases.map((s,i)=>(<span key={i} className="px-2 py-1 bg-gray-100 text-gray-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.cloudPlatforms && candidate.cloudPlatforms.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Cloud Platforms</div><div className="flex flex-wrap gap-2">{candidate.cloudPlatforms.map((s,i)=>(<span key={i} className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.devOpsTools && candidate.devOpsTools.length>0 && (<div><div className="text-sm text-gray-500 mb-1">DevOps Tools</div><div className="flex flex-wrap gap-2">{candidate.devOpsTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-amber-100 text-amber-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.testingTools && candidate.testingTools.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Testing Tools</div><div className="flex flex-wrap gap-2">{candidate.testingTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-green-100 text-green-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.dataEngineeringTools && candidate.dataEngineeringTools.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Data Engineering</div><div className="flex flex-wrap gap-2">{candidate.dataEngineeringTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-teal-100 text-teal-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.mlFrameworks && candidate.mlFrameworks.length>0 && (<div><div className="text-sm text-gray-500 mb-1">ML / AI Frameworks</div><div className="flex flex-wrap gap-2">{candidate.mlFrameworks.map((s,i)=>(<span key={i} className="px-2 py-1 bg-rose-100 text-rose-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.analyticsTools && candidate.analyticsTools.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Analytics Tools</div><div className="flex flex-wrap gap-2">{candidate.analyticsTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-indigo-100 text-indigo-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.mobileTechnologies && candidate.mobileTechnologies.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Mobile Tech</div><div className="flex flex-wrap gap-2">{candidate.mobileTechnologies.map((s,i)=>(<span key={i} className="px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.webTechnologies && candidate.webTechnologies.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Web</div><div className="flex flex-wrap gap-2">{candidate.webTechnologies.map((s,i)=>(<span key={i} className="px-2 py-1 bg-cyan-100 text-cyan-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.securityTools && candidate.securityTools.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Security</div><div className="flex flex-wrap gap-2">{candidate.securityTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-red-100 text-red-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.monitoringTools && candidate.monitoringTools.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Monitoring & Observability</div><div className="flex flex-wrap gap-2">{candidate.monitoringTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-lime-100 text-lime-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.messagingSystems && candidate.messagingSystems.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Messaging / Streaming</div><div className="flex flex-wrap gap-2">{candidate.messagingSystems.map((s,i)=>(<span key={i} className="px-2 py-1 bg-fuchsia-100 text-fuchsia-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.cmsPlatforms && candidate.cmsPlatforms.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Enterprise Solutions — CMS</div><div className="flex flex-wrap gap-2">{candidate.cmsPlatforms.map((s,i)=>(<span key={i} className="px-2 py-1 bg-slate-100 text-slate-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.crmErp && candidate.crmErp.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Enterprise Solutions — CRM / ERP</div><div className="flex flex-wrap gap-2">{candidate.crmErp.map((s,i)=>(<span key={i} className="px-2 py-1 bg-stone-100 text-stone-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.methodologies && candidate.methodologies.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Methodologies</div><div className="flex flex-wrap gap-2">{candidate.methodologies.map((s,i)=>(<span key={i} className="px-2 py-1 bg-sky-100 text-sky-800 rounded text-xs">{s}</span>))}</div></div>)}
+                  </div>
+                </div>
+
+                {/* Education & Certifications */}
+                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Education & Certifications</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                    {candidate.degrees && candidate.degrees.length>0 && (
+                      <div>
+                        <div className="text-sm text-gray-500 mb-1">Degrees</div>
+                        <ul className="list-disc list-inside text-gray-900 space-y-1">{candidate.degrees.map((d,i)=>(<li key={i}>{d}</li>))}</ul>
+                      </div>
+                    )}
+                    {candidate.certifications && candidate.certifications.length>0 && (
+                      <div>
+                        <div className="text-sm text-gray-500 mb-1">Certifications</div>
+                        <ul className="list-disc list-inside text-gray-900 space-y-1">{candidate.certifications.map((c,i)=>(<li key={i}>{c}</li>))}</ul>
+                      </div>
+                    )}
+                    {candidate.universities && candidate.universities.length>0 && (
+                      <div>
+                        <div className="text-sm text-gray-500 mb-1">Universities</div>
+                        <ul className="list-disc list-inside text-gray-900 space-y-1">{candidate.universities.map((u,i)=>(<li key={i}>{u}</li>))}</ul>
+                      </div>
+                    )}
+                    {candidate.graduationYear && (
+                      <div>
+                        <div className="text-sm text-gray-500 mb-1">Graduation Year</div>
+                        <div className="text-gray-900">{candidate.graduationYear}</div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -553,70 +724,57 @@ export function CandidateProfileDrawer({
               <div className="p-6 space-y-6">
                 {/* Communication Filters and Search */}
                 <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
-                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-6">
-                    <h3 className="text-lg font-semibold text-gray-900 flex items-center">
-                      <MessageCircle className="h-5 w-5 mr-2 text-primary-600" />
-                      Communication History
-                    </h3>
-                    
-                    <div className="flex flex-col sm:flex-row gap-3">
-                      {/* Search */}
-                      <div className="relative">
-                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                        <input
-                          type="text"
-                          placeholder="Search conversations..."
-                          value={communicationSearch}
-                          onChange={(e) => setCommunicationSearch(e.target.value)}
-                          className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm w-full sm:w-64"
-                        />
-                      </div>
-                      
-                      {/* Filter */}
-                      <div className="relative">
-                        <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                        <select
-                          value={communicationFilter}
-                          onChange={(e) => setCommunicationFilter(e.target.value as any)}
-                          className="pl-10 pr-8 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm appearance-none bg-white"
-                        >
-                          <option value="all">All Channels</option>
-                          <option value="email">Email</option>
-                          <option value="linkedin">LinkedIn</option>
-                          <option value="whatsapp">WhatsApp</option>
-                          <option value="phone">Phone</option>
-                          <option value="sms">SMS</option>
-                        </select>
-                      </div>
+                  {/* One compact row: channels + search + filter */}
+                  <div className="flex flex-wrap items-center gap-3">
+                    {/* Channel buttons */}
+                    <div className="flex items-center gap-2">
+                      {[
+                        { type: 'email', label: 'Email', icon: Mail, color: 'text-blue-700' },
+                        { type: 'linkedin', label: 'LinkedIn', icon: LinkIcon, color: 'text-blue-600' },
+                        { type: 'whatsapp', label: 'WhatsApp', icon: MessageSquare, color: 'text-green-600' },
+                      ].map((c) => {
+                        const Icon = c.icon;
+                        const isActive = communicationFilter === (c.type as any);
+                        return (
+                          <button
+                            key={c.type}
+                            onClick={() => setCommunicationFilter(c.type as any)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-sm ${isActive ? 'bg-white border-gray-300 text-gray-900' : 'bg-transparent border-transparent text-gray-600 hover:text-gray-800'}`}
+                            title={c.label}
+                          >
+                            <Icon className={`h-4 w-4 ${c.color}`} />
+                            <span className="hidden sm:inline">{c.label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
-                  </div>
 
-                  {/* Communication Stats - Clickable Tabs */}
-                  <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
-                    {[
-                      { type: 'email', count: mockCommunications.filter(c => c.type === 'email').length, color: 'bg-blue-500', icon: Mail },
-                      { type: 'linkedin', count: mockCommunications.filter(c => c.type === 'linkedin').length, color: 'bg-blue-700', icon: LinkIcon },
-                      { type: 'whatsapp', count: mockCommunications.filter(c => c.type === 'whatsapp').length, color: 'bg-green-500', icon: MessageSquare },
-                      { type: 'phone', count: mockCommunications.filter(c => c.type === 'phone').length, color: 'bg-purple-500', icon: Phone },
-                      { type: 'sms', count: mockCommunications.filter(c => c.type === 'sms').length, color: 'bg-gray-500', icon: MessageCircle }
-                    ].map((stat) => {
-                      const IconComponent = stat.icon;
-                      return (
-                        <button
-                          key={stat.type}
-                          onClick={() => setCommunicationFilter(stat.type as any)}
-                          className={`text-center p-2 bg-gradient-to-br from-neutral-50 to-neutral-100 rounded-lg hover:shadow-md transition-all duration-200 ${
-                            communicationFilter === stat.type ? 'ring-2 ring-primary-500' : ''
-                          }`}
-                        >
-                          <div className={`w-6 h-6 ${stat.color} rounded-md flex items-center justify-center mx-auto mb-1`}>
-                            <IconComponent className="h-3 w-3 text-white" />
-                          </div>
-                          <div className="text-sm font-bold text-gray-900">{stat.count}</div>
-                          <div className="text-xs text-gray-600 capitalize">{stat.type}</div>
-                        </button>
-                      );
-                    })}
+                    {/* Search */}
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                      <input
+                        type="text"
+                        placeholder="Search conversations..."
+                        value={communicationSearch}
+                        onChange={(e) => setCommunicationSearch(e.target.value)}
+                        className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm w-full sm:w-64"
+                      />
+                    </div>
+
+                    {/* Filter */}
+                    <div className="relative">
+                      <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                      <select
+                        value={communicationFilter}
+                        onChange={(e) => setCommunicationFilter(e.target.value as any)}
+                        className="pl-10 pr-8 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm appearance-none bg-white"
+                      >
+                        <option value="all">All Channels</option>
+                        <option value="email">Email</option>
+                        <option value="linkedin">LinkedIn</option>
+                        <option value="whatsapp">WhatsApp</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
 

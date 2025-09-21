@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/Button';
+import { AnimatedPageTitle } from '@/components/ui/AnimatedPageTitle';
 import { 
   Brain, 
   Search, 
@@ -46,6 +47,7 @@ export default function AIToolsPage() {
   const [activeTab, setActiveTab] = useState('overview');
   const [isSearching, setIsSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<Candidate[]>([]);
+  const [showHeaderMetrics, setShowHeaderMetrics] = useState(false);
 
   const handleNaturalSearch = async () => {
     setIsGenerating(true);
@@ -180,7 +182,7 @@ Emineon Recruitment`);
     {
       id: 'outlook-plugin',
       title: 'Outlook Add-in',
-      description: 'Seamlessly integrate Emineon ATS with your email workflow for instant recruitment intelligence',
+      description: 'Seamlessly integrate Emineon with your email workflow for instant recruitment intelligence',
       icon: Mail,
       color: 'primary',
       metrics: { emails: '100k+', analysis: '98%', workflow: '+65%' },
@@ -198,92 +200,74 @@ Emineon Recruitment`);
   ];
 
   return (
-    <Layout>
-      <div className="min-h-screen bg-gradient-to-br from-neutral-50 to-neutral-100">
-        {/* Hero Section */}
-        <div className="relative overflow-hidden bg-gradient-to-r from-teal-600 via-primary-600 to-primary-800 rounded-3xl mb-8">
-          <div className="absolute inset-0 bg-black opacity-5"></div>
-          <div className="relative px-8 py-12">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="inline-flex items-center px-4 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium mb-4">
-                  <Sparkles className="h-4 w-4 mr-2" />
-                  AI-Powered Platform
-                </div>
-                <h1 className="text-4xl font-bold text-white mb-2">
-                  Intelligent Recruitment Tools
-                </h1>
-                <p className="text-xl text-blue-100 mb-6">
-                  Transform your talent acquisition with cutting-edge AI capabilities
-                </p>
-                <div className="flex flex-wrap gap-4">
-                  <div className="flex items-center text-white/90">
-                    <Shield className="h-5 w-5 mr-2" />
-                    <span className="text-sm">Enterprise-grade security</span>
-                  </div>
-                  <div className="flex items-center text-white/90">
-                    <Globe className="h-5 w-5 mr-2" />
-                    <span className="text-sm">Global talent reach</span>
-                  </div>
-                  <div className="flex items-center text-white/90">
-                    <Zap className="h-5 w-5 mr-2" />
-                    <span className="text-sm">Real-time processing</span>
-                  </div>
-                </div>
-              </div>
-              <div className="hidden lg:block">
-                <div className="relative w-32 h-32 bg-white/10 backdrop-blur-sm rounded-full flex items-center justify-center">
-                  <Brain className="h-16 w-16 text-white" />
-                  <div className="absolute inset-0 rounded-full border-2 border-white/20 animate-pulse"></div>
-                </div>
-              </div>
-            </div>
+    <Layout fullWidth>
+      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8">
+        {/* Minimal header like Clients */}
+        <div className="mb-8 flex items-center justify-between">
+          <div>
+            <AnimatedPageTitle title="AI Tools" Icon={Brain} />
+            <p className="mt-1 text-sm text-neutral-600">Explore Emineon’s AI capabilities and accelerate your workflow</p>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowHeaderMetrics(v => !v)}
+            className="inline-flex items-center gap-2 text-neutral-600 hover:text-neutral-800"
+            aria-expanded={showHeaderMetrics}
+          >
+            {showHeaderMetrics ? (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M11.47 8.47a.75.75 0 011.06 0l7 7a.75.75 0 11-1.06 1.06L12 9.56l-6.47 6.97a.75.75 0 11-1.06-1.06l7-7z" clipRule="evenodd" /></svg>
+            ) : (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M12.53 15.53a.75.75 0 01-1.06 0l-7-7a.75.75 0 111.06-1.06L12 13.44l6.47-6.97a.75.75 0 111.06 1.06l-7 7z" clipRule="evenodd" /></svg>
+            )}
+            <span>{showHeaderMetrics ? 'Hide header overview' : 'Show header overview'}</span>
+          </button>
         </div>
 
-        {/* Performance Metrics */}
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-8">
-          {[
-            { label: 'Candidate Matches', value: '50k+', icon: Users, color: 'teal' },
-            { label: 'Search Accuracy', value: '96%', icon: Target, color: 'primary' },
-            { label: 'Time Saved', value: '75%', icon: Clock, color: 'accent' },
-            { label: 'Client Satisfaction', value: '94%', icon: Star, color: 'secondary' }
-          ].map((metric, index) => (
-            <div key={index} className="bg-white rounded-2xl p-6 shadow-soft border border-neutral-200">
-              <div className="flex items-center justify-between mb-4">
-                <div className={`p-3 rounded-xl bg-${metric.color}-50`}>
-                  <metric.icon className={`h-6 w-6 text-${metric.color}-600`} />
-                </div>
-                <div className="text-right">
-                  <p className="text-2xl font-bold text-neutral-900">{metric.value}</p>
-                  <p className="text-sm text-neutral-600">{metric.label}</p>
+        {/* Key metrics */}
+        {showHeaderMetrics && (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+            {[
+              { label: 'Candidate Matches', value: '50k+', icon: Users, color: 'teal' },
+              { label: 'Search Accuracy', value: '96%', icon: Target, color: 'primary' },
+              { label: 'Time Saved', value: '75%', icon: Clock, color: 'accent' },
+              { label: 'Client Satisfaction', value: '94%', icon: Star, color: 'secondary' }
+            ].map((metric, index) => (
+              <div key={index} className="bg-white rounded-2xl p-6 shadow-soft border border-neutral-200">
+                <div className="flex items-center justify-between mb-4">
+                  <div className={`p-3 rounded-xl bg-${metric.color}-50`}>
+                    <metric.icon className={`h-6 w-6 text-${metric.color}-600`} />
+                  </div>
+                  <div className="text-right">
+                    <p className="text-2xl font-bold text-neutral-900">{metric.value}</p>
+                    <p className="text-sm text-neutral-600">{metric.label}</p>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
 
         {/* AI Tools Grid */}
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 mb-12">
           {aiTools.map((tool) => (
             <div key={tool.id} className="bg-white rounded-2xl border border-neutral-200 overflow-hidden hover:shadow-medium transition-all duration-300 group">
               {/* Tool Header */}
-              <div className="bg-primary-800 px-6 py-5">
+              <div className="px-6 py-5 bg-gradient-to-r from-blue-50 to-purple-50">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-4">
-                    <div className="p-2 bg-white/20 backdrop-blur-sm rounded-xl">
-                      <tool.icon className="h-6 w-6 text-white" />
+                    <div className="p-2 rounded-xl bg-[#0A2F5A]/10">
+                      <tool.icon className="h-6 w-6 text-[#0A2F5A]" />
                     </div>
                     <div>
-                      <h3 className="text-xl font-bold text-white">
+                      <h3 className="text-xl font-bold text-neutral-900">
                         {tool.title}
                       </h3>
-                      <p className="text-white/80 text-sm">
+                      <p className="text-neutral-700 text-sm">
                         {tool.description}
                       </p>
                     </div>
                   </div>
-                  <ArrowUpRight className="h-5 w-5 text-white/60 group-hover:text-white transition-colors" />
+                  <ArrowUpRight className="h-5 w-5 text-neutral-500 group-hover:text-neutral-700 transition-colors" />
                 </div>
               </div>
 

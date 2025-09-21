@@ -42,7 +42,6 @@ try {
   console.log('\n🔧 Troubleshooting tips:');
   console.log('1. Check your DATABASE_URL in .env file');
   console.log('2. Ensure your database is running and accessible');
-  console.log('3. For Prisma Accelerate issues, regenerate your API key');
-  console.log('4. Consider using a direct PostgreSQL connection for development');
+  console.log('3. Consider using a direct PostgreSQL connection for development');
   process.exit(1);
 } 

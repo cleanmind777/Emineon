@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
 import OpenAI from 'openai';
 import { handleAuth } from '@/lib/auth-utils';
 import { logger } from '@/lib/logger';
 import { indexCandidateById } from '@/lib/ai/search-index';
+import { onCandidateChange } from '@/lib/embeddings/embedding-hooks';
 
-const prisma = new PrismaClient();
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 });
@@ -366,17 +366,50 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search')?.trim();
 
-    // Build where clause for proprietary search
+    // Build where clause for comprehensive search
     const where: any = { archived: false };
     if (search && search.length > 0) {
       where.OR = [
+        // Basic info
         { firstName: { contains: search, mode: 'insensitive' } },
         { lastName: { contains: search, mode: 'insensitive' } },
+        { email: { contains: search, mode: 'insensitive' } },
+        
+        // Professional info
         { currentTitle: { contains: search, mode: 'insensitive' } },
+        { professionalHeadline: { contains: search, mode: 'insensitive' } },
         { currentLocation: { contains: search, mode: 'insensitive' } },
-        // Try matching skills text if stored as a JSON/array field
-        // Prisma string[] supports 'has' (exact) or 'hasSome'
+        { summary: { contains: search, mode: 'insensitive' } },
+        
+        // Skills arrays - exact match with any skill
         { technicalSkills: { has: search } } as any,
+        { softSkills: { has: search } } as any,
+        { programmingLanguages: { has: search } } as any,
+        { frameworks: { has: search } } as any,
+        { toolsAndPlatforms: { has: search } } as any,
+        { methodologies: { has: search } } as any,
+        
+        // Work preferences
+        { primaryIndustry: { contains: search, mode: 'insensitive' } },
+        { functionalDomain: { contains: search, mode: 'insensitive' } },
+        { expectedSalary: { contains: search, mode: 'insensitive' } },
+        
+        // Education
+        { universities: { has: search } } as any,
+        { degrees: { has: search } } as any,
+        { certifications: { has: search } } as any,
+        
+        // Location preferences
+        { mobilityCountries: { has: search } } as any,
+        { mobilityCities: { has: search } } as any,
+        
+        // Other searchable fields
+        { nationality: { contains: search, mode: 'insensitive' } },
+        { spokenLanguages: { has: search } } as any,
+        { tags: { has: search } } as any,
+        { notableProjects: { has: search } } as any,
+        { recruiterNotes: { has: search } } as any,
+        { source: { contains: search, mode: 'insensitive' } },
       ];
     }
 
@@ -546,6 +579,10 @@ export async function POST(request: NextRequest) {
       lastName,
       email,
       phone,
+      address,
+      dateOfBirth,
+      mobilityCountries,
+      mobilityCities,
       currentTitle,
       currentLocation,
       summary,
@@ -584,7 +621,9 @@ export async function POST(request: NextRequest) {
       education,
       tags,
       notes,
-      source
+      source,
+      selectedJobs,
+      talentPools
     } = body;
 
     // Validate required fields
@@ -595,14 +634,31 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    console.log(`📝 Creating candidate: ${firstName} ${lastName} (${email})`);
+    const normalizedEmail = (email || '').trim().toLowerCase();
+    console.log(`📝 Creating candidate: ${firstName} ${lastName} (${normalizedEmail})`);
+    // Basic dedupe by email (case-insensitive)
+    let existing = null as any;
+    try {
+      existing = await prisma.candidate.findFirst({ where: { email: { equals: normalizedEmail, mode: 'insensitive' } } });
+    } catch (e) {
+      console.warn('Email duplicate check failed, continuing:', e);
+    }
+    if (existing) {
+      return NextResponse.json({ error: 'Duplicate', message: `Candidate with email ${normalizedEmail} already exists`, id: existing.id }, { status: 409 });
+    }
+    if (phone) {
+      const dupPhone = await prisma.candidate.findFirst({ where: { phone: phone.trim(), firstName, lastName } }).catch(()=>null);
+      if (dupPhone) {
+        console.warn(`Duplicate by phone detected for ${firstName} ${lastName} (${phone}). Proceeding with create and leaving dedupe to user review.`);
+      }
+    }
 
     // Create candidate in database
     const candidate = await prisma.candidate.create({
       data: {
         firstName,
         lastName,
-        email,
+        email: normalizedEmail,
         phone: phone || null,
         currentTitle: currentTitle || null,
         currentLocation: currentLocation || null,
@@ -611,6 +667,10 @@ export async function POST(request: NextRequest) {
         technicalSkills: technicalSkills || [],
         softSkills: softSkills || [],
         spokenLanguages: spokenLanguages || [],
+        ...(address ? { address } : {}),
+        ...(dateOfBirth ? { dateOfBirth: new Date(dateOfBirth) } : {}),
+        ...(Array.isArray(mobilityCountries) ? { mobilityCountries } : {}),
+        ...(Array.isArray(mobilityCities) ? { mobilityCities } : {}),
         linkedinUrl: linkedinUrl || null,
         githubUrl: githubUrl || null,
         portfolioUrl: portfolioUrl || null,
@@ -644,6 +704,28 @@ export async function POST(request: NextRequest) {
         status: 'NEW'
       }
     });
+    // Post-create assignments
+    try {
+      // Create applications for selected jobs
+      if (Array.isArray(selectedJobs) && selectedJobs.length > 0) {
+        for (const jobId of selectedJobs) {
+          await prisma.application.upsert({
+            where: { candidateId_jobId: { candidateId: candidate.id, jobId } },
+            update: { updatedAt: new Date() },
+            create: {
+              candidate: { connect: { id: candidate.id } },
+              job: { connect: { id: jobId } },
+              status: 'PENDING',
+              source: source || 'manual',
+              updatedAt: new Date()
+            }
+          });
+        }
+      }
+      // Talent pools removed per UX; no-op
+    } catch (assignErr) {
+      console.error('Assignment post-create failed:', assignErr);
+    }
 
     console.log('✅ Candidate created successfully:', candidate.id);
 
@@ -678,10 +760,20 @@ export async function POST(request: NextRequest) {
         console.log('✅ Candidate updated with CV file information');
         // Re-index after file info update
         indexCandidateById(candidate.id).catch(err => console.error('Reindex candidate failed:', err));
+        
+        // Update embeddings with CV content
+        if (process.env.OPENAI_API_KEY) {
+          onCandidateChange(candidate.id, 'cv-upload');
+        }
       } catch (fileError) {
         console.error('❌ Error uploading CV file:', fileError);
         // Don't fail the entire candidate creation if file upload fails
         // Just log the error and continue
+      }
+    } else {
+      // Update embeddings for new candidate without CV
+      if (process.env.OPENAI_API_KEY) {
+        onCandidateChange(candidate.id, 'create');
       }
     }
 

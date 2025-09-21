@@ -1,53 +1,63 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs';
-import { AlgoliaService } from '@/lib/services/algolia-service';
+export const runtime = 'nodejs';
 
-export async function POST(request: NextRequest) {
+import { NextResponse } from 'next/server';
+
+async function putSettings(appId: string, apiKey: string, indexName: string, body: any) {
+  const endpoint = `https://${appId}-dsn.algolia.net/1/indexes/${indexName}/settings`;
+  const res = await fetch(endpoint, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Algolia-Application-Id': appId,
+      'X-Algolia-API-Key': apiKey,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Algolia settings error ${res.status}: ${await res.text()}`);
+  return res.json() as Promise<{ taskID: number }>; // v1 task response
+}
+
+async function waitTask(appId: string, apiKey: string, indexName: string, taskID: number) {
+  const endpoint = `https://${appId}-dsn.algolia.net/1/indexes/${indexName}/task/${taskID}`;
+  for (let i = 0; i < 20; i++) {
+    const res = await fetch(endpoint, {
+      headers: {
+        'X-Algolia-Application-Id': appId,
+        'X-Algolia-API-Key': apiKey,
+      },
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(`Algolia task error ${res.status}: ${await res.text()}`);
+    const data = await res.json();
+    if (data.status === 'published') return;
+    await new Promise(r => setTimeout(r, 300));
+  }
+  throw new Error('Algolia task wait timeout');
+}
+
+export async function POST() {
   try {
-    const { userId } = auth();
-    
-    if (!userId) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
+    const appId = process.env.ALGOLIA_APP_ID!;
+    const adminKey = process.env.ALGOLIA_ADMIN_API_KEY!;
+    if (!appId || !adminKey) {
+      return NextResponse.json({ success: false, error: 'Algolia env missing' }, { status: 500 });
     }
 
-    console.log('🚀 Starting Algolia initialization...');
-
-    // Step 1: Initialize indices with settings
-    await AlgoliaService.initializeIndices();
-    console.log('✅ Indices initialized');
-
-    // Step 2: Index all candidates
-    const candidateResult = await AlgoliaService.indexAllCandidates();
-    console.log('✅ Candidates indexed');
-
-    // Step 3: Index all jobs
-    const jobResult = await AlgoliaService.indexAllJobs();
-    console.log('✅ Jobs indexed');
-
-    return NextResponse.json({
-      success: true,
-      message: 'Algolia initialization completed successfully',
-      data: {
-        candidates: candidateResult,
-        jobs: jobResult
-      }
+    const e = await putSettings(appId, adminKey, 'emineon_entities', {
+      searchableAttributes: ['name','title','skills','summary','content'],
+      attributesForFaceting: ['type','location','seniority','clientName','tags'],
     });
+    await waitTask(appId, adminKey, 'emineon_entities', e.taskID);
 
-  } catch (error) {
-    console.error('❌ Error initializing Algolia:', error);
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Failed to initialize Algolia',
-        details: error instanceof Error ? error.message : 'Unknown error'
-      },
-      { status: 500 }
-    );
+    const d = await putSettings(appId, adminKey, 'emineon_docs', {
+      searchableAttributes: ['content','title','summary'],
+      attributesForFaceting: ['type','entityType','lang','tags'],
+    });
+    await waitTask(appId, adminKey, 'emineon_docs', d.taskID);
+
+    return NextResponse.json({ success: true });
+  } catch (err: any) {
+    console.error('algolia initialize failed', err);
+    return NextResponse.json({ success: false, error: err?.message ?? 'Internal error' }, { status: 500 });
   }
 }

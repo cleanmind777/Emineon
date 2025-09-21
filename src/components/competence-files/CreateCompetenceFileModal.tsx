@@ -90,7 +90,7 @@ export function CreateCompetenceFileModal({
     title: '',
     company: ''
   });
-  const [jobInputMethod, setJobInputMethod] = useState<'text' | 'file' | 'voice'>('text');
+  const [jobInputMethod, setJobInputMethod] = useState<'existing' | 'text' | 'file' | 'voice'>('text');
   const [isRecording, setIsRecording] = useState(false);
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
   const [jobDescriptionFiles, setJobDescriptionFiles] = useState<File[]>([]);
@@ -105,6 +105,7 @@ export function CreateCompetenceFileModal({
   // Additional state for editor
   const [isGenerating, setIsGenerating] = useState(false);
   const [isAutoSaving, setIsAutoSaving] = useState(false);
+  const [editingFileId, setEditingFileId] = useState<string | undefined>(undefined);
 
   // Processing feedback states
   const [processingStep, setProcessingStep] = useState('');
@@ -134,8 +135,42 @@ export function CreateCompetenceFileModal({
       });
 
       if (!extractRes.ok) {
-        const errorText = await extractRes.text();
-        throw new Error(errorText || `Extraction failed: ${extractRes.status}`);
+        // Fallback: send the original file directly to the parser API (slower but robust)
+        const primaryErrorText = await extractRes.text().catch(() => '');
+        console.warn('⚠️ Text extraction failed, falling back to direct file parsing. Error:', primaryErrorText);
+
+        const fd = new FormData();
+        fd.append('file', files[0]);
+        const fileParseRes = await fetch('/api/competence-files/parse-resume', {
+          method: 'POST',
+          // Do not set Content-Type when sending FormData; browser sets boundary
+          body: fd,
+        });
+
+        if (!fileParseRes.ok) {
+          const t = await fileParseRes.text().catch(() => '');
+          throw new Error(t || `Direct file parse failed: ${fileParseRes.status}`);
+        }
+
+        const parsed = await fileParseRes.json();
+        if (!parsed.success || !parsed.data) {
+          throw new Error(parsed.message || 'Invalid response format from direct file parse');
+        }
+
+        const newCandidate = {
+          ...parsed.data,
+          yearsOfExperience: typeof parsed.data?.yearsOfExperience === 'number' && Number.isFinite(parsed.data.yearsOfExperience)
+            ? parsed.data.yearsOfExperience
+            : 0,
+          summary: parsed.data?.summary ?? '',
+        } as CandidateData;
+
+        if (!newCandidate.fullName) {
+          throw new Error('Could not extract candidate name from file. Please ensure the file contains clear candidate information.');
+        }
+
+        setSelectedCandidate(newCandidate);
+        return; // Fallback path succeeded, stop here
       }
 
       const extracted = await extractRes.json();
@@ -362,9 +397,36 @@ export function CreateCompetenceFileModal({
           throw new Error('No text could be extracted from the uploaded files');
         }
       } else {
-        const errorData = await response.json().catch(() => ({}));
-        console.error('❌ Text extraction failed:', { status: response.status, error: errorData });
-        throw new Error(errorData.error || `Failed to extract text from files (${response.status})`);
+        const errorText = await response.text().catch(() => '');
+        console.warn('⚠️ Text extraction failed for job description. Falling back to direct file parsing via OpenAI.', errorText);
+
+        // Fallback: send first file directly to OpenAI job-description parser
+        const fd = new FormData();
+        fd.append('file', files[0]);
+        const fileParseRes = await fetch('/api/ai/job-description/parse', {
+          method: 'POST',
+          body: fd,
+        });
+        if (!fileParseRes.ok) {
+          const t = await fileParseRes.text().catch(() => '');
+          throw new Error(t || `Direct job file parse failed: ${fileParseRes.status}`);
+        }
+
+        const parsed = await fileParseRes.json();
+        console.log('✅ Job description parsed via OpenAI file path');
+        const composedText = [
+          parsed.title && parsed.company ? `${parsed.title} at ${parsed.company}` : (parsed.title || parsed.company || ''),
+          Array.isArray(parsed.responsibilities) ? parsed.responsibilities.join('\n') : (parsed.responsibilities || '')
+        ].filter(Boolean).join('\n\n');
+        setJobDescription({
+          text: composedText,
+          requirements: parsed.requirements || [],
+          skills: parsed.skills || [],
+          responsibilities: Array.isArray(parsed.responsibilities) ? parsed.responsibilities.join('\n') : (parsed.responsibilities || ''),
+          title: parsed.title || '',
+          company: parsed.company || ''
+        });
+        return;
       }
     } catch (error) {
       console.error('💥 Error processing job description files:', error);
@@ -876,6 +938,7 @@ export function CreateCompetenceFileModal({
       
       // Load the segments from existing file data
       loadFromExisting(existingFileData);
+      setEditingFileId(existingFileData.id);
       
       // Skip to editor step for editing
       setCurrentStep(4);
@@ -893,13 +956,13 @@ export function CreateCompetenceFileModal({
     : 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50';
   const innerClass = isEditorStep
     ? 'w-full h-full flex flex-col' // Full page for editor
-    : 'bg-white rounded-lg shadow-xl w-full max-w-6xl h-[90vh] m-4 flex flex-col';
+    : 'bg-white rounded-2xl shadow-xl w-full max-w-6xl h-[90vh] m-4 flex flex-col overflow-hidden';
 
   return (
     <div className={modalClass}>
       <div className={innerClass}>
         {/* Header: Always show stepper and exit button */}
-        <div className={`flex items-center justify-between p-6 border-b flex-shrink-0 transition-all duration-300 ${headerCollapsed ? 'h-10 min-h-10 py-1' : ''}`} style={{ minHeight: headerCollapsed ? 40 : undefined, height: headerCollapsed ? 40 : undefined, overflow: 'hidden' }}>
+        <div className={`flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50 flex-shrink-0 transition-all duration-300 ${headerCollapsed ? 'h-10 min-h-10 py-1' : ''}`} style={{ minHeight: headerCollapsed ? 40 : undefined, height: headerCollapsed ? 40 : undefined, overflow: 'hidden' }}>
           <div className={`${headerCollapsed ? 'truncate' : ''}`} style={{ maxWidth: headerCollapsed ? '80vw' : undefined }}>
             {!headerCollapsed && (
               <>
@@ -1030,6 +1093,7 @@ export function CreateCompetenceFileModal({
                 isAutoSaving={isAutoSaving}
                 language={language}
                 onLanguageChange={handleEditorLanguageChange}
+                competenceFileId={editingFileId}
               />
             </ErrorBoundary>
           )}
@@ -1037,7 +1101,7 @@ export function CreateCompetenceFileModal({
 
         {/* Footer with navigation buttons */}
         {currentStep < 4 && (
-          <div className="flex items-center justify-between p-6 border-t bg-neutral-100 flex-shrink-0">
+          <div className="flex items-center justify-between p-6 border-t bg-neutral-100 flex-shrink-0 rounded-b-2xl">
             <Button
               variant="outline"
               onClick={handleBack}

@@ -31,6 +31,7 @@ import {
   Activity,
   CheckCircle
 } from 'lucide-react';
+import { AnimatedPageTitle } from '@/components/ui/AnimatedPageTitle';
 
 interface Report {
   id: string;
@@ -49,6 +50,7 @@ interface Report {
 
 export default function ReportsPage() {
   const [reports] = useState([]);
+  const [showHeaderMetrics, setShowHeaderMetrics] = useState(false);
 
   const reportMetrics = [
     { label: 'Reports Generated', value: '1.8k', icon: FileText, color: 'teal' },
@@ -106,87 +108,53 @@ export default function ReportsPage() {
   };
 
   return (
-    <Layout>
-      <div className="min-h-screen bg-gradient-to-br from-neutral-50 to-neutral-100">
-        {/* Hero Section */}
-        <div className="relative overflow-hidden bg-gradient-to-r from-teal-600 via-primary-600 to-primary-800 rounded-3xl mb-8">
-          <div className="absolute inset-0 bg-black opacity-5"></div>
-          
-          {/* Background Pattern */}
-          <div className="absolute inset-0 opacity-10">
-            <div className="absolute top-8 right-20 w-24 h-24 border border-white rounded-full"></div>
-            <div className="absolute bottom-8 right-40 w-16 h-16 border border-white rounded-full"></div>
+    <Layout fullWidth>
+      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8">
+        {/* Minimal header */}
+        <div className="mb-8 flex items-center justify-between">
+          <div>
+            <AnimatedPageTitle title="Reports" Icon={Presentation} />
+            <p className="mt-1 text-sm text-neutral-600">Create data-driven reports and client presentations</p>
           </div>
-          
-          <div className="relative px-8 py-12">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <div className="flex flex-wrap gap-3 mb-6">
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <Brain className="h-4 w-4 mr-2" />
-                    AI-Powered Intelligence
-                  </div>
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <Shield className="h-4 w-4 mr-2" />
-                    Professional Templates
-                  </div>
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <Download className="h-4 w-4 mr-2" />
-                    One-Click Export
-                  </div>
-                </div>
-                
-                <h1 className="text-4xl font-bold text-white leading-tight mb-4">
-                  Intelligent Report Generator
-                </h1>
-                <p className="text-xl text-blue-100 mb-6">
-                  Create compelling, data-driven reports that showcase your recruitment impact
-                </p>
-                
-                <div className="grid grid-cols-4 gap-6 pt-4">
-                  {reportMetrics.map((metric, index) => (
-                    <div key={index} className="text-center">
-                      <div className="text-2xl font-bold text-white">{metric.value}</div>
-                      <div className="text-sm text-blue-200">{metric.label}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              
-              <div className="hidden lg:block ml-8">
-                <div className="relative w-32 h-32 bg-white/10 backdrop-blur-sm rounded-full flex items-center justify-center">
-                  <div className="relative w-20 h-20">
-                    <BarChart3 className="h-20 w-20 text-white opacity-80" />
-                  </div>
-                  <div className="absolute inset-0 rounded-full border-2 border-white/20 animate-pulse"></div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowHeaderMetrics(v => !v)}
+            className="inline-flex items-center gap-2 text-neutral-600 hover:text-neutral-800"
+            aria-expanded={showHeaderMetrics}
+          >
+            {showHeaderMetrics ? (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M11.47 8.47a.75.75 0 011.06 0l7 7a.75.75 0 11-1.06 1.06L12 9.56l-6.47 6.97a.75.75 0 11-1.06-1.06l7-7z" clipRule="evenodd" /></svg>
+            ) : (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M12.53 15.53a.75.75 0 01-1.06 0l-7-7a.75.75 0 111.06-1.06L12 13.44l6.47-6.97a.75.75 0 111.06 1.06l-7 7z" clipRule="evenodd" /></svg>
+            )}
+            <span>{showHeaderMetrics ? 'Hide header overview' : 'Show header overview'}</span>
+          </button>
         </div>
 
-        {/* Performance Metrics */}
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-8">
-          {reportMetrics.map((metric, index) => (
-            <div key={index} className="bg-white rounded-2xl p-6 shadow-soft border border-neutral-200 hover:shadow-medium transition-all duration-300">
-              <div className="flex items-center justify-between mb-4">
-                <div className={`p-3 rounded-xl bg-${metric.color}-50`}>
-                  <metric.icon className={`h-6 w-6 text-${metric.color}-600`} />
-                </div>
-                <div className="text-right">
-                  <p className="text-2xl font-bold text-neutral-900">{metric.value}</p>
-                  <p className="text-sm text-neutral-600">{metric.label}</p>
+        {showHeaderMetrics && (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+            {reportMetrics.map((metric, index) => (
+              <div key={index} className="bg-white rounded-2xl p-6 shadow-soft border border-neutral-200 hover:shadow-medium transition-all duration-300">
+                <div className="flex items-center justify-between mb-4">
+                  <div className={`p-3 rounded-xl bg-${metric.color}-50`}>
+                    <metric.icon className={`h-6 w-6 text-${metric.color}-600`} />
+                  </div>
+                  <div className="text-right">
+                    <p className="text-2xl font-bold text-neutral-900">{metric.value}</p>
+                    <p className="text-sm text-neutral-600">{metric.label}</p>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
+
+        {/* Removed default-visible metrics to keep header overview collapsed by default */}
 
         {/* Report Templates */}
         <div className="mb-8">
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h2 className="text-2xl font-bold text-neutral-900 mb-2">Report Templates</h2>
               <p className="text-neutral-600">Professional templates optimized for different stakeholders</p>
             </div>
             <Button>
@@ -199,20 +167,20 @@ export default function ReportsPage() {
             {reportTemplates.map((template, index) => (
               <div key={index} className="bg-white rounded-2xl border border-neutral-200 overflow-hidden hover:shadow-medium transition-all duration-300 group">
                 {/* Template Header */}
-                <div className="bg-primary-800 px-6 py-5">
+                <div className="px-6 py-5 bg-gradient-to-r from-blue-50 to-purple-50">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-4">
-                      <div className="p-2 bg-white/20 backdrop-blur-sm rounded-xl">
-                        <template.icon className="h-6 w-6 text-white" />
+                      <div className="p-2 rounded-xl bg-[#0A2F5A]/10">
+                        <template.icon className="h-6 w-6 text-[#0A2F5A]" />
                       </div>
                       <div>
-                        <h3 className="text-xl font-bold text-white">{template.title}</h3>
-                        <p className="text-white/80 text-sm">{template.description}</p>
+                        <h3 className="text-xl font-bold text-neutral-900">{template.title}</h3>
+                        <p className="text-neutral-700 text-sm">{template.description}</p>
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-white/90 text-sm">Usage</div>
-                      <div className="text-white font-bold">{template.usage}</div>
+                      <div className="text-neutral-700 text-sm">Usage</div>
+                      <div className="text-neutral-900 font-bold">{template.usage}</div>
                     </div>
                   </div>
                 </div>

@@ -23,14 +23,39 @@ export async function GET(
     const jobId = params.id;
 
     const job = await prisma.job.findUnique({
-      where: {
-        id: jobId
-      },
-      include: {
+      where: { id: jobId },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        department: true,
+        location: true,
+        status: true,
+        salaryMin: true,
+        salaryMax: true,
+        salaryCurrency: true,
+        experienceLevel: true,
+        benefits: true,
+        requirements: true,
+        responsibilities: true,
+        isRemote: true,
+        publicToken: true,
+        employmentType: true,
+        projectId: true,
+        publishedAt: true,
+        expiresAt: true,
+        createdAt: true,
+        updatedAt: true,
+        pipelineStages: true,
+        slaDeadline: true,
+        slaDays: true,
         client: { select: { id: true, name: true, logoUrl: true } },
         project: { select: { id: true, name: true, clientName: true } },
         applications: {
-          include: {
+          select: {
+            id: true,
+            status: true,
+            createdAt: true,
             candidate: {
               select: {
                 id: true,
@@ -50,11 +75,7 @@ export async function GET(
             }
           }
         },
-        _count: {
-          select: {
-            applications: true,
-          }
-        }
+        _count: { select: { applications: true } },
       }
     });
 

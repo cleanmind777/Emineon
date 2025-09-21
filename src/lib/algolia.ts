@@ -1,9 +1,12 @@
 import { algoliasearch } from 'algoliasearch';
 
-// Algolia configuration
-const ALGOLIA_APP_ID = '9U680JAGZW';
-const ALGOLIA_SEARCH_API_KEY = '907f511c006316a5af872668ed7dde55';
-const ALGOLIA_WRITE_API_KEY = 'bdaaee793d25f0dfa3a67ebf95a2efe1';
+// Algolia configuration (env-driven; fall back to existing defaults for dev)
+const ALGOLIA_APP_ID =
+  process.env.NEXT_PUBLIC_ALGOLIA_APP_ID || process.env.ALGOLIA_APP_ID || '9U680JAGZW';
+const ALGOLIA_SEARCH_API_KEY =
+  process.env.NEXT_PUBLIC_ALGOLIA_SEARCH_API_KEY || process.env.ALGOLIA_SEARCH_API_KEY || '907f511c006316a5af872668ed7dde55';
+// Write/Admin key should only be available server-side; avoid exposing a NEXT_PUBLIC variant
+const ALGOLIA_WRITE_API_KEY = process.env.ALGOLIA_WRITE_API_KEY || 'bdaaee793d25f0dfa3a67ebf95a2efe1';
 
 // Initialize Algolia clients
 export const searchClient = algoliasearch(ALGOLIA_APP_ID, ALGOLIA_SEARCH_API_KEY);

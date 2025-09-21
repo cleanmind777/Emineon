@@ -10,7 +10,8 @@ import { CreateJobModal } from '@/components/jobs/CreateJobModal';
 import { CreateCandidateModal } from '@/components/candidates/CreateCandidateModal';
 import { AddCandidateDropdown } from '@/components/jobs/AddCandidateDropdown';
 import { AddExistingCandidateModal } from '@/components/jobs/AddExistingCandidateModal';
-import { useAlgoliaJobs } from '@/hooks/useAlgoliaJobs';
+import { useJobsList } from '../../hooks/useJobsList';
+import { AnimatedPageTitle } from '@/components/ui/AnimatedPageTitle';
 import {
   Plus,
   Search,
@@ -59,8 +60,10 @@ export default function JobsPage() {
     handleSearch,
     hasSearchQuery,
     totalJobs,
-    searchResultsCount 
-  } = useAlgoliaJobs();
+    searchResultsCount,
+    reload,
+    removeFromList,
+  } = useJobsList();
   
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('all');
@@ -73,6 +76,7 @@ export default function JobsPage() {
   const [editingJob, setEditingJob] = useState<any>(null);
   const [showEditModal, setShowEditModal] = useState(false);
   const [deletingJobId, setDeletingJobId] = useState<string | null>(null);
+  const [showHeaderMetrics, setShowHeaderMetrics] = useState(false);
   
   // Job card expansion state - default to compact view
   const [detailedJobs, setDetailedJobs] = useState<Set<string>>(new Set());
@@ -87,7 +91,7 @@ export default function JobsPage() {
   }, [handleSearch, searchTerm]);
 
   const handleSearchLoading = useCallback((loading: boolean) => {
-    // Loading state is handled by the hook
+    // no-op
   }, []);
 
   // Toggle individual job card view
@@ -105,17 +109,24 @@ export default function JobsPage() {
 
 
 
-  // Jobs are now loaded by the useAlgoliaJobs hook
+  // Jobs are loaded by the hook; implement DB FTS client search
 
   // Transform API data to match UI expectations
   const transformJob = (job: any) => ({
     id: job.id,
     title: job.title,
-    company: job.client?.name || 'Emineon ATS',
+    company: job.client?.name || 'Emineon',
     location: job.location,
     contractType: job.employmentType?.[0] || 'Permanent',
     workMode: job.isRemote ? 'Remote' : 'Hybrid',
-    status: job.status === 'ACTIVE' ? 'Active' : job.status === 'DRAFT' ? 'Draft' : job.status,
+    status: (() => {
+      if (job.status === 'CLOSED') {
+        if ((job as any).closeOutcome === 'WON') return 'Won';
+        if ((job as any).closeOutcome === 'LOST') return 'Lost';
+        return 'Closed';
+      }
+      return job.status === 'ACTIVE' ? 'Active' : job.status === 'DRAFT' ? 'Draft' : job.status;
+    })(),
     priority: 'Medium', // Default priority
     candidates: job._count?.applications || 0,
     applications: job._count?.applications || 0,
@@ -148,35 +159,103 @@ export default function JobsPage() {
     posted: new Date(job.createdAt).toLocaleDateString(),
     owner: 'David V', // Default owner
     description: job.description,
+    shortDescription: (() => {
+      try {
+        const title = job.title || '';
+        const company = job.client?.name || 'Company';
+        const loc = job.location || 'Location';
+        const contract = (job.employmentType?.[0]) || 'Permanent';
+        const mode = job.isRemote ? 'Remote' : 'Hybrid';
+        const skills = (job.requirements?.filter((req: string) => req.startsWith('Skill:')).map((req: string) => req.replace('Skill: ', '')) || []).slice(0,3);
+        const salary = (job.salaryMin && job.salaryMax)
+          ? `${job.salaryCurrency} ${(job.salaryMin / 1000).toFixed(0)}k - ${(job.salaryMax / 1000).toFixed(0)}k`
+          : (job.salaryMin ? `${job.salaryCurrency} ${(job.salaryMin / 1000).toFixed(0)}k+` : 'Salary not specified');
+        const parts = [
+          `${title} at ${company}`,
+          `${loc} • ${contract}, ${mode}`,
+          skills.length ? `Key: ${skills.join(', ')}` : undefined,
+          salary
+        ].filter(Boolean);
+        return parts.join(' • ');
+      } catch {
+        return job.description || '';
+      }
+    })(),
     client: job.client ? { id: job.client.id, name: job.client.name, logoUrl: job.client.logoUrl } : null,
-    pipeline: {
-      applied: job._count?.applications || 0,
-      screening: job._count?.applications ? Math.round((job._count.applications * 0.3)) : 0,
-      interview: job._count?.applications ? Math.round((job._count.applications * 0.15)) : 0,
-      offer: job._count?.applications ? Math.round((job._count.applications * 0.05)) : 0
-    }
+    pipelineStages: Array.isArray(job.pipelineStages) && job.pipelineStages.length > 0
+      ? job.pipelineStages
+      : ['Sourced', 'Screened', 'Interviewed', 'Offer', 'Hired'],
+    // Pipeline: compute from applications using same mapping as job detail kanban
+    pipeline: (() => {
+      const mapStatusToStageId = (status: string | null | undefined): 'sourced'|'screened'|'interview'|'offer'|'hired' => {
+        const key = (status || '').toUpperCase();
+        switch (key) {
+          case 'PENDING': return 'sourced';
+          case 'REVIEWING': return 'screened';
+          case 'INTERVIEW_SCHEDULED': return 'interview';
+          case 'INTERVIEWED': return 'interview';
+          case 'OFFER_EXTENDED': return 'offer';
+          case 'HIRED': return 'hired';
+          case 'REJECTED':
+          case 'WITHDRAWN':
+          default: return 'sourced';
+        }
+      };
+      const counts: Record<'sourced'|'screened'|'interview'|'offer'|'hired', number> = {
+        sourced: 0, screened: 0, interview: 0, offer: 0, hired: 0
+      };
+      const apps = Array.isArray(job.applications) ? job.applications : [];
+      apps.forEach((a: any) => { counts[mapStatusToStageId(a?.status)]++; });
+      return { ...counts, total: (job._count?.applications || 0) };
+    })()
   });
 
   // Transform jobs from the hook (same pattern as candidates)
-  const transformedJobs = useMemo(() => allJobs.map(transformJob), [allJobs]);
+  const transformedJobs = useMemo(() => (allJobs as any[]).map((job: any) => transformJob(job)), [allJobs]);
+
+  // Full-text search via server endpoint
+  useEffect(() => {
+    let ignore = false;
+    const run = async () => {
+      if (!searchTerm.trim()) {
+        handleSearch([], false);
+        return;
+      }
+      try {
+        const params = new URLSearchParams();
+        params.set('q', searchTerm.trim());
+        params.set('limit', '50');
+        const res = await fetch(`/api/search/jobs-fts?${params.toString()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(String(res.status));
+        const data = await res.json();
+        const ids: string[] = (data.items || []).map((x: any) => x.objectID);
+        const results = transformedJobs.filter(j => ids.includes(j.id));
+        if (!ignore) handleSearch(results, true);
+      } catch (e) {
+        if (!ignore) handleSearch([], true);
+      }
+    };
+    const t = setTimeout(run, 250);
+    return () => { ignore = true; clearTimeout(t); };
+  }, [searchTerm, transformedJobs, handleSearch]);
 
   // Live KPI stats derived from current jobs data
   const stats = useMemo(() => {
     const totalJobs = transformedJobs.length;
-    const activeJobs = transformedJobs.filter(j => j.status.toLowerCase() === 'active');
+    const activeJobs = transformedJobs.filter((j: any) => j.status.toLowerCase() === 'active');
 
     // Active count
     const activeCount = activeJobs.length;
 
     // SLA Risk: active jobs with SLA progress < 70%
-    const slaRiskCount = activeJobs.filter(j => (j.slaProgress ?? 0) < 70).length;
+    const slaRiskCount = activeJobs.filter((j: any) => (j.slaProgress ?? 0) < 70).length;
 
     // Candidates: sum of applications across all jobs
-    const totalCandidates = transformedJobs.reduce((sum, j) => sum + (j.applications || 0), 0);
+    const totalCandidates = transformedJobs.reduce((sum: number, j: any) => sum + (j.applications || 0), 0);
 
     // Avg. Days to Fill: average of daysActive across all jobs
     const avgDays = transformedJobs.length
-      ? Math.round(transformedJobs.reduce((sum, j) => sum + (j.daysToFill || 0), 0) / transformedJobs.length)
+      ? Math.round(transformedJobs.reduce((sum: number, j: any) => sum + (j.daysToFill || 0), 0) / transformedJobs.length)
       : 0;
 
     // Simple trend placeholders until we have historical data
@@ -238,8 +317,9 @@ export default function JobsPage() {
       });
 
       if (response.ok) {
-        // Refresh data from server after deletion
-        router.refresh();
+        // Optimistically remove from list, then reload in background
+        removeFromList(jobId);
+        reload();
         alert('Job deleted successfully');
       } else {
         const errorData = await response.json();
@@ -348,6 +428,34 @@ export default function JobsPage() {
     return matchesFilter;
   }), [transformedJobs, selectedFilter]);
 
+  // Helpers to render stage chips consistent with pipeline kanban
+  const canonicalizeStage = (s: string) => {
+    const m: Record<string,string> = { applied: 'sourced', screening: 'screened', interviewing: 'interview', submitted: 'interview' };
+    const key = (s || '').toLowerCase();
+    return m[key] || key;
+  };
+  const stageColor = (stageId: string) => {
+    switch (stageId) {
+      case 'sourced': return 'bg-gray-100 text-gray-800';
+      case 'screened': return 'bg-blue-100 text-blue-800';
+      case 'interview': return 'bg-yellow-100 text-yellow-800';
+      case 'offer': return 'bg-orange-100 text-orange-800';
+      case 'hired': return 'bg-green-100 text-green-800';
+      default: return 'bg-gray-100 text-gray-800';
+    }
+  };
+
+  // For compact pipeline bar scaling: use the max total candidates across the current list
+  const maxPipelineTotal = useMemo(() => {
+    const list = filteredJobs.length > 0 ? filteredJobs : transformedJobs;
+    const totals = list.map((j: any) => {
+      const p = j.pipeline || { applied: 0, screening: 0, interview: 0, offer: 0 };
+      return (p.applied || 0) + (p.screening || 0) + (p.interview || 0) + (p.offer || 0);
+    });
+    const max = Math.max(0, ...totals);
+    return Math.max(1, max);
+  }, [filteredJobs, transformedJobs]);
+
   const allExpanded = useMemo(() => (
     filteredJobs.length > 0 && detailedJobs.size === filteredJobs.length
   ), [filteredJobs, detailedJobs]);
@@ -363,10 +471,12 @@ export default function JobsPage() {
 
   const getStatusColor = (status: string) => {
     switch (status.toLowerCase()) {
+      case 'won': return 'bg-green-100 text-green-800';
+      case 'lost': return 'bg-red-100 text-red-800';
+      case 'closed': return 'bg-gray-100 text-gray-800';
       case 'active': return 'bg-green-100 text-green-800';
       case 'draft': return 'bg-yellow-100 text-yellow-800';
       case 'paused': return 'bg-gray-100 text-gray-800';
-      case 'closed': return 'bg-red-100 text-red-800';
       default: return 'bg-gray-100 text-gray-800';
     }
   };
@@ -381,87 +491,85 @@ export default function JobsPage() {
   };
 
   return (
-    <Layout>
-      {/* Header Section */}
-      <div className="mb-8">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">Jobs</h1>
-            <p className="mt-1 text-sm text-gray-500">
-              Manage your job postings and track hiring progress
-            </p>
-          </div>
-          <div className="flex items-center space-x-3">
-            <Button variant="outline" size="sm">
-              <Upload className="h-4 w-4 mr-2" />
-              Import
-            </Button>
-            <Button variant="outline" size="sm">
-              <Download className="h-4 w-4 mr-2" />
-              Export
-            </Button>
-            <button 
-              onClick={() => setShowCreateModal(true)}
-              className="btn-primary flex items-center space-x-2"
+    <Layout fullWidth>
+      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8">
+        {/* Header Section */}
+        <div className="mb-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <AnimatedPageTitle title="Jobs" Icon={Briefcase} />
+              <p className="mt-1 text-sm text-gray-500">Manage your job postings and track hiring progress</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowHeaderMetrics(v => !v)}
+              className="inline-flex items-center gap-2 text-neutral-600 hover:text-neutral-800"
+              aria-expanded={showHeaderMetrics}
             >
-              <Plus className="h-4 w-4" />
-              <span>New Job</span>
+              {showHeaderMetrics ? (
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M11.47 8.47a.75.75 0 011.06 0l7 7a.75.75 0 11-1.06 1.06L12 9.56l-6.47 6.97a.75.75 0 11-1.06-1.06l7-7z" clipRule="evenodd" /></svg>
+              ) : (
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M12.53 15.53a.75.75 0 01-1.06 0l-7-7a.75.75 0 111.06-1.06L12 13.44l6.47-6.97a.75.75 0 111.06 1.06l-7 7z" clipRule="evenodd" /></svg>
+              )}
+              <span>{showHeaderMetrics ? 'Hide header overview' : 'Show header overview'}</span>
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Stats Dashboard */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        {stats.map((stat, index) => (
-          <Card 
-            key={index} 
-            className={`bg-white border border-gray-200 shadow-sm hover:shadow-md transition-all duration-200 rounded-lg cursor-pointer hover:scale-105 ${
-              stat.filter && selectedFilter === stat.filter ? 'ring-2 ring-primary-500 bg-primary-50 border-primary-200' : 'border-gray-200'
-            }`}
-            onClick={() => handleStatClick(stat)}
-          >
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600">{stat.label}</p>
-                  <p className="text-2xl font-bold text-gray-900">{stat.value}</p>
-                  <p className={`text-xs mt-1 ${
-                    stat.label === 'SLA Risk' ? 'text-orange-600' : 'text-green-600'
-                  }`}>{stat.change}</p>
-                </div>
-                <div className={`h-12 w-12 rounded-lg flex items-center justify-center ${
-                  stat.label === 'SLA Risk' ? 'bg-orange-50' : 'bg-primary-50'
-                }`}>
-                  <stat.icon className={`h-6 w-6 ${
-                    stat.label === 'SLA Risk' ? 'text-orange-600' : 'text-primary-600'
-                  }`} />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+        {/* Header Overview (collapsed by default) */}
+        {showHeaderMetrics && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            {stats.map((stat, index) => (
+              <Card 
+                key={index} 
+                className={`bg-white border border-gray-200 shadow-sm hover:shadow-md transition-all duration-200 rounded-lg cursor-pointer hover:scale-105 ${
+                  stat.filter && selectedFilter === stat.filter ? 'ring-2 ring-primary-500 bg-primary-50 border-primary-200' : 'border-gray-200'
+                }`}
+                onClick={() => handleStatClick(stat)}
+              >
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-gray-600">{stat.label}</p>
+                      <p className="text-2xl font-bold text-gray-900">{stat.value}</p>
+                      <p className={`text-xs mt-1 ${
+                        stat.label === 'SLA Risk' ? 'text-orange-600' : 'text-green-600'
+                      }`}>{stat.change}</p>
+                    </div>
+                    <div className={`h-12 w-12 rounded-lg flex items-center justify-center ${
+                      stat.label === 'SLA Risk' ? 'bg-orange-50' : 'bg-primary-50'
+                    }`}>
+                      <stat.icon className={`h-6 w-6 ${
+                        stat.label === 'SLA Risk' ? 'text-orange-600' : 'text-primary-600'
+                      }`} />
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
 
-      {/* Search and Filters */}
-      <Card className="bg-white shadow-sm mb-6">
-        <CardContent className="p-6">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-4 lg:space-y-0">
-            <div className="flex-1 max-w-lg relative">
+        {/* Search and Filters (match Candidates page thin borders) */}
+        <Card className="bg-white rounded-lg border border-gray-100 shadow-sm mb-4">
+          <CardContent className="p-3">
+            <div className="flex flex-col md:flex-row gap-3 items-center">
+              <div className="flex-1 relative w-full min-w-0">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
               <input
+                data-test="search-jobs"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search jobs, companies, locations, or any other criteria..."
-                className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="w-full pl-10 pr-3 py-2 border border-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 text-sm"
               />
             </div>
             
-            <div className="flex items-center space-x-4">
+              <div className="flex items-center space-x-2 shrink-0 text-sm">
               <select
                 value={selectedFilter}
                 onChange={(e) => setSelectedFilter(e.target.value)}
-                className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white min-w-[120px]"
               >
                 <option value="all">All Jobs</option>
                 <option value="active">Active</option>
@@ -471,46 +579,88 @@ export default function JobsPage() {
                 <option value="closed">Closed</option>
               </select>
 
-              {/* Expand/Collapse All Controls */}
-              <div className="flex items-center">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => toggleAllJobsView(!allExpanded ? true : false)}
-                  className="text-xs"
+                {/* Expand/Collapse All Controls */}
+                <div className="flex items-center">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => toggleAllJobsView(!allExpanded ? true : false)}
+                    className="text-xs py-2 px-3"
+                  >
+                    {allExpanded ? (
+                      <>
+                        <Minimize2 className="h-3 w-3 mr-1" />
+                        Collapse All
+                      </>
+                    ) : (
+                      <>
+                        <Maximize2 className="h-3 w-3 mr-1" />
+                        Expand All
+                      </>
+                    )}
+                  </Button>
+                {/* Emineon-styled Close Outcome Button */}
+                <button
+                  onClick={async () => {
+                    try {
+                      const outcomeRaw = window.prompt('Close job as WON or LOST?');
+                      if (!outcomeRaw) return;
+                      const outcome = outcomeRaw.trim().toUpperCase();
+                      if (outcome !== 'WON' && outcome !== 'LOST') { alert('Please type WON or LOST'); return; }
+                      const reason = window.prompt('Reason for closing?');
+                      if (!reason) { alert('Reason is required'); return; }
+                      const job = filteredJobs[0] || transformedJobs[0];
+                      if (!job) { alert('No job available'); return; }
+                      const res = await fetch(`/api/jobs/${job.id}/close`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ outcome, reason }) });
+                      if (res.ok) { alert('Job closed'); reload(); }
+                      else { const e = await res.json().catch(()=>({})); alert(e.error || 'Failed to close job'); }
+                    } catch {
+                      alert('Failed to close job');
+                    }
+                  }}
+                  className="ml-2 px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white hover:bg-gray-50 text-gray-800"
+                  title="Set job outcome (Won/Lost)"
                 >
-                  {allExpanded ? (
-                    <>
-                      <Minimize2 className="h-3 w-3 mr-1" />
-                      Collapse All
-                    </>
-                  ) : (
-                    <>
-                      <Maximize2 className="h-3 w-3 mr-1" />
-                      Expand All
-                    </>
-                  )}
-                </Button>
-              </div>
+                  Set Outcome
+                </button>
+                </div>
 
-              <div className="flex items-center border border-gray-300 rounded-md">
+                <div className="flex items-center border border-gray-200 rounded-md">
                 <button
                   onClick={() => setViewMode('list')}
-                  className={`p-2 ${viewMode === 'list' ? 'bg-primary-50 text-primary-600' : 'text-gray-400'}`}
+                  className={`p-1.5 ${viewMode === 'list' ? 'bg-primary-50 text-primary-600' : 'text-gray-400'}`}
                 >
                   <List className="h-4 w-4" />
                 </button>
                 <button
                   onClick={() => setViewMode('grid')}
-                  className={`p-2 ${viewMode === 'grid' ? 'bg-primary-50 text-primary-600' : 'text-gray-400'}`}
+                  className={`p-1.5 ${viewMode === 'grid' ? 'bg-primary-50 text-primary-600' : 'text-gray-400'}`}
                 >
                   <Grid3X3 className="h-4 w-4" />
                 </button>
               </div>
+
+                {/* Advanced Filters */}
+                <button
+                  data-test="filter-button"
+                  className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200 rounded-lg transition-colors flex items-center space-x-2 text-sm font-medium"
+                  onClick={() => alert('Advanced filters coming soon')}
+                >
+                  <Filter className="h-4 w-4" />
+                  <span>Advanced Filters</span>
+                </button>
+                <button 
+                  data-test="create-job-button"
+                  onClick={() => setShowCreateModal(true)}
+                  className="btn-primary flex items-center space-x-2"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>New Job</span>
+                </button>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+            </div>
+          </CardContent>
+        </Card>
 
               {/* Loading State */}
         {isLoading && (
@@ -579,13 +729,13 @@ export default function JobsPage() {
                 {jobs.map((job: any) => {
                   const isDetailed = detailedJobs.has(job.id);
                   return (
-          <Card key={job.id} className={`bg-white shadow-sm hover:shadow-md transition-shadow ${viewMode === 'grid' ? 'h-fit' : ''}`}>
+          <Card data-test="job-card" key={job.id} className={`bg-white shadow-sm hover:shadow-md transition-shadow ${viewMode === 'grid' ? 'h-fit' : ''}`}>
             <CardContent className={viewMode === 'grid' ? 'p-5' : 'p-6'}>
               {/* Header */}
               <div className="flex items-start justify-between mb-4">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center space-x-2 mb-2">
-                    <h3 className={`font-semibold text-gray-900 truncate ${viewMode === 'grid' ? 'text-base' : 'text-lg'}`}>
+                    <h3 data-test="job-title" className={`font-semibold text-gray-900 truncate ${viewMode === 'grid' ? 'text-base' : 'text-lg'}`}>
                       {job.title}
                     </h3>
                     <Star className={`h-4 w-4 flex-shrink-0 ${getPriorityColor(job.priority)}`} />
@@ -602,7 +752,7 @@ export default function JobsPage() {
                   </div>
                 </div>
                 <div className="flex items-center space-x-2 flex-shrink-0">
-                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(job.status)}`}>
+                  <span data-test="job-status" className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(job.status)}`}>
                     {job.status}
                   </span>
                   {/* Individual Expand/Minimize Button */}
@@ -629,6 +779,7 @@ export default function JobsPage() {
                     {openDropdown === job.id && (
                       <div className="absolute right-0 top-8 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-10">
                         <button
+                          data-test="edit-job"
                           onClick={() => handleEditJob(job)}
                           className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center"
                         >
@@ -684,50 +835,90 @@ export default function JobsPage() {
                 </div>
                 
                 {!isDetailed ? (
-                  // Compact view - Simple pipeline bar
+                  // Compact view - Segmented bar scaled across jobs and always starting from left
                   <div className="space-y-2">
                     <div className="flex justify-between text-xs text-gray-600">
-                      <span>Applied: {job.pipeline.applied}</span>
+                      <span>Sourced: {job.pipeline.sourced}</span>
                       <span>Offers: {job.pipeline.offer}</span>
                     </div>
-                    <div className="w-full bg-gray-200 rounded-full h-2">
-                      <div 
-                        className="h-2 bg-gradient-to-r from-blue-500 via-yellow-500 via-orange-500 to-green-500 rounded-full"
-                        style={{ width: `${job.pipeline.applied > 0 ? (job.pipeline.offer / job.pipeline.applied) * 100 : 0}%` }}
-                      />
+                    <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden">
+                      {(() => {
+                        const totals = {
+                          sourced: job.pipeline.sourced || 0,
+                          screened: job.pipeline.screened || 0,
+                          interview: job.pipeline.interview || 0,
+                          offer: job.pipeline.offer || 0,
+                          hired: job.pipeline.hired || 0,
+                        } as const;
+                        const jobTotal = totals.sourced + totals.screened + totals.interview + totals.offer + totals.hired;
+                        if (jobTotal === 0) return <div className="h-2" />;
+
+                        // Width relative to max across jobs so bars are comparable
+                        const barPct = Math.max(8, Math.round((jobTotal / maxPipelineTotal) * 100));
+                        const stages = [
+                          { key: 'sourced', label: 'Sourced', count: totals.sourced, color: 'bg-gray-500' },
+                          { key: 'screened', label: 'Screened', count: totals.screened, color: 'bg-blue-500' },
+                          { key: 'interview', label: 'Interview', count: totals.interview, color: 'bg-yellow-500' },
+                          { key: 'offer', label: 'Offer', count: totals.offer, color: 'bg-orange-500' },
+                          { key: 'hired', label: 'Hired', count: totals.hired, color: 'bg-green-500' },
+                        ].filter(s => s.count > 0);
+
+                        return (
+                          <div className="h-2 w-full flex items-center">
+                            <div className="h-2 rounded-full overflow-hidden" style={{ width: `${barPct}%` }}>
+                              <div className="flex h-full w-full">
+                                {stages.map((s, idx) => {
+                                  const segPct = Math.round((s.count / jobTotal) * 100);
+                                  const isFirst = idx === 0;
+                                  const isLast = idx === stages.length - 1;
+                                  return (
+                                    <div
+                                      key={s.key}
+                                      className={`${s.color} ${isFirst ? 'rounded-l-full' : ''} ${isLast ? 'rounded-r-full' : ''}`}
+                                      style={{ width: `${Math.max(8, segPct)}%` }}
+                                      title={`${s.label}: ${s.count}`}
+                                    />
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 ) : (
-                  // Detailed view - Enhanced pipeline with metrics
+                  // Detailed view - Enhanced pipeline with metrics + stage chips
                   <div className="space-y-4">
+                    {/* Dynamic stage chips from job.pipelineStages */}
+                    <div className="flex flex-wrap gap-2">
+                      {job.pipelineStages.map((name: string, idx: number) => {
+                        const id = canonicalizeStage(name);
+                        const count = job.pipeline[id as keyof typeof job.pipeline] || 0;
+                        return (
+                          <span key={`${id}-${idx}`} className={`px-2.5 py-1 rounded-full text-xs font-medium ${stageColor(id)}`}>
+                            {name}: {count}
+                          </span>
+                        );
+                      })}
+                    </div>
                     {/* Pipeline Stages */}
-                    <div className="grid grid-cols-4 gap-2">
-                      <div className="bg-blue-50 rounded-lg p-3 text-center">
-                        <div className="text-lg font-bold text-blue-600">{job.pipeline.applied}</div>
-                        <div className="text-xs text-blue-600 font-medium">Applied</div>
-                        <div className="text-xs text-gray-500 mt-1">100%</div>
-                      </div>
-                      <div className="bg-yellow-50 rounded-lg p-3 text-center">
-                        <div className="text-lg font-bold text-yellow-600">{job.pipeline.screening}</div>
-                        <div className="text-xs text-yellow-600 font-medium">Screening</div>
-                        <div className="text-xs text-gray-500 mt-1">
-                          {job.pipeline.applied > 0 ? Math.round((job.pipeline.screening / job.pipeline.applied) * 100) : 0}%
-                        </div>
-                      </div>
-                      <div className="bg-orange-50 rounded-lg p-3 text-center">
-                        <div className="text-lg font-bold text-orange-600">{job.pipeline.interview}</div>
-                        <div className="text-xs text-orange-600 font-medium">Interview</div>
-                        <div className="text-xs text-gray-500 mt-1">
-                          {job.pipeline.applied > 0 ? Math.round((job.pipeline.interview / job.pipeline.applied) * 100) : 0}%
-                        </div>
-                      </div>
-                      <div className="bg-green-50 rounded-lg p-3 text-center">
-                        <div className="text-lg font-bold text-green-600">{job.pipeline.offer}</div>
-                        <div className="text-xs text-green-600 font-medium">Offers</div>
-                        <div className="text-xs text-gray-500 mt-1">
-                          {job.pipeline.applied > 0 ? Math.round((job.pipeline.offer / job.pipeline.applied) * 100) : 0}%
-                        </div>
-                      </div>
+                    <div className="grid grid-cols-5 gap-2">
+                      {['sourced','screened','interview','offer','hired'].map((id) => {
+                        const colorCls = id==='sourced' ? 'text-gray-600' : id==='screened' ? 'text-blue-600' : id==='interview' ? 'text-yellow-600' : id==='offer' ? 'text-orange-600' : 'text-green-600';
+                        const bgCls = id==='sourced' ? 'bg-gray-50' : id==='screened' ? 'bg-blue-50' : id==='interview' ? 'bg-yellow-50' : id==='offer' ? 'bg-orange-50' : 'bg-green-50';
+                        const count = job.pipeline[id as keyof typeof job.pipeline] || 0;
+                        const base = job.pipeline.total || 0;
+                        const pct = base > 0 ? Math.round((count / base) * 100) : 0;
+                        const label = id[0].toUpperCase() + id.slice(1);
+                        return (
+                          <div key={id} className={`${bgCls} rounded-lg p-3 text-center`}>
+                            <div className={`text-lg font-bold ${colorCls}`}>{count}</div>
+                            <div className={`text-xs font-medium ${colorCls}`}>{label}</div>
+                            <div className="text-xs text-gray-500 mt-1">{pct}%</div>
+                          </div>
+                        );
+                      })}
                     </div>
 
                     {/* Additional Metrics */}
@@ -767,14 +958,14 @@ export default function JobsPage() {
                     </div>
 
                     {/* Job Description Preview */}
-                    {job.description && (
+                    {(job.description || job.shortDescription) && (
                       <div className="pt-2 border-t border-gray-100">
                         <div className="flex items-center space-x-2 mb-2">
                           <FileText className="h-4 w-4 text-gray-400" />
                           <span className="text-sm font-medium text-gray-900">Description</span>
                         </div>
                         <p className="text-sm text-gray-600 line-clamp-3">
-                          {job.description}
+                          {job.shortDescription || job.description}
                         </p>
                       </div>
                     )}
@@ -887,8 +1078,7 @@ export default function JobsPage() {
           // Optionally refresh jobs or show success message
         }}
       />
-
-
+      </div>
     </Layout>
   );
 }

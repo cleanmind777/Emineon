@@ -395,6 +395,20 @@ export async function POST(request: NextRequest) {
         }
       });
       console.log('✅ Structured competence file metadata saved to database');
+
+      // Update candidate top-level fields for quick access in portal lists
+      try {
+        await prisma.candidate.update({
+          where: { id: candidateData.id },
+          data: {
+            competenceFileUrl: uploadResult.url,
+            competenceFileType: 'pdf',
+            competenceFileUploadedAt: new Date(),
+          }
+        });
+      } catch (candUpdateErr) {
+        console.warn('Candidate update warning (structured-generate):', candUpdateErr);
+      }
     } catch (dbError) {
       console.error('Database save error (structured-generate):', dbError);
     }

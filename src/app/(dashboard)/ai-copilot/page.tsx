@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Send, User, Sparkles, MessageCircle, Brain, Search, FileText, Users, Briefcase, Upload, File, X, AlertCircle, CheckCircle, Database, Zap, Target, TrendingUp } from 'lucide-react';
+import { Send, User, Sparkles, MessageCircle, Brain, Search, FileText, Users, Briefcase, Upload, File, X, AlertCircle, CheckCircle, Database, Zap, Target, TrendingUp, Plus, Mic, AudioLines } from 'lucide-react';
 import Image from 'next/image';
 import { Button } from '@/components/ui/Button';
 import { Layout } from '@/components/layout/Layout';
@@ -110,14 +110,7 @@ const quickActions: QuickAction[] = [
 export default function AICopilotPage() {
   const { getToken } = useAuth();
   const searchParams = useSearchParams();
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: '1',
-      type: 'assistant',
-      content: "👋 Welcome to your AI Co-pilot! I can help you with intelligent candidate searches, document analysis, and company-wide insights.\n\n🔹 **Drag & drop documents** (job descriptions, CVs, company docs) for instant analysis\n🔹 **Ask questions** about your candidate database, market trends, or talent insights\n🔹 **Get recommendations** for candidate matching, outreach strategies, and pipeline optimization\n\nWhat would you like to explore today?",
-      timestamp: new Date()
-    }
-  ]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [uploadedDocuments, setUploadedDocuments] = useState<UploadedDocument[]>([]);
@@ -126,26 +119,175 @@ export default function AICopilotPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [activeCategory, setActiveCategory] = useState<string>('all');
+  const [hasStarted, setHasStarted] = useState(false);
+  const [showJumpToBottom, setShowJumpToBottom] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [dragCounter, setDragCounter] = useState(0);
+  const uploadsRef = useRef<UploadedDocument[]>([]);
+
+  useEffect(() => {
+    uploadsRef.current = uploadedDocuments;
+  }, [uploadedDocuments]);
+
+  // Global drag handlers to avoid flicker between children
+  useEffect(() => {
+    const onDragOver = (e: DragEvent) => {
+      e.preventDefault();
+    };
+    const onDragEnter = (e: DragEvent) => {
+      e.preventDefault();
+      setDragCounter((c) => c + 1);
+      setIsDragOver(true);
+    };
+    const onDragLeave = (e: DragEvent) => {
+      e.preventDefault();
+      setDragCounter((c) => {
+        const next = Math.max(0, c - 1);
+        if (next === 0) setIsDragOver(false);
+        return next;
+      });
+    };
+    const onDropGlobal = (e: DragEvent) => {
+      e.preventDefault();
+      // If we arrived here due to a redirect from homepage drop, skip this native drop once
+      try {
+        const skip = sessionStorage.getItem('ai_skip_drop');
+        if (skip === '1') {
+          sessionStorage.removeItem('ai_skip_drop');
+          return; // prevent duplicate attachment (sessionStorage handoff will handle it)
+        }
+      } catch {}
+      const files = Array.from(e.dataTransfer?.files || []);
+      if (files.length) {
+        // @ts-ignore
+        onDrop(files as any);
+      }
+      setDragCounter(0);
+      setIsDragOver(false);
+    };
+
+    window.addEventListener('dragover', onDragOver as any);
+    window.addEventListener('dragenter', onDragEnter as any);
+    window.addEventListener('dragleave', onDragLeave as any);
+    window.addEventListener('drop', onDropGlobal as any);
+    return () => {
+      window.removeEventListener('dragover', onDragOver as any);
+      window.removeEventListener('dragenter', onDragEnter as any);
+      window.removeEventListener('dragleave', onDragLeave as any);
+      window.removeEventListener('drop', onDropGlobal as any);
+    };
+  }, []);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  // We'll attach the homepage handoff in a ref and trigger it after onDrop is declared
+  const homepageFilesRef = useRef<{ name: string; type: string; data: string }[] | null>(null);
+  // removed: initial handoff effect handled later after onDrop is defined
+
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
 
+  useEffect(() => {
+    const onScroll = () => {
+      try {
+        const el = document.scrollingElement || document.documentElement;
+        const atBottom = (window.innerHeight + window.scrollY) >= (el.scrollHeight - 200);
+        setShowJumpToBottom(!atBottom);
+      } catch {}
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const typeOutAssistantMessage = useCallback((fullText: string) => {
+    const messageId = Date.now().toString() + 'ai-stream';
+    const startMessage: Message = {
+      id: messageId,
+      type: 'assistant',
+      content: '',
+      timestamp: new Date()
+    };
+    setMessages(prev => [...prev, startMessage]);
+    let index = 0;
+    const step = Math.max(1, Math.floor(fullText.length / 400));
+    const interval = setInterval(() => {
+      index = Math.min(fullText.length, index + step);
+      setMessages(prev => prev.map(m => m.id === messageId ? { ...m, content: fullText.slice(0, index) } : m));
+      if (index >= fullText.length) {
+        clearInterval(interval);
+      }
+    }, 10);
+  }, []);
+
+  // Minimal safe Markdown (bold + paragraphs + line breaks)
+  const escapeHtml = (text: string) =>
+    text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+
+  const mdToHtml = (text: string) => {
+    const escaped = escapeHtml(text);
+    // bold **text**
+    const withBold = escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    // line breaks and paragraphs
+    const withBreaks = withBold.replace(/\n/g, '<br />');
+    // optional simple paragraphs on double line breaks
+    const html = withBreaks.replace(/(<br \/>\s*){2,}/g, '</p><p>');
+    return `<p>${html}</p>`;
+  };
+
+  // Render attached uploads chip list in the input bar
+  const renderUploadChips = () => {
+    if (uploadedDocuments.length === 0) return null;
+    return (
+      <div className="absolute -top-14 left-0 right-0 pb-2">
+        <div className="flex flex-wrap gap-2">
+          {uploadedDocuments.map((doc) => (
+            <div key={doc.id} className="flex items-center gap-2 rounded-xl border border-primary-200 bg-primary-50 px-3 py-2 shadow-sm">
+              <div className={`h-6 w-6 rounded-md flex items-center justify-center ${doc.status === 'uploading' ? 'bg-primary-100' : 'bg-primary-200'}`}>
+                {doc.status === 'uploading' ? (
+                  <svg className="animate-spin h-3.5 w-3.5 text-primary-600" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                  </svg>
+                ) : (
+                  <File className="h-3.5 w-3.5 text-primary-700" />
+                )}
+              </div>
+              <div className="text-xs text-neutral-800 max-w-[220px] truncate" title={doc.name}>{doc.name}</div>
+              <button onClick={()=> setUploadedDocuments(prev => prev.filter(d => d.id !== doc.id))} className="text-neutral-400 hover:text-neutral-600">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
   // Handle initial message from URL parameter
+  const initialMessageSentRef = useRef(false);
   useEffect(() => {
     const initialMessage = searchParams.get('message');
-    if (initialMessage && inputValue === '') {
+    if (initialMessage && !initialMessageSentRef.current) {
+      initialMessageSentRef.current = true;
       setInputValue(initialMessage);
-      // Auto-send the message after a short delay
       setTimeout(() => {
         handleSendMessage(initialMessage);
-        // Clear the input field after sending to prevent double sending
         setInputValue('');
-      }, 500);
+      }, 200);
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('message');
+        window.history.replaceState({}, '', url.toString());
+      } catch {}
     }
   }, [searchParams]);
 
@@ -165,6 +307,59 @@ export default function AICopilotPage() {
     };
     loadCandidates();
   }, [getToken]);
+
+  // Handoff from homepage: read files from sessionStorage and attach once
+  useEffect(() => {
+    (async () => {
+      try {
+        const raw = sessionStorage.getItem('ai_dropped_files');
+        if (!raw) return;
+        const items = JSON.parse(raw) as { name: string; type: string; data: string }[];
+        sessionStorage.removeItem('ai_dropped_files');
+        if (!Array.isArray(items) || items.length === 0) return;
+        const toFile = async (item: { name: string; type: string; data: string }) => {
+          const res = await fetch(item.data);
+          const blob = await res.blob();
+          // Ensure we create a real File with name and type preserved
+          const file = new (globalThis as any).File([blob], item.name || 'document.pdf', {
+            type: item.type || (blob && (blob as any).type) || 'application/pdf',
+          });
+          return file as File;
+        };
+        const files = await Promise.all(items.map(toFile));
+        onDrop(files);
+      } catch {}
+    })();
+  }, []);
+
+  // After onDrop exists, process homepage files (call once after mount + onDrop defined)
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      if (!mounted) return;
+      if (!homepageFilesRef.current || homepageFilesRef.current.length === 0) return;
+      // Guard: if homepage signaled skip (native drop will also fire), clear and return once
+      const skip = sessionStorage.getItem('ai_skip_drop');
+      if (skip === '1') {
+        sessionStorage.removeItem('ai_skip_drop');
+      }
+      const toFile = async (item: { name: string; type: string; data: string }) => {
+        const res = await fetch(item.data);
+        const blob = await res.blob();
+        const file = new (globalThis as any).File([blob], item.name || 'document.pdf', {
+          type: item.type || (blob && (blob as any).type) || 'application/pdf',
+        });
+        return file as File;
+      };
+      const reconstructed = await Promise.all(homepageFilesRef.current.map(toFile));
+      homepageFilesRef.current = null;
+      // call after next tick to ensure onDrop is in scope
+      setTimeout(() => onDrop(reconstructed), 0);
+    })();
+    return () => { mounted = false; };
+  }, []);
+
+  let __deferredHomepageRun: (()=>void) | null = null;
 
   // Document upload functionality using Vercel Blob
   const onDrop = useCallback(async (acceptedFiles: File[]) => {
@@ -214,16 +409,19 @@ export default function AICopilotPage() {
           prev.map(doc => doc.id === newDoc.id ? updatedDoc : doc)
         );
         
-        // Add system message about uploaded document
-        const systemMessage: Message = {
-          id: Date.now().toString() + 'sys',
-          type: 'system',
-          content: `📄 **Document uploaded:** ${file.name}\n\n**File ID:** ${uploadResult.data.fileId}\n**Size:** ${(uploadResult.data.size / 1024 / 1024).toFixed(2)} MB\n\nYou can now ask questions about this document or request candidate matching.`,
-          timestamp: new Date(),
-          attachments: [updatedDoc]
-        };
-        
-        setMessages(prev => [...prev, systemMessage]);
+        // No verbose system message in chat; show a subtle toast-like hint above the input for 2s
+        try {
+          const hintId = `upload-hint-${Date.now()}`;
+          const hint = document.createElement('div');
+          hint.id = hintId;
+          hint.className = 'fixed bottom-24 left-1/2 -translate-x-1/2 z-40 bg-white/95 border border-neutral-200 shadow-md rounded-full px-3 py-1 text-xs text-neutral-700';
+          hint.textContent = 'Document attached';
+          document.body.appendChild(hint);
+          setTimeout(()=>{
+            const el = document.getElementById(hintId);
+            if (el && el.parentNode) el.parentNode.removeChild(el);
+          }, 2000);
+        } catch {}
       } catch (error) {
         console.error('Error processing file:', error);
         
@@ -245,6 +443,20 @@ export default function AICopilotPage() {
     setIsAnalyzing(false);
   }, []);
 
+  // Wait until all uploads finish or timeout. Returns true if finished, false on timeout.
+  const waitForUploads = useCallback(async (timeoutMs: number = 20000): Promise<boolean> => {
+    const start = Date.now();
+    return new Promise<boolean>((resolve) => {
+      const check = () => {
+        const hasUploading = uploadsRef.current.some(d => d.status === 'uploading');
+        if (!hasUploading) return resolve(true);
+        if (Date.now() - start > timeoutMs) return resolve(false);
+        setTimeout(check, 250);
+      };
+      check();
+    });
+  }, []);
+
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: {
@@ -263,6 +475,8 @@ export default function AICopilotPage() {
 
   const handleSendMessage = async (content: string) => {
     if (!content.trim() && uploadedDocuments.length === 0) return;
+
+    if (!hasStarted) setHasStarted(true);
 
     const userMessage: Message = {
       id: Date.now().toString(),
@@ -283,7 +497,21 @@ export default function AICopilotPage() {
       }
 
       let response;
+      const hadAnyUploads = uploadedDocuments.length > 0;
+      // If there are uploads in progress, wait for them to complete (up to timeout)
+      if (uploadedDocuments.some(d => d.status === 'uploading')) {
+        await waitForUploads(20000);
+      }
       
+      // Easter egg: Emineon hero story when user asks about Emineon
+      const lowerEarly = content.toLowerCase();
+      if (lowerEarly.includes('emineon') && (lowerEarly.includes('who') || lowerEarly.includes('what') || lowerEarly.includes('about') || lowerEarly.includes('story') || lowerEarly.includes('mission') || lowerEarly.includes('vision'))) {
+        const heroStory = `Emineon began with a simple question: what if recruitment felt personal again?\n\nIn a world of inbox overloads and neglected candidates, a tiny team set out to build an assistant that never forgets context, never loses momentum, and always moves the story forward.\n\nToday, Emineon is that teammate. It reads the room in real time—turning messy data into decisions, transforming job descriptions into shortlists, and helping teams communicate with clarity and care.\n\nBut the real hero isn’t the AI. It’s you. Emineon just lifts the busywork off your shoulders so you can do the unforgettable parts: building trust, championing people, and creating teams that change trajectories.\n\nThe mission is simple: respect time, elevate talent, and make every interaction feel human—at scale.`;
+        typeOutAssistantMessage(heroStory);
+        setIsLoading(false);
+        return;
+      }
+
       // Use the chat endpoint with document context if available
       const requestBody: any = {
         message: content.trim(),
@@ -298,6 +526,187 @@ export default function AICopilotPage() {
         requestBody.fileIds = completedDocs.map(doc => doc.fileId);
       }
 
+      // Intent: if user asks for candidates with skill (e.g., "java developer"), route to tools.searchCandidates first
+      const lower = content.toLowerCase();
+      if (/\b(java|python|react|node|sql|aws|azure|golang|kotlin|scala|typescript|postgres|mongodb)\b/.test(lower) || /developer|engineer|candidate/.test(lower)) {
+        const toolRes = await fetch('/api/copilot/tools', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tool: 'searchCandidates', input: { q: content, limit: 10 } }),
+        });
+      // Intent: jobs search with optional status/location filters
+      if (/\bjobs?\b/.test(lower) || /open roles|vacancies|positions/.test(lower)) {
+        const statusMatch = lower.match(/\b(open|active|closed|draft|published)\b/);
+        const locationMatch = lower.match(/in\s+([a-zA-Z\s-]{2,})$/);
+        const qForJobs = content;
+        const toolRes = await fetch('/api/copilot/tools', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tool: 'searchJobs', input: { q: qForJobs, status: statusMatch?.[1]?.toUpperCase(), limit: 10 } }),
+        });
+        if (toolRes.ok) {
+          const json = await toolRes.json();
+          if (json.success && Array.isArray(json.result) && json.result.length > 0) {
+            const list = json.result as any[];
+            const summary = list.map((j: any, i: number) => `${i+1}. ${j.title} — ${j.location || 'Remote'} [${j.status}]`).join('\n');
+            const assistantMessage: Message = {
+              id: Date.now().toString() + 'ai',
+              type: 'assistant',
+              content: `Here are ${list.length} matching job(s):\n\n${summary}`,
+              timestamp: new Date()
+            };
+            setMessages(prev => [...prev, assistantMessage]);
+            setIsLoading(false);
+            return;
+          }
+        }
+      }
+
+      // Intent: close job
+      const closeJobMatch = lower.match(/close job\s+([a-z0-9\-_]+)/);
+      if (closeJobMatch && closeJobMatch[1]) {
+        const toolRes = await fetch('/api/copilot/tools', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tool: 'closeJob', input: { id: closeJobMatch[1] } }),
+        });
+        if (toolRes.ok) {
+          const json = await toolRes.json();
+          if (json.success) {
+            const assistantMessage: Message = {
+              id: Date.now().toString() + 'ai',
+              type: 'assistant',
+              content: `Job ${json.result.id} has been closed.`,
+              timestamp: new Date()
+            };
+            setMessages(prev => [...prev, assistantMessage]);
+            setIsLoading(false);
+            return;
+          }
+        }
+      }
+
+      // Intent: close job by title
+      const closeByTitleMatch = lower.match(/close job\s+(.+)/);
+      if (closeByTitleMatch && !/close job\s+[a-z0-9\-_]+/.test(lower)) {
+        const titleQuery = closeByTitleMatch[1].trim();
+        const searchRes = await fetch('/api/copilot/tools', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tool: 'searchJobs', input: { q: titleQuery, limit: 1 } }),
+        });
+        if (searchRes.ok) {
+          const js = await searchRes.json();
+          const job = js?.result?.[0];
+          if (job?.id) {
+            const toolRes = await fetch('/api/copilot/tools', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ tool: 'closeJob', input: { id: job.id } }),
+            });
+            if (toolRes.ok) {
+              const json = await toolRes.json();
+              if (json.success) {
+                const assistantMessage: Message = {
+                  id: Date.now().toString() + 'ai',
+                  type: 'assistant',
+                  content: `Job "${job.title}" (${job.id}) has been closed.`,
+                  timestamp: new Date()
+                };
+                setMessages(prev => [...prev, assistantMessage]);
+                setIsLoading(false);
+                return;
+              }
+            }
+          }
+        }
+      }
+
+      // Intent: assign candidate to job
+      const assignMatch = lower.match(/assign candidate\s+([a-z0-9\-_]+)\s+to\s+job\s+([a-z0-9\-_]+)/);
+      if (assignMatch && assignMatch[1] && assignMatch[2]) {
+        const toolRes = await fetch('/api/copilot/tools', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tool: 'assignCandidateToJob', input: { candidateId: assignMatch[1], jobId: assignMatch[2] } }),
+        });
+        if (toolRes.ok) {
+          const json = await toolRes.json();
+          if (json.success) {
+            const assistantMessage: Message = {
+              id: Date.now().toString() + 'ai',
+              type: 'assistant',
+              content: `Assigned candidate to job. Application ID: ${json.result.applicationId}.`,
+              timestamp: new Date()
+            };
+            setMessages(prev => [...prev, assistantMessage]);
+            setIsLoading(false);
+            return;
+          }
+        }
+      }
+
+      // Intent: assign candidate by names to job by title
+      const assignByNames = lower.match(/assign\s+(?:candidate\s+)?(.+?)\s+to\s+job\s+(.+)/);
+      if (assignByNames && assignByNames[1] && assignByNames[2]) {
+        const candidateQuery = assignByNames[1].trim();
+        const jobQuery = assignByNames[2].trim();
+        const candRes = await fetch('/api/copilot/tools', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tool: 'searchCandidates', input: { q: candidateQuery, limit: 1 } }),
+        });
+        const jobRes = await fetch('/api/copilot/tools', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tool: 'searchJobs', input: { q: jobQuery, limit: 1 } }),
+        });
+        if (candRes.ok && jobRes.ok) {
+          const candJson = await candRes.json();
+          const jobJson = await jobRes.json();
+          const cand = candJson?.result?.[0];
+          const job = jobJson?.result?.[0];
+          if (cand?.id && job?.id) {
+            const toolRes = await fetch('/api/copilot/tools', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ tool: 'assignCandidateToJob', input: { candidateId: cand.id, jobId: job.id } }),
+            });
+            if (toolRes.ok) {
+              const json = await toolRes.json();
+              if (json.success) {
+                const assistantMessage: Message = {
+                  id: Date.now().toString() + 'ai',
+                  type: 'assistant',
+                  content: `Assigned ${cand.firstName ?? ''} ${cand.lastName ?? ''} (${cand.id}) to job "${job.title}" (${job.id}). Application ID: ${json.result.applicationId}.`,
+                  timestamp: new Date()
+                };
+                setMessages(prev => [...prev, assistantMessage]);
+                setIsLoading(false);
+                return;
+              }
+            }
+          }
+        }
+      }
+        if (toolRes.ok) {
+          const json = await toolRes.json();
+          if (json.success && Array.isArray(json.result) && json.result.length > 0) {
+            const list = json.result as any[];
+            const summary = list.map((c: any, i: number) => `${i+1}. ${c.firstName} ${c.lastName} — ${c.currentTitle || ''}`).join('\n');
+            const assistantMessage: Message = {
+              id: Date.now().toString() + 'ai',
+              type: 'assistant',
+              content: `I found ${list.length} matching candidate(s):\n\n${summary}\n\nYou can ask for details like "get candidate ${list[0]?.id}" or refine the search.`,
+              timestamp: new Date()
+            };
+            setMessages(prev => [...prev, assistantMessage]);
+            setIsLoading(false);
+            return;
+          }
+        }
+      }
+
       response = await fetch('/api/ai-copilot/chat', {
         method: 'POST',
         headers: {
@@ -308,7 +717,13 @@ export default function AICopilotPage() {
       });
 
       if (!response.ok) {
-        throw new Error('Failed to get AI response');
+        // Try to surface a clearer error message from the server
+        let serverMsg = 'Failed to get AI response';
+        try {
+          const errJson = await response.json();
+          serverMsg = errJson?.error || errJson?.message || response.statusText || serverMsg;
+        } catch {}
+        throw new Error(serverMsg);
       }
 
       const data = await response.json();
@@ -330,20 +745,14 @@ export default function AICopilotPage() {
         });
       }
 
-      const assistantMessage: Message = {
-        id: Date.now().toString() + 'ai',
-        type: 'assistant',
-        content: responseContent,
-        timestamp: new Date()
-      };
-
-      setMessages(prev => [...prev, assistantMessage]);
+      // Stream out the assistant message content for a natural typing feel
+      typeOutAssistantMessage(responseContent);
     } catch (error) {
       console.error('Error sending message:', error);
       const errorMessage: Message = {
         id: Date.now().toString() + 'error',
         type: 'system',
-        content: '❌ Sorry, I encountered an error processing your request. Please try again.',
+        content: `❌ ${error instanceof Error ? error.message : 'Sorry, I encountered an error processing your request. Please try again.'}`,
         timestamp: new Date()
       };
       setMessages(prev => [...prev, errorMessage]);
@@ -368,150 +777,75 @@ export default function AICopilotPage() {
     ? quickActions 
     : quickActions.filter(action => action.category === activeCategory);
 
+  // Hero rotating type/delete heading
+
   return (
-    <Layout>
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="mb-8">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="p-3 bg-gradient-to-r from-primary-100 to-blue-100 rounded-xl">
-              <Image 
-                src="https://res.cloudinary.com/emineon/image/upload/v1749926503/Emineon_logo_tree_k8n5vj.png" 
-                alt="Emineon Logo" 
-                width={32} 
-                height={32} 
-                className="w-8 h-8 object-contain"
-              />
-            </div>
-            <div>
-              <h1 className="text-3xl font-bold text-neutral-900">AI Co-pilot</h1>
-              <p className="text-neutral-600">Intelligent recruitment assistant with document analysis & database search</p>
+    <Layout fullWidth>
+      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8">
+        {isDragOver && (
+          <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm flex items-center justify-center pointer-events-none select-none">
+            <div className="text-center px-6 py-8 bg-white/90 rounded-2xl shadow-xl border border-neutral-200 pointer-events-auto">
+              <div className="text-lg font-semibold text-neutral-900 mb-2">Add anything</div>
+              <div className="text-sm text-neutral-600">Drop any file here to add it to the conversation.</div>
             </div>
           </div>
-          
-          {/* Document Upload Area */}
-          <div
-            {...getRootProps()}
-            className={`bg-gradient-to-r from-primary-50 to-blue-50 border-2 border-dashed rounded-xl p-6 transition-all cursor-pointer ${
-              isDragActive ? 'border-primary-400 bg-primary-100' : 'border-primary-200 hover:border-primary-300'
-            }`}
-          >
-            <input {...getInputProps()} />
-            <div className="flex items-center gap-4">
-              <div className="p-3 bg-primary-100 rounded-xl">
-                <Upload className="w-6 h-6 text-primary-600" />
+        )}
+        {!hasStarted && messages.length === 0 ? (
+          <div className="min-h-[70vh] flex flex-col items-center justify-center text-center select-none">
+            <div className="relative mb-6">
+              <div className="w-20 h-20 rounded-full bg-white ring-4 ring-primary-200 shadow-[0_0_40px_rgba(37,99,235,0.35)] flex items-center justify-center animate-pulse">
+                <Image 
+                  src="https://res.cloudinary.com/emineon/image/upload/v1749926503/Emineon_logo_tree_k8n5vj.png" 
+                  alt="Emineon Logo" 
+                  width={56} 
+                  height={56} 
+                />
               </div>
-              <div className="flex-1">
-                <h3 className="font-semibold text-neutral-900 mb-1">
-                  {isDragActive ? 'Drop documents here...' : 'Upload Documents for Analysis'}
-                </h3>
-                <p className="text-sm text-neutral-600">
-                  Drag & drop job descriptions, CVs, or company documents (PDF, DOC, DOCX, TXT • Max 10MB each)
-                </p>
-              </div>
-              {isAnalyzing && (
-                <div className="flex items-center gap-2 text-primary-600">
-                  <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin"></div>
-                  <span className="text-sm">Analyzing...</span>
-                </div>
-              )}
             </div>
-          </div>
-
-          {/* Uploaded Documents */}
-          {uploadedDocuments.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {uploadedDocuments.map((doc) => (
-                <div key={doc.id} className="flex items-center gap-2 bg-white border border-neutral-200 rounded-lg px-3 py-2">
-                  <File className="w-4 h-4 text-primary-600" />
-                  <span className="text-sm font-medium">{doc.name}</span>
-                  <span className="text-xs text-neutral-500">({(doc.size / 1024).toFixed(1)}KB)</span>
-                  {doc.status === 'completed' && (
-                    <span className="text-xs bg-primary-100 text-primary-700 px-2 py-1 rounded">
-                      Uploaded
-                    </span>
-                  )}
-                  {doc.status === 'uploading' && (
-                    <span className="text-xs bg-yellow-100 text-yellow-700 px-2 py-1 rounded">
-                      Uploading...
-                    </span>
-                  )}
-                  {doc.status === 'error' && (
-                    <span className="text-xs bg-red-100 text-red-700 px-2 py-1 rounded">
-                      Error
-                    </span>
-                  )}
-                  <button
-                    onClick={() => removeDocument(doc.id)}
-                    className="text-neutral-400 hover:text-neutral-600"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-          {/* Quick Actions Sidebar */}
-          <div className="lg:col-span-1">
-            <div className="bg-white rounded-xl border border-neutral-200 p-6 sticky top-6">
-              <h3 className="font-semibold text-neutral-900 mb-4">Quick Actions</h3>
-              
-              {/* Category Filter */}
-              <div className="flex flex-wrap gap-1 mb-4">
-                {['all', 'search', 'analysis', 'outreach', 'reports'].map((category) => (
-                  <button
-                    key={category}
-                    onClick={() => setActiveCategory(category)}
-                    className={`px-3 py-1 text-xs rounded-full transition-colors ${
-                      activeCategory === category
-                        ? 'bg-primary-600 text-white'
-                        : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
-                    }`}
-                  >
-                    {category}
-                  </button>
-                ))}
-              </div>
-              
-              <div className="space-y-3">
-                {filteredActions.map((action) => (
-                  <button
-                    key={action.id}
-                    onClick={() => handleQuickAction(action)}
-                    className="w-full text-left p-3 rounded-lg border border-neutral-200 hover:border-primary-300 hover:bg-primary-50 transition-colors group"
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="text-primary-600 group-hover:text-primary-700">
-                        {action.icon}
-                      </div>
-                      <div>
-                        <div className="font-medium text-neutral-900 text-sm">{action.title}</div>
-                        <div className="text-xs text-neutral-600 mt-1">{action.description}</div>
-                      </div>
-                    </div>
-                  </button>
-                ))}
+            <h1 className="text-xl md:text-2xl font-normal text-neutral-700 mb-6">What's on the agenda today?</h1>
+            <div className="w-full max-w-3xl">
+              <div className="relative flex items-center gap-2 bg-white border border-neutral-300 rounded-full px-3 py-2 shadow-sm">
+                {renderUploadChips()}
+                <button
+                  className="h-10 w-10 flex items-center justify-center rounded-full hover:bg-neutral-50"
+                  onClick={() => (document.getElementById('ai-file-picker-idle') as HTMLInputElement)?.click()}
+                  title="Attach documents"
+                >
+                  <Plus className="w-5 h-5 text-neutral-700" />
+                </button>
+                <input id="ai-file-picker-idle" type="file" multiple hidden accept=".pdf,.doc,.docx,.txt" onChange={(e)=>{ const files = Array.from(e.target.files || []); if(files.length){ onDrop(files as any);} (e.target as HTMLInputElement).value=''; }} />
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={inputValue}
+                  onChange={(e) => setInputValue(e.target.value)}
+                  onKeyPress={(e)=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); handleSendMessage(inputValue); } }}
+                  placeholder="Ask anything"
+                  className="flex-1 px-3 py-3 outline-none text-neutral-900 placeholder-neutral-500 bg-transparent"
+                />
+                <button className="h-10 w-10 flex items-center justify-center rounded-full hover:bg-neutral-50" title="Voice">
+                  <Mic className="w-5 h-5 text-neutral-700" />
+                </button>
+                <button className="h-10 w-10 flex items-center justify-center rounded-full hover:bg-neutral-50" title="Transcribe">
+                  <AudioLines className="w-5 h-5 text-neutral-700" />
+                </button>
               </div>
             </div>
           </div>
-
-          {/* Chat Interface */}
-          <div className="lg:col-span-3">
-            <div className="bg-white rounded-xl border border-neutral-200 h-[700px] flex flex-col">
+        ) : (
+        <div className="grid grid-cols-1">
+          {/* Chat Interface only */}
+          <div className="col-span-1">
+            <div className="flex flex-col items-center">
               {/* Messages */}
-              <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              <div className="p-6 space-y-8 max-w-3xl w-full mx-auto pb-48">
                 {messages.map((message) => (
                   <div
                     key={message.id}
                     className={`flex gap-3 ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}
                   >
                     {(message.type === 'assistant' || message.type === 'system') && (
-                      <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
-                        message.type === 'system' ? 'bg-amber-100' : 'bg-primary-100'
-                      }`}>
+                      <div className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0">
                         {message.type === 'system' ? (
                           <AlertCircle className="w-4 h-4 text-amber-600" />
                         ) : (
@@ -520,22 +854,24 @@ export default function AICopilotPage() {
                             alt="Emineon Logo" 
                             width={16} 
                             height={16} 
-                            className="w-4 h-4 object-contain"
+                            className="w-4 h-4 object-contain opacity-70"
                           />
                         )}
                       </div>
                     )}
                     <div
-                      className={`max-w-[85%] rounded-xl px-4 py-3 ${
+                      className={`max-w-[85%] ${
                         message.type === 'user'
-                          ? 'bg-primary-600 text-white'
-                          : message.type === 'system'
-                          ? 'bg-amber-50 text-amber-900 border border-amber-200'
-                          : 'bg-neutral-100 text-neutral-900'
-                      }`}
+                          ? 'rounded-2xl px-4 py-3 bg-primary-600 text-white shadow-sm'
+                          : 'px-0 py-0 bg-transparent text-neutral-900'
+                      } ${message.type === 'system' ? 'text-amber-700' : ''}`}
                     >
-                      <div className="whitespace-pre-wrap text-sm leading-relaxed">
-                        {message.content}
+                      <div className="prose prose-sm max-w-none text-sm leading-relaxed">
+                        {message.type === 'assistant' || message.type === 'system' ? (
+                          <div dangerouslySetInnerHTML={{ __html: mdToHtml(message.content) }} />
+                        ) : (
+                          <div className="whitespace-pre-wrap">{message.content}</div>
+                        )}
                       </div>
                       
                       {/* Show attachments */}
@@ -549,22 +885,16 @@ export default function AICopilotPage() {
                           ))}
                         </div>
                       )}
-                      
-                      <div
-                        className={`text-xs mt-2 ${
-                          message.type === 'user' 
-                            ? 'text-primary-100' 
-                            : message.type === 'system'
-                            ? 'text-amber-600'
-                            : 'text-neutral-500'
-                        }`}
-                      >
-                        {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </div>
+                      {message.type !== 'user' && (
+                        <div className="text-[11px] mt-2 text-neutral-400">
+                          {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                      )}
                     </div>
+                    {/* No timestamp under user messages */}
                     {message.type === 'user' && (
-                      <div className="w-8 h-8 bg-neutral-200 rounded-full flex items-center justify-center flex-shrink-0">
-                        <User className="w-4 h-4 text-neutral-600" />
+                      <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0">
+                        <User className="w-4 h-4 text-neutral-400" />
                       </div>
                     )}
                   </div>
@@ -572,7 +902,7 @@ export default function AICopilotPage() {
                 
                 {isLoading && (
                   <div className="flex gap-3 justify-start">
-                    <div className="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center flex-shrink-0">
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 bg-white ring-2 ring-primary-300 shadow-[0_0_20px_rgba(37,99,235,0.35)] animate-pulse">
                       <Image 
                         src="https://res.cloudinary.com/emineon/image/upload/v1749926503/Emineon_logo_tree_k8n5vj.png" 
                         alt="Emineon Logo" 
@@ -581,7 +911,7 @@ export default function AICopilotPage() {
                         className="w-4 h-4 object-contain"
                       />
                     </div>
-                    <div className="bg-neutral-100 rounded-xl px-4 py-3">
+                    <div className="rounded-xl px-0 py-0">
                       <div className="flex items-center gap-2">
                         <div className="w-2 h-2 bg-neutral-400 rounded-full animate-bounce"></div>
                         <div className="w-2 h-2 bg-neutral-400 rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
@@ -594,34 +924,63 @@ export default function AICopilotPage() {
               </div>
 
               {/* Input */}
-              <div className="border-t border-neutral-200 p-4">
-                <div className="flex gap-3">
-                  <input
-                    ref={inputRef}
-                    type="text"
-                    value={inputValue}
-                    onChange={(e) => setInputValue(e.target.value)}
-                    onKeyPress={handleKeyPress}
-                    placeholder="Ask about candidates, upload documents, or request analysis..."
-                    className="flex-1 px-4 py-3 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                    disabled={isLoading}
-                  />
-                  <Button
-                    onClick={() => handleSendMessage(inputValue)}
-                    disabled={(!inputValue.trim() && uploadedDocuments.length === 0) || isLoading}
-                    className="px-4 py-3"
+              <div className="fixed bottom-0 left-0 right-0 z-30 bg-neutral-50/60 backdrop-blur supports-[backdrop-filter]:bg-neutral-50/50 px-4 sm:px-6 lg:px-8 py-4">
+                <div className="max-w-3xl mx-auto" onDragOver={(e)=>{e.preventDefault();}} onDrop={(e)=>{e.preventDefault(); const files = Array.from(e.dataTransfer.files||[]); if(files.length){ /* rely on global drop to avoid double */ } }}>
+                  <div
+                    className="relative flex items-center gap-2 bg-white border border-neutral-300 rounded-full px-3 py-2 shadow-sm"
+                    onDragOver={(e)=>{ e.preventDefault(); }}
+                    onDrop={(e)=>{ e.preventDefault(); const files = Array.from(e.dataTransfer.files||[]); if(files.length){ /* rely on global drop to avoid double */ } }}
                   >
-                    <Send className="w-4 h-4" />
-                  </Button>
-                </div>
-                <div className="text-xs text-neutral-500 mt-2 flex items-center justify-between">
-                  <span>Press Enter to send • Shift+Enter for new line</span>
-                  <span className="text-primary-600">{candidates.length} candidates loaded</span>
+                    {renderUploadChips()}
+                    <button
+                      className="h-10 w-10 flex items-center justify-center rounded-full hover:bg-neutral-50"
+                      title="Attach documents"
+                      onClick={() => (document.getElementById('ai-file-picker') as HTMLInputElement)?.click()}
+                      disabled={isLoading}
+                    >
+                      <Plus className="w-5 h-5 text-neutral-700" />
+                    </button>
+                    <input id="ai-file-picker" type="file" multiple hidden accept=".pdf,.doc,.docx,.txt" onChange={(e)=>{ const files = Array.from(e.target.files || []); if(files.length){ onDrop(files as any);} (e.target as HTMLInputElement).value=''; }} />
+                    <input
+                      ref={inputRef}
+                      type="text"
+                      value={inputValue}
+                      onChange={(e) => setInputValue(e.target.value)}
+                      onKeyPress={handleKeyPress}
+                      placeholder="Ask anything"
+                      className="flex-1 px-3 py-3 outline-none text-neutral-900 placeholder-neutral-500 bg-transparent"
+                      disabled={isLoading}
+                      onDragOver={(e)=>{ e.preventDefault(); }}
+                      onDrop={(e)=>{ e.preventDefault(); const files = Array.from(e.dataTransfer.files||[]); if(files.length){ /* rely on global drop to avoid double */ } }}
+                    />
+                    <button
+                      onClick={() => handleSendMessage(inputValue)}
+                      disabled={(!inputValue.trim() && uploadedDocuments.length === 0) || isLoading}
+                      className="h-10 w-10 flex items-center justify-center rounded-full hover:bg-neutral-50 disabled:text-neutral-400"
+                      title="Send"
+                    >
+                      <Send className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="text-xs text-neutral-500 mt-2 flex items-center justify-start">
+                    <span>Press Enter to send • Shift+Enter for new line</span>
+                  </div>
                 </div>
               </div>
+
+              {showJumpToBottom && (
+                <button
+                  onClick={scrollToBottom}
+                  className="fixed bottom-24 right-1/2 translate-x-1/2 md:right-8 md:translate-x-0 h-10 w-10 rounded-full bg-white shadow-md border border-neutral-200 flex items-center justify-center"
+                  title="Jump to latest"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5 text-neutral-600"><path fillRule="evenodd" d="M11.47 8.47a.75.75 0 011.06 0l7 7a.75.75 0 11-1.06 1.06L12 9.56l-6.47 6.97a.75.75 0 11-1.06-1.06l7-7z" clipRule="evenodd" /></svg>
+                </button>
+              )}
             </div>
           </div>
         </div>
+        )}
       </div>
     </Layout>
   );

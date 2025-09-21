@@ -268,36 +268,36 @@ export function ClientCandidateDrawer({
       <div className="absolute right-0 top-0 h-full w-full max-w-4xl bg-white shadow-large rounded-l-2xl">
         <div className="flex flex-col h-full">
           {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-teal-600 via-primary-600 to-primary-800 rounded-tl-2xl">
+          <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50 rounded-tl-2xl">
             <div className="flex items-center space-x-4">
-              <div className="h-16 w-16 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center text-white text-xl font-bold shadow-medium">
+              <div className="h-16 w-16 rounded-full bg-[#0A2F5A]/10 flex items-center justify-center text-[#0A2F5A] text-xl font-bold shadow-medium">
                 {candidate.name.split(' ').map(n => n[0]).join('')}
               </div>
               <div>
-                <h2 className="text-xl font-bold text-white">{candidate.name}</h2>
-                <p className="text-sm text-blue-100">{candidate.currentRole}</p>
-                <div className="flex items-center space-x-4 mt-1 text-sm text-white/90">
+                <h2 className="text-xl font-bold text-gray-900">{candidate.name}</h2>
+                <p className="text-sm text-gray-600">{candidate.currentRole}</p>
+                <div className="flex items-center space-x-4 mt-1 text-sm text-gray-700">
                   <div className="flex items-center space-x-1">
-                    <MapPin className="h-4 w-4" />
+                    <MapPin className="h-4 w-4 text-gray-500" />
                     <span>{candidate.location}</span>
                   </div>
                   <div className="flex items-center space-x-1">
-                    <Briefcase className="h-4 w-4" />
+                    <Briefcase className="h-4 w-4 text-gray-500" />
                     <span>{candidate.experience}</span>
                   </div>
                 </div>
               </div>
             </div>
             <div className="flex items-center space-x-3">
-              <div className="text-center p-3 bg-white/20 backdrop-blur-sm rounded-xl shadow-medium">
-                <div className={`text-2xl font-bold text-white`}>
+              <div className="text-center p-3 bg-white rounded-xl shadow-medium border border-gray-200">
+                <div className={`text-2xl font-bold text-gray-900`}>
                   {candidate.fit.overall}%
                 </div>
-                <div className="text-xs text-white/80">Overall Fit</div>
+                <div className="text-xs text-gray-600">Overall Fit</div>
               </div>
               <button
                 onClick={onClose}
-                className="p-2 text-white/80 hover:text-white transition-colors rounded-lg hover:bg-white/10 backdrop-blur-sm"
+                className="p-2 text-gray-600 hover:text-gray-800 transition-colors rounded-lg hover:bg-gray-100"
               >
                 <X className="h-5 w-5" />
               </button>

@@ -159,37 +159,23 @@ docker push your-account.dkr.ecr.us-east-1.amazonaws.com/emineon-ats:latest
 
 ## 🗄️ DATABASE SETUP
 
-### Production Database Options
+### Production Database Options (PostgreSQL)
 
-#### 1. **Neon (PostgreSQL) - RECOMMENDED**
-- Free tier: 3GB storage
-- Automatic scaling
-- Built-in connection pooling
+- Managed: Railway, AWS RDS, GCP Cloud SQL, Azure Database for PostgreSQL, Supabase
+- Self-hosted: Any PostgreSQL 14+
 
-```bash
-# Connect to Neon
-npm install @neondatabase/serverless
-
-# Update DATABASE_URL in environment
-DATABASE_URL=postgresql://username:password@host/database?sslmode=require
+Use standard PostgreSQL URLs in environment:
+```env
+DATABASE_URL=postgresql://username:password@host:5432/database
+DIRECT_DATABASE_URL=postgresql://username:password@host:5432/database
 ```
-
-#### 2. **PlanetScale (MySQL)**
-- Free tier: 1 database
-- Automatic scaling
-- Branch-based development
-
-#### 3. **Supabase (PostgreSQL)**
-- Free tier: 500MB storage
-- Built-in authentication
-- Real-time subscriptions
 
 ### Database Migration
 ```bash
 # Generate Prisma client
 npx prisma generate
 
-# Deploy migrations to production
+# Deploy schema to production
 npx prisma db push
 
 # Seed database (optional)

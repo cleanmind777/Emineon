@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { prisma } from '@/lib/prisma';
 export const runtime = 'nodejs';
 
 // Minimal worker endpoint for Vercel Queues development (local polling)
@@ -14,7 +15,9 @@ export async function POST(req: NextRequest) {
 
     for (const record of records) {
       const { type, payload } = record.body || {};
+      const jobId = payload?.jobId as string | undefined;
       try {
+        if (jobId) await prisma.aIJob.update({ where: { id: jobId }, data: { status: 'in_progress', progress: { percentage: 5, message: 'Started' } } });
         switch (type) {
           case 'generate_pdf': {
             // Call HTTP endpoint to avoid tight coupling
@@ -29,8 +32,10 @@ export async function POST(req: NextRequest) {
           default:
             console.warn('Unknown queue job type:', type);
         }
+        if (jobId) await prisma.aIJob.update({ where: { id: jobId }, data: { status: 'completed', progress: { percentage: 100, message: 'Done' } } });
       } catch (e) {
         console.error('Queue job failed', type, e);
+        if (jobId) await prisma.aIJob.update({ where: { id: jobId }, data: { status: 'failed', error: String(e) } });
       }
     }
 

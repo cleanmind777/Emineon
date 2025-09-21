@@ -23,40 +23,40 @@ export function useAlgoliaCandidates() {
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [hasSearchQuery, setHasSearchQuery] = useState(false);
 
-  // Load all candidates from Algolia on mount
-  useEffect(() => {
-    const loadAllCandidates = async () => {
-      setIsLoading(true);
-      setError(null);
+  const loadAllCandidates = async () => {
+    setIsLoading(true);
+    setError(null);
 
-      try {
-        // LOAD FROM DATABASE API ONLY (primary data source with correct ratings)
-        console.log('🔄 Loading candidates from DATABASE API...');
-        const apiResponse = await fetch('/api/candidates', {
-          headers: {
-            'Content-Type': 'application/json',
-          }
-        });
-
-        if (apiResponse.ok) {
-          const apiData = await apiResponse.json();
-          if (apiData.success) {
-            console.log('✅ Loaded candidates from DATABASE:', apiData.data.length);
-            setCandidates(apiData.data);
-          } else {
-            setError(apiData.error || 'Failed to load candidates');
-          }
-        } else {
-          setError('Failed to load candidates from database');
+    try {
+      // LOAD FROM DATABASE API ONLY (primary data source with correct ratings)
+      console.log('🔄 Loading candidates from DATABASE API...');
+      const apiResponse = await fetch('/api/candidates', {
+        headers: {
+          'Content-Type': 'application/json',
         }
-      } catch (err) {
-        console.error('Error loading candidates:', err);
-        setError(err instanceof Error ? err.message : 'Failed to load candidates');
-      } finally {
-        setIsLoading(false);
-      }
-    };
+      });
 
+      if (apiResponse.ok) {
+        const apiData = await apiResponse.json();
+        if (apiData.success) {
+          console.log('✅ Loaded candidates from DATABASE:', apiData.data.length);
+          setCandidates(apiData.data);
+        } else {
+          setError(apiData.error || 'Failed to load candidates');
+        }
+      } else {
+        setError('Failed to load candidates from database');
+      }
+    } catch (err) {
+      console.error('Error loading candidates:', err);
+      setError(err instanceof Error ? err.message : 'Failed to load candidates');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Load all candidates on mount
+  useEffect(() => {
     loadAllCandidates();
   }, []); // Load once on mount from DATABASE
 
@@ -77,5 +77,6 @@ export function useAlgoliaCandidates() {
     hasSearchQuery,
     totalCandidates: candidates.length,
     searchResultsCount: searchResults.length,
+    reload: loadAllCandidates,
   };
 }

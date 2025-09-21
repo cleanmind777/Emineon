@@ -44,21 +44,56 @@ export async function GET(request: NextRequest) {
       where.department = department;
     }
 
-    const jobs = await prisma.job.findMany({
-      where,
-      include: {
-        client: { select: { id: true, name: true, logoUrl: true } },
-        applications: true,
-        _count: {
-          select: {
-            applications: true,
-          }
-        }
-      },
-      orderBy: { createdAt: 'desc' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
+    // Try selecting close fields first; if DB lacks columns, fallback without them
+    const selectBase = {
+      id: true,
+      title: true,
+      description: true,
+      department: true,
+      location: true,
+      status: true,
+      salaryMin: true,
+      salaryMax: true,
+      salaryCurrency: true,
+      experienceLevel: true,
+      benefits: true,
+      requirements: true,
+      responsibilities: true,
+      isRemote: true,
+      publicToken: true,
+      employmentType: true,
+      projectId: true,
+      publishedAt: true,
+      expiresAt: true,
+      createdAt: true,
+      updatedAt: true,
+      pipelineStages: true,
+      slaDeadline: true,
+      slaDays: true,
+      client: { select: { id: true, name: true, logoUrl: true } },
+      applications: { select: { id: true, candidateId: true, status: true, createdAt: true } },
+      _count: { select: { applications: true } },
+    } as const;
+
+    let jobs: any[];
+    try {
+      jobs = await prisma.job.findMany({
+        where,
+        select: { ...selectBase, closeOutcome: true, closeReason: true, closedAt: true } as any,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      });
+    } catch (e: any) {
+      console.warn('Jobs list without close fields fallback due to DB mismatch:', e?.code || e?.message);
+      jobs = await prisma.job.findMany({
+        where,
+        select: selectBase as any,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      });
+    }
 
     const total = await prisma.job.count({ where });
 
@@ -100,7 +135,7 @@ const createJobSchema = z.object({
   languages: z.array(z.string()).default([]),
   department: z.string().optional(),
   priority: z.enum(['low', 'medium', 'high']).default('medium'),
-  owner: z.string().min(1, 'Job owner is required'),
+  owner: z.string().optional(), // Not in DB schema, ignore for now
   requirements: z.array(z.string()).optional(),
   responsibilities: z.array(z.string()).optional(),
   benefits: z.array(z.string()).optional(),
@@ -108,7 +143,7 @@ const createJobSchema = z.object({
   projectId: z.string().optional(),
   
   // Pipeline and SLA fields
-  pipelineStages: z.array(z.string()).default(['Sourced', 'Screened', 'Interviewing', 'Offer', 'Hired']),
+  pipelineStages: z.array(z.string()).default(['Sourced', 'Screened', 'Interviewed', 'Offer', 'Hired']),
   slaDays: z.number().optional().default(10),
 });
 
@@ -218,7 +253,7 @@ export async function POST(request: NextRequest) {
     } catch {}
 
     return NextResponse.json(job, { status: 201 });
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error creating job:', error);
     
     if (error instanceof z.ZodError) {
@@ -228,9 +263,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json(
-      { error: 'Internal server error', details: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
-    );
+    // Return richer diagnostics in development
+    const body: any = {
+      error: 'Internal server error',
+      details: error?.message || 'Unknown error',
+      code: error?.code,
+    };
+    if (process.env.NODE_ENV === 'development') {
+      body.stack = error?.stack;
+      body.meta = error?.meta;
+    }
+    return NextResponse.json(body, { status: 500 });
   }
 } 

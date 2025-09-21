@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
 import { auth } from '@clerk/nextjs/server';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
 
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 });
 
-const prisma = new PrismaClient();
 
 export async function POST(request: NextRequest) {
   try {
@@ -74,7 +73,7 @@ export async function POST(request: NextRequest) {
       jobs = await listLatestJobs(3);
     }
 
-    const systemPrompt = `You are an AI assistant for Emineon ATS (Applicant Tracking System). You have access to real data and can search the database.
+    const systemPrompt = `You are an AI assistant for Emineon. You have access to real data and can search the database.
 
 Current database context:
 - Total candidates: ${candidateCount}
@@ -107,26 +106,18 @@ Provide detailed, actionable insights based on real data when available. If you 
 
     // If there are file IDs, include them in the user message
     if (fileIds && fileIds.length > 0) {
+      const safeFileIds = (fileIds as string[]).filter(f => typeof f === 'string' && f.length > 0);
       const userContent: any[] = [];
-      
+
       // Add file inputs
-      fileIds.forEach((fileId: string) => {
-        userContent.push({
-          type: 'input_file',
-          file_id: fileId
-        });
-      });
-      
-      // Add text input
-      userContent.push({
-        type: 'input_text',
-        text: message
+      safeFileIds.forEach((fileId: string) => {
+        userContent.push({ type: 'input_file', file_id: fileId });
       });
 
-      messages.push({
-        role: 'user',
-        content: userContent
-      });
+      // Add text input
+      userContent.push({ type: 'input_text', text: message });
+
+      messages.push({ role: 'user', content: userContent });
     } else {
       // Regular text message
       messages.push({
@@ -135,11 +126,44 @@ Provide detailed, actionable insights based on real data when available. If you 
       });
     }
 
+    // Quick intent router for candidates/jobs and unified search
+    const intent = message.toLowerCase();
+    try {
+      if (/^search\b|\bfind\b/.test(intent)) {
+        const res = await fetch(`${baseUrl}/api/copilot/tools`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tool: 'searchCandidatesAndJobs', input: { q: message, limit: 10 } }),
+        });
+        if (res.ok) {
+          const js = await res.json();
+          if (js.success) {
+            const { candidates, jobs } = js.result || {};
+            const parts: string[] = [];
+            if (Array.isArray(candidates) && candidates.length) {
+              parts.push(`**Candidates (${candidates.length})**`);
+              parts.push(...candidates.slice(0, 10).map((c: any, i: number) => `${i + 1}. **${c.name}** — ${c.currentTitle || ''}`));
+            }
+            if (Array.isArray(jobs) && jobs.length) {
+              parts.push(`\n**Jobs (${jobs.length})**`);
+              parts.push(...jobs.slice(0, 10).map((j: any, i: number) => `${i + 1}. **${j.title}** — ${j.location || 'Remote'} [${j.status}]`));
+            }
+            if (parts.length) {
+              return NextResponse.json({ message: parts.join('\n') });
+            }
+          }
+        }
+      }
+    } catch {}
+
     // Use the responses API if we have files, otherwise use chat completions
     if (fileIds && fileIds.length > 0) {
       const response = await openai.responses.create({
         model: 'gpt-4o',
-        input: messages.slice(1), // Remove system message for responses API
+        input: [
+          { role: 'system', content: [{ type: 'input_text', text: systemPrompt }] },
+          messages.find((m) => m.role === 'user') as any,
+        ],
       });
 
       return NextResponse.json({
@@ -168,7 +192,7 @@ Provide detailed, actionable insights based on real data when available. If you 
     // Handle specific OpenAI errors
     if (error.status === 400) {
       return NextResponse.json(
-        { error: 'Invalid request or file format' },
+        { error: error?.message || error?.error?.message || 'Invalid request or file format' },
         { status: 400 }
       );
     } else if (error.status === 404) {

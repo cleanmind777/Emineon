@@ -16,6 +16,9 @@ model Candidate {
   email                 String            @unique
   createdAt             DateTime          @default(now())
   archived              Boolean           @default(false)
+  // Personal details
+  dateOfBirth           DateTime?
+  address               String?
   availableFrom         DateTime?
   certifications        String[]
   companies             Json?
@@ -55,6 +58,9 @@ model Candidate {
   softSkills            String[]
   source                String?
   spokenLanguages       String[]
+  // Mobility preferences
+  mobilityCountries     String[]          @default([])
+  mobilityCities        String[]          @default([])
   status                CandidateStatus   @default(NEW)
   summary               String?
   tags                  String[]
@@ -112,6 +118,42 @@ model Candidate {
   @@index([currentTitle])
 }
 
+/// AI job persistence for queue-backed processing
+model AIJob {
+  id         String   @id @default(cuid())
+  type       String
+  status     String   // pending | in_progress | completed | failed
+  progress   Json?
+  payload    Json?
+  result     Json?
+  error      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("ai_jobs")
+  @@index([status, createdAt])
+  @@index([type, createdAt])
+}
+
+/// Copilot tool execution audit and idempotency registry
+model CopilotAudit {
+  id             String   @id @default(cuid())
+  tool           String
+  userId         String
+  role           String?
+  input          Json
+  result         Json?
+  status         String   // accepted | rejected | completed | failed
+  error          String?
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("copilot_audit")
+  @@index([tool])
+  @@index([userId])
+}
+
 model Job {
   id                 String               @id @default(cuid())
   title              String
@@ -120,6 +162,10 @@ model Job {
   location           String
   language           Language             @default(EN)
   status             JobStatus            @default(DRAFT)
+  // Close-out fields
+  closeOutcome       JobCloseOutcome?
+  closeReason        String?
+  closedAt           DateTime?
   salaryMin          Int?
   salaryMax          Int?
   salaryCurrency     String?              @default("USD")
@@ -582,6 +628,11 @@ enum JobStatus {
   PAUSED
   CLOSED
   ARCHIVED
+}
+
+enum JobCloseOutcome {
+  WON
+  LOST
 }
 
 enum ApplicationStatus {
@@ -1505,4 +1556,18 @@ model SearchDocument {
   @@unique([sourceType, sourceId])
   @@index([sourceType, sourceId])
   @@map("search_documents")
+}
+
+/// Transactional outbox for search index sync
+model SyncOutbox {
+  id           BigInt    @id @default(autoincrement()) @db.BigInt
+  entityType   String
+  entityId     String
+  op           String
+  payload      Json
+  createdAt    DateTime  @default(now())
+  processedAt  DateTime?
+
+  @@map("sync_outbox")
+  @@index([processedAt, createdAt])
 }

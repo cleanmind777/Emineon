@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
+import Image from 'next/image';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useUser, useAuth } from '@clerk/nextjs';
 import { Layout } from '@/components/layout/Layout';
@@ -112,6 +113,12 @@ export default function JobDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [showCloseModal, setShowCloseModal] = useState(false);
+  const [closeOutcome, setCloseOutcome] = useState<'WON'|'LOST'|' '>(' ' as any);
+  const [closeReason, setCloseReason] = useState('');
+  const [closeNotes, setCloseNotes] = useState('');
+  const winReasons = ['Candidate Hired', 'Best Value', 'Strong Cultural Fit', 'Met Timeline', 'Excellent Skills Match'];
+  const lossReasons = ['Position Cancelled', 'Lost to Competitor', 'Budget Constraints', 'Timeline Missed', 'Profile Mismatch'];
 
   // Candidate management modals
   const [showAddExistingModal, setShowAddExistingModal] = useState(false);
@@ -126,6 +133,86 @@ export default function JobDetailPage() {
   const [autoTriggeredMatching, setAutoTriggeredMatching] = useState(false);
   const [matchingByCandidate, setMatchingByCandidate] = useState<Record<string, { score: number; reasoning?: string; keyMatches?: string[]; gaps?: string[]; recommendations?: string[] }>>({});
   const [expandedInsights, setExpandedInsights] = useState<Set<string>>(new Set());
+  const [candidateViewMode, setCandidateViewMode] = useState<'cards'|'table'>('cards');
+  // Table prefs for candidates view
+  const [visibleColumns, setVisibleColumns] = useState<string[]>(['name','currentRole','currentLocation','email','phone','rating']);
+  const allColumns: { key: string; label: string }[] = [
+    { key: 'name', label: 'Name' },
+    { key: 'currentRole', label: 'Current Role' },
+    { key: 'currentLocation', label: 'Location' },
+    { key: 'email', label: 'Email' },
+    { key: 'phone', label: 'Phone' },
+    { key: 'rating', label: 'Rating' },
+    { key: 'availability', label: 'Availability' },
+    { key: 'source', label: 'Source' },
+    { key: 'experience', label: 'Experience' },
+    { key: 'lastInteraction', label: 'Last Interaction' },
+  ];
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
+  const [resizing, setResizing] = useState<{ key: string; startX: number; startWidth: number } | null>(null);
+  const [showColumnMenu, setShowColumnMenu] = useState(false);
+  const [isReordering, setIsReordering] = useState(false);
+  const PREFS_KEY = (jobId ? `job:${jobId}:candidatesTablePrefs:v1` : 'job:candidatesTablePrefs:v1');
+
+  useEffect(() => {
+    // load prefs
+    try {
+      const raw = localStorage.getItem(PREFS_KEY);
+      if (raw) {
+        const prefs = JSON.parse(raw);
+        if (Array.isArray(prefs.visibleColumns) && prefs.visibleColumns.length > 0) setVisibleColumns(prefs.visibleColumns);
+        if (prefs.columnWidths) setColumnWidths(prefs.columnWidths);
+      }
+    } catch {}
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobId]);
+
+  useEffect(() => {
+    // persist prefs (debounced-ish)
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ visibleColumns, columnWidths }));
+    } catch {}
+  }, [PREFS_KEY, visibleColumns, columnWidths]);
+
+  useEffect(() => {
+    // init default widths
+    setColumnWidths(prev => {
+      const next = { ...prev } as Record<string, number>;
+      visibleColumns.forEach((k) => { if (next[k] == null) next[k] = 160; });
+      return next;
+    });
+  }, [visibleColumns]);
+
+  const startResize = (key: string, e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault(); e.stopPropagation();
+    const startX = e.clientX; const startWidth = columnWidths[key] ?? 160;
+    setResizing({ key, startX, startWidth });
+  };
+  useEffect(() => {
+    if (!resizing) return;
+    const onMove = (e: MouseEvent) => {
+      const delta = e.clientX - resizing.startX;
+      const newWidth = Math.max(80, Math.min(600, resizing.startWidth + delta));
+      setColumnWidths(prev => ({ ...prev, [resizing.key]: newWidth }));
+    };
+    const onUp = () => setResizing(null);
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+    return () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); };
+  }, [resizing]);
+
+  const onDragStartCol = (index: number) => (e: React.DragEvent<HTMLDivElement>) => {
+    e.dataTransfer.setData('text/plain', String(index)); setIsReordering(true);
+  };
+  const onDropCol = (toIndex: number) => (e: React.DragEvent<HTMLDivElement>) => {
+    const fromIndex = parseInt(e.dataTransfer.getData('text/plain'));
+    if (isNaN(fromIndex)) return;
+    const newCols = [...visibleColumns];
+    const [moved] = newCols.splice(fromIndex, 1);
+    newCols.splice(toIndex, 0, moved);
+    setVisibleColumns(newCols); setIsReordering(false);
+  };
+  const onDragOverCol = (e: React.DragEvent<HTMLDivElement>) => e.preventDefault();
 
   // AI Matching function
   const handleAIMatching = async () => {
@@ -188,8 +275,8 @@ export default function JobDetailPage() {
   useEffect(() => {
     const tab = searchParams?.get('tab');
     const ai = searchParams?.get('ai');
-    if (tab === 'matching' && activeTab !== 'matching') {
-      setActiveTab('matching');
+    if (tab === 'matching') {
+      setActiveTab('candidates');
     }
     if (tab === 'matching' && ai && !autoTriggeredMatching && job) {
       setAutoTriggeredMatching(true);
@@ -240,13 +327,12 @@ export default function JobDetailPage() {
   // Wait for Clerk to be fully loaded before making API calls
   const isFullyLoaded = userLoaded && authLoaded;
 
-  // Pipeline stages from job data or fallback
+  // Pipeline stages: hard-programmed across all jobs
   const getStageColor = (stageName: string, index: number) => {
     const stageColorMap: Record<string, string> = {
       'sourced': 'bg-gray-100',
       'screened': 'bg-blue-100',
-      'interviewing': 'bg-yellow-100',
-      'submitted': 'bg-purple-100',
+      'interview': 'bg-yellow-100',
       'offer': 'bg-orange-100',
       'hired': 'bg-green-100',
       'phone': 'bg-blue-100',
@@ -264,20 +350,33 @@ export default function JobDetailPage() {
     return defaultColors[index % defaultColors.length];
   };
 
-  const pipelineStages = job?.pipelineStages?.map((stageName: string, index: number) => ({
-    id: stageName.toLowerCase().replace(/\s+/g, '-'),
-    name: stageName,
-    color: getStageColor(stageName, index),
-    count: candidates.filter(c => c.stage === stageName.toLowerCase().replace(/\s+/g, '-')).length,
-    description: `${stageName} stage`
-  })) || [
-    { id: 'sourced', name: 'Sourced', color: 'bg-gray-100', count: 0, description: 'Initial candidates identified' },
-    { id: 'screened', name: 'Screened', color: 'bg-blue-100', count: 0, description: 'Phone/video screening completed' },
-    { id: 'interviewing', name: 'Interviewing', color: 'bg-yellow-100', count: 0, description: 'Technical interviews in progress' },
-    { id: 'submitted', name: 'Submitted', color: 'bg-purple-100', count: 0, description: 'Submitted to client' },
-    { id: 'offer', name: 'Offer', color: 'bg-orange-100', count: 0, description: 'Offer extended' },
-    { id: 'hired', name: 'Hired', color: 'bg-green-100', count: 0, description: 'Successfully hired' }
-  ];
+  const stageAlias: Record<string, string> = {
+    'applied': 'sourced',
+    'screening': 'screened',
+    'interviewing': 'interview',
+    'submitted': 'interview',
+  };
+
+  const canonicalizeStage = (s: string) => stageAlias[s] || s;
+
+  const canonicalCandidates = candidates.map((c) => ({
+    ...c,
+    stage: canonicalizeStage((c.stage || '').toLowerCase()),
+  }));
+
+  const pipelineStages = [
+    { id: 'sourced', name: 'Sourced' },
+    { id: 'screened', name: 'Screened' },
+    { id: 'interview', name: 'Interviewed' },
+    { id: 'offer', name: 'Offer' },
+    { id: 'hired', name: 'Hired' },
+  ].map((s, index) => ({
+    id: s.id,
+    name: s.name,
+    color: getStageColor(s.id, index),
+    count: canonicalCandidates.filter((c) => c.stage === s.id).length,
+    description: `${s.name} stage`,
+  }));
 
   // Fetch real job data when authentication is ready
   useEffect(() => {
@@ -406,8 +505,8 @@ export default function JobDetailPage() {
             switch (key) {
               case 'PENDING': return 'sourced';
               case 'REVIEWING': return 'screened';
-              case 'INTERVIEW_SCHEDULED': return 'interviewing';
-              case 'INTERVIEWED': return 'submitted';
+              case 'INTERVIEW_SCHEDULED': return 'interview';
+              case 'INTERVIEWED': return 'interview';
               case 'OFFER_EXTENDED': return 'offer';
               case 'HIRED': return 'hired';
               case 'REJECTED':
@@ -481,7 +580,7 @@ export default function JobDetailPage() {
       email: candidate.email || '',
       phone: candidate.phone || '',
       currentLocation: candidate.currentLocation || '',
-      stage: 'sourced',
+      stage: (candidate as any).stage || 'sourced',
       rating: 4.0,
       lastInteraction: new Date().toISOString(),
       availability: 'Available',
@@ -498,7 +597,7 @@ export default function JobDetailPage() {
     (async () => {
       try {
         const token = await getToken();
-        const res = await fetch(`/api/jobs/${jobId}`, { headers: { 'Authorization': `Bearer ${token}` } });
+        const res = await fetch(`/api/jobs/${jobId}`, { headers: { 'Authorization': `Bearer ${token}` }, cache: 'no-store' as RequestCache });
         if (res.ok) {
           const jobData = await res.json();
           const transformedCandidates: Candidate[] = (jobData.applications || []).map((app: any) => ({
@@ -513,8 +612,8 @@ export default function JobDetailPage() {
               switch (key) {
                 case 'PENDING': return 'sourced';
                 case 'REVIEWING': return 'screened';
-                case 'INTERVIEW_SCHEDULED': return 'interviewing';
-                case 'INTERVIEWED': return 'submitted';
+                case 'INTERVIEW_SCHEDULED': return 'interview';
+                case 'INTERVIEWED': return 'interview';
                 case 'OFFER_EXTENDED': return 'offer';
                 case 'HIRED': return 'hired';
                 default: return 'sourced';
@@ -604,7 +703,7 @@ export default function JobDetailPage() {
       email: newCandidate.email || '',
       phone: newCandidate.phone || '',
       currentLocation: newCandidate.currentLocation || '',
-      stage: 'sourced', // Default stage for newly added candidates
+      stage: (newCandidate as any).stage || 'sourced', // Default stage for newly added candidates
       rating: 0,
       lastInteraction: new Date().toISOString(),
       availability: 'Available',
@@ -621,14 +720,65 @@ export default function JobDetailPage() {
       }]
     };
 
-    setCandidates(prev => [...prev, candidateForState]);
+    setCandidates(prev => [candidateForState, ...prev]);
     
     // Update job candidate count
     setJob(prev => prev ? { ...prev, candidates: prev.candidates + 1, applications: prev.applications + 1 } : null);
+
+    // After optimistic add, refetch server state without cache to reconcile
+    (async () => {
+      try {
+        const token = await getToken();
+        const res = await fetch(`/api/jobs/${jobId}`, { headers: { 'Authorization': `Bearer ${token}` }, cache: 'no-store' as RequestCache });
+        if (res.ok) {
+          const jobData = await res.json();
+          const transformedCandidates: Candidate[] = (jobData.applications || []).map((app: any) => ({
+            id: app.candidate?.id,
+            firstName: app.candidate?.firstName,
+            lastName: app.candidate?.lastName,
+            email: app.candidate?.email,
+            phone: app.candidate?.phone || '',
+            currentLocation: app.candidate?.currentLocation || '',
+            stage: ((): string => {
+              const key = (app.status || '').toUpperCase();
+              switch (key) {
+                case 'PENDING': return 'sourced';
+                case 'REVIEWING': return 'screened';
+                case 'INTERVIEW_SCHEDULED': return 'interviewing';
+                case 'INTERVIEWED': return 'submitted';
+                case 'OFFER_EXTENDED': return 'offer';
+                case 'HIRED': return 'hired';
+                default: return 'sourced';
+              }
+            })(),
+            rating: 4.0,
+            avatar: undefined,
+            lastInteraction: app.createdAt ? new Date(app.createdAt).toLocaleDateString() : 'Recently',
+            availability: 'Available',
+            source: 'Application',
+            skills: app.candidate?.technicalSkills || [],
+            experience: app.candidate?.experienceYears ? `${app.candidate?.experienceYears} years` : '—',
+            currentRole: app.candidate?.currentTitle || '—',
+            notes: `Applied for ${jobData.title}`,
+            tags: app.candidate?.technicalSkills?.slice(0,3) || [],
+            resumeUrl: app.candidate?.originalCvUrl || undefined,
+            timeline: [ { date: app.createdAt ? new Date(app.createdAt).toISOString().split('T')[0] : new Date().toISOString().split('T')[0], action: 'Applied to position', type: 'application' } ],
+            name: `${app.candidate?.firstName} ${app.candidate?.lastName}`,
+            title: app.candidate?.currentTitle || '—',
+            location: app.candidate?.currentLocation || '—',
+            matchScore: 85,
+            status: app.candidate?.status || 'ACTIVE'
+          }));
+          setCandidates(transformedCandidates);
+        }
+      } catch {}
+    })();
   };
 
   const handleCandidateCreated = (newCandidate: any) => {
     console.log('New candidate created:', newCandidate);
+    // Ensure the pipeline tab is visible when a candidate is added
+    setActiveTab('pipeline');
     handleCandidateAddedOptimistic(newCandidate);
   };
 
@@ -687,10 +837,10 @@ export default function JobDetailPage() {
   };
 
   const tabs = [
+    { id: 'applications', label: 'Applications', icon: UserPlus },
     { id: 'pipeline', label: 'Pipeline', icon: Users },
     { id: 'overview', label: 'Overview', icon: Eye },
     { id: 'candidates', label: 'Candidates', icon: UserPlus },
-    { id: 'matching', label: 'Matching', icon: Target },
     { id: 'settings', label: 'Settings', icon: Settings }
   ];
 
@@ -721,22 +871,71 @@ export default function JobDetailPage() {
     if (!job) return null;
 
     switch (activeTab) {
+      case 'applications':
+        return (
+          <div className="space-y-6">
+            <PipelineKanban
+              candidates={canonicalCandidates}
+              stages={[
+                { id: 'applied', name: 'Applied', color: 'bg-blue-50', count: candidates.filter(c=> (c as any).applicationStage === 'applied').length },
+                { id: 'long-list', name: 'Long List', color: 'bg-purple-50', count: candidates.filter(c=> (c as any).applicationStage === 'long-list').length },
+                { id: 'short-list', name: 'Short List', color: 'bg-yellow-50', count: candidates.filter(c=> (c as any).applicationStage === 'short-list').length },
+                { id: 'outreach', name: 'Outreach', color: 'bg-orange-50', count: candidates.filter(c=> (c as any).applicationStage === 'outreach').length },
+                { id: 'sourced', name: 'Sourced', color: 'bg-gray-50', count: candidates.filter(c=> (c.stage || '').toLowerCase() === 'sourced').length },
+              ]}
+              onCandidateMove={(id, newStage) => {
+                // Map moves to applicationStage except sourced, which maps to pipeline stage
+                if (newStage === 'sourced') {
+                  handleCandidateMove(id, 'sourced');
+                  return;
+                }
+                setCandidates(prev => prev.map(c => c.id === id ? { ...(c as any), applicationStage: newStage } : c));
+                // TODO: persist applicationStage via API if model supports it
+              }}
+              onCandidateSelect={handleCandidateSelect}
+              onAddCandidate={() => setShowAddExistingModal(true)}
+              onCandidateRemove={handleCandidateRemove}
+              onFileDrop={async (stageId: string, file: File) => {
+                try {
+                  setShowCreateCandidateModal(true);
+                  setTimeout(() => {
+                    document.dispatchEvent(new CustomEvent('emineon:candidate-upload', { detail: { file, stageId, jobId } }));
+                  }, 0);
+                } catch {}
+              }}
+              AddCandidateComponent={() => (
+                <AddCandidateDropdown
+                  onAddExisting={() => setShowAddExistingModal(true)}
+                  onCreateNew={() => setShowCreateCandidateModal(true)}
+                  onFindBestMatches={() => {
+                    setActiveTab('matching');
+                    handleAIMatching();
+                  }}
+                />
+              )}
+            />
+          </div>
+        );
       case 'pipeline':
         return (
           <div className="space-y-6">
-            {/* Pipeline Header - No Add Candidate button here */}
-            <div>
-              <h3 className="text-lg font-semibold text-gray-900">Candidate Pipeline</h3>
-              <p className="text-sm text-gray-600">Manage candidates through your hiring process</p>
-            </div>
+            {/* Pipeline Header removed per request */}
 
           <PipelineKanban 
-            candidates={candidates}
+            candidates={canonicalCandidates}
             stages={pipelineStages}
             onCandidateMove={handleCandidateMove}
             onCandidateSelect={handleCandidateSelect}
               onAddCandidate={() => setShowAddExistingModal(true)}
               onCandidateRemove={handleCandidateRemove}
+              onFileDrop={async (stageId: string, file: File) => {
+                try {
+                  setShowCreateCandidateModal(true);
+                  setTimeout(() => {
+                    document.dispatchEvent(new CustomEvent('emineon:candidate-upload', { detail: { file, stageId, jobId } }));
+                  }, 0);
+                } catch {}
+              }}
             AddCandidateComponent={() => (
               <AddCandidateDropdown
                 onAddExisting={() => setShowAddExistingModal(true)}
@@ -754,21 +953,14 @@ export default function JobDetailPage() {
       case 'candidates':
         return (
           <div className="space-y-6">
-            {/* Candidates List Header */}
+            {/* Candidates Header */}
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-semibold text-gray-900">All Candidates</h3>
                 <p className="text-sm text-gray-600">{candidates.length} candidates in this job</p>
               </div>
               <div className="flex items-center space-x-3">
-                <Button
-                  onClick={() => {
-                    setActiveTab('matching');
-                    handleAIMatching();
-                  }}
-                  disabled={isMatching}
-                  variant="primary"
-                >
+                <Button onClick={handleAIMatching} disabled={isMatching} variant="primary">
                   {isMatching ? (
                     <>
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -781,261 +973,232 @@ export default function JobDetailPage() {
                     </>
                   )}
                 </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setCandidateViewMode(candidateViewMode==='cards'?'table':'cards')}
+                >
+                  {candidateViewMode==='cards' ? 'Table View' : 'Card View'}
+                </Button>
                 <AddCandidateDropdown
                   onAddExisting={() => setShowAddExistingModal(true)}
                   onCreateNew={() => setShowCreateCandidateModal(true)}
-                  onFindBestMatches={() => {
-                    setActiveTab('matching');
-                    handleAIMatching();
-                  }}
+                  onFindBestMatches={handleAIMatching}
                 />
               </div>
             </div>
 
-            {/* Candidates Table/List */}
-            <Card>
-              <CardContent className="p-0">
-                {candidates.length === 0 ? (
-                  <div className="text-center py-12">
-                    <UserPlus className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                    <h3 className="text-lg font-medium text-gray-900 mb-2">No candidates yet</h3>
-                    <p className="text-gray-500 mb-4">Start building your candidate pipeline</p>
-                    <AddCandidateDropdown
-                      onAddExisting={() => setShowAddExistingModal(true)}
-                      onCreateNew={() => setShowCreateCandidateModal(true)}
-                      onFindBestMatches={() => {
-                        setActiveTab('matching');
-                        handleAIMatching();
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {candidates.map((c) => (
-                      <div
-                        key={c.id}
-                        className="group bg-white border border-gray-200 rounded-lg p-3 hover:shadow-md transition-all duration-200 cursor-pointer hover:border-gray-300"
-                        onClick={() => setSelectedCandidate(c)}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-3 flex-1 min-w-0">
-                            <div className="w-8 h-8 bg-primary-600 rounded-full flex items-center justify-center text-white font-bold text-sm">
-                              {c.firstName?.[0] || '?'}{c.lastName?.[0] || '?'}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center space-x-2">
-                                <p className="font-medium text-gray-900 truncate">{c.firstName} {c.lastName}</p>
-                                <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${c.rating >= 4 ? 'bg-green-100 text-green-700' : c.rating >= 3 ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-700'}`}>
-                                  {c.rating >= 4 ? 'Very Strong' : c.rating >= 3 ? 'Moderate' : 'Developing'}
-                                </span>
+            {/* Candidates List/Table */}
+            {candidateViewMode==='cards' ? (
+              <Card>
+                <CardContent className="p-0">
+                  {candidates.length === 0 ? (
+                    <div className="text-center py-12">
+                      <UserPlus className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                      <h3 className="text-lg font-medium text-gray-900 mb-2">No candidates yet</h3>
+                      <p className="text-gray-500 mb-4">Start building your candidate pipeline</p>
+                      <AddCandidateDropdown
+                        onAddExisting={() => setShowAddExistingModal(true)}
+                        onCreateNew={() => setShowCreateCandidateModal(true)}
+                        onFindBestMatches={handleAIMatching}
+                      />
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {candidates.map((c) => (
+                        <div
+                          key={c.id}
+                          className="group bg-white border border-gray-200 rounded-lg p-3 hover:shadow-md transition-all duration-200 cursor-pointer hover:border-gray-300"
+                          onClick={() => {
+                            const dbId = (c as any).databaseId || c.id;
+                            if (typeof dbId === 'string') {
+                              window.location.href = `/candidates/${dbId}`;
+                            } else {
+                              setSelectedCandidate(c);
+                            }
+                          }}
+                        >
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center space-x-3 flex-1 min-w-0">
+                              <div className="w-8 h-8 bg-primary-600 rounded-full flex items-center justify-center text-white font-bold text-sm">
+                                {c.firstName?.[0] || '?'}{c.lastName?.[0] || '?'}
                               </div>
-                              <p className="text-xs text-gray-600 truncate">{c.currentRole || '—'}{c.source ? ` • ${c.source}` : ''}</p>
+                              <div className="min-w-0">
+                                <div className="flex items-center space-x-2">
+                                  <p className="font-medium text-gray-900 truncate">{c.firstName} {c.lastName}</p>
+                                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${c.rating >= 4 ? 'bg-green-100 text-green-700' : c.rating >= 3 ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-700'}`}>
+                                    {c.rating >= 4 ? 'Very Strong' : c.rating >= 3 ? 'Moderate' : 'Developing'}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-gray-600 truncate">{c.currentRole || '—'}{c.source ? ` • ${c.source}` : ''}</p>
+                              </div>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                              <div className="hidden sm:flex items-center">
+                                {[...Array(5)].map((_, i) => (
+                                  <Star key={i} className={`h-4 w-4 ${i < (c.rating || 0) ? 'text-yellow-400 fill-current' : 'text-gray-300'}`} />
+                                ))}
+                              </div>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setExpandedInsights(prev => {
+                                    const next = new Set(prev);
+                                    if (next.has(c.id)) next.delete(c.id); else next.add(c.id);
+                                    return next;
+                                  });
+                                }}
+                                className="text-xs"
+                              >
+                                {expandedInsights.has(c.id) ? 'Hide insights' : 'Show insights'}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={(e) => { e.stopPropagation(); handleCandidateRemove(c.id); }}
+                                className="text-gray-400 hover:text-gray-600 opacity-0 group-hover:opacity-100"
+                                aria-label="Remove candidate"
+                                title="Remove"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
                             </div>
                           </div>
-                          <div className="flex items-center space-x-2">
-                            <div className="hidden sm:flex items-center">
-                              {[...Array(5)].map((_, i) => (
-                                <Star key={i} className={`h-4 w-4 ${i < (c.rating || 0) ? 'text-yellow-400 fill-current' : 'text-gray-300'}`} />
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
+                            <span>Active since: {c.lastInteraction || '—'}</span>
+                            <div className="flex flex-wrap gap-1">
+                              {c.skills.slice(0, 3).map((skill, i) => (
+                                <span key={i} className="px-2 py-0.5 bg-neutral-100 text-neutral-700 rounded">{skill}</span>
                               ))}
+                              {c.skills.length === 0 && (
+                                <span className="px-2 py-0.5 bg-neutral-50 text-neutral-400 rounded">No insights</span>
+                              )}
                             </div>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={(e) => { e.stopPropagation(); handleCandidateRemove(c.id); }}
-                              className="text-gray-400 hover:text-gray-600 opacity-0 group-hover:opacity-100"
-                              aria-label="Remove candidate"
-                              title="Remove"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
                           </div>
+                          {expandedInsights.has(c.id) && (
+                            <div className="mt-3 border-t border-gray-100 pt-3 text-sm">
+                              {matchingByCandidate[c.id] ? (
+                                <div className="space-y-3">
+                                  {matchingByCandidate[c.id].keyMatches && matchingByCandidate[c.id].keyMatches!.length > 0 && (
+                                    <div>
+                                      <div className="text-green-700 font-medium mb-1">Key matches</div>
+                                      <ul className="list-disc ml-5 text-green-700">
+                                        {matchingByCandidate[c.id].keyMatches!.map((km, i) => (
+                                          <li key={i}>{km}</li>
+                                        ))}
+                                      </ul>
+                                    </div>
+                                  )}
+                                  {matchingByCandidate[c.id].gaps && matchingByCandidate[c.id].gaps!.length > 0 && (
+                                    <div>
+                                      <div className="text-orange-700 font-medium mb-1">Potential gaps</div>
+                                      <ul className="list-disc ml-5 text-orange-700">
+                                        {matchingByCandidate[c.id].gaps!.map((gap, i) => (
+                                          <li key={i}>{gap}</li>
+                                        ))}
+                                      </ul>
+                                    </div>
+                                  )}
+                                  {matchingByCandidate[c.id].recommendations && matchingByCandidate[c.id].recommendations!.length > 0 && (
+                                    <div>
+                                      <div className="text-blue-700 font-medium mb-1">Recommendations</div>
+                                      <ul className="list-disc ml-5 text-blue-700">
+                                        {matchingByCandidate[c.id].recommendations!.map((rec, i) => (
+                                          <li key={i}>{rec}</li>
+                                        ))}
+                                      </ul>
+                                    </div>
+                                  )}
+                                  {matchingByCandidate[c.id].reasoning && (
+                                    <div className="text-gray-700">
+                                      <div className="font-medium mb-1">Why this candidate matches</div>
+                                      <p className="leading-relaxed text-gray-600">{matchingByCandidate[c.id].reasoning}</p>
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <div className="text-gray-500 text-sm">No insights yet. Use "Find Best Matches" to generate AI insights.</div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
-                          <span>Active since: {c.lastInteraction || '—'}</span>
-                          <div className="flex flex-wrap gap-1">
-                            {c.skills.slice(0, 3).map((skill, i) => (
-                              <span key={i} className="px-2 py-0.5 bg-neutral-100 text-neutral-700 rounded">{skill}</span>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            ) : (
+              <Card>
+                <CardContent className="p-0">
+                  <div className="p-3 flex items-center gap-2 border-b">
+                    <span className="text-sm text-gray-600">Columns:</span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {visibleColumns.map((colKey, idx) => {
+                        const col = allColumns.find(c=>c.key===colKey)!;
+                        return (
+                          <div key={colKey} draggable onDragStart={onDragStartCol(idx)} onDragOver={onDragOverCol} onDrop={onDropCol(idx)} className={`px-2 py-1 rounded border text-xs cursor-move flex items-center gap-1 ${isReordering?'bg-gray-100':'bg-white'}`}>
+                            <span>{col.label}</span>
+                            <button className="ml-1 text-gray-400 hover:text-red-600" title="Remove column" onClick={(e)=>{ e.stopPropagation(); setVisibleColumns(visibleColumns.filter(k=>k!==colKey)); }}>×</button>
+                          </div>
+                        );
+                      })}
+                      <div className="relative">
+                        <button onClick={()=> setShowColumnMenu(v=>!v)} className="px-2 py-1 text-xs border rounded">+ Add</button>
+                        {showColumnMenu && (
+                          <div className="absolute z-50 mt-1 bg-white border rounded shadow-xl max-h-80 overflow-auto min-w-[220px]">
+                            {allColumns.filter(c=> !visibleColumns.includes(c.key)).map((c)=> (
+                              <button key={c.key} className="block w-full text-left px-3 py-2 hover:bg-gray-50 text-sm" onClick={()=> { setVisibleColumns([...visibleColumns, c.key]); setShowColumnMenu(false); }}>{c.label}</button>
                             ))}
-                            {c.skills.length === 0 && (
-                              <span className="px-2 py-0.5 bg-neutral-50 text-neutral-400 rounded">No insights</span>
+                            {allColumns.filter(c=> !visibleColumns.includes(c.key)).length===0 && (
+                              <div className="px-3 py-2 text-xs text-gray-500">All columns visible</div>
                             )}
                           </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        );
-      case 'matching':
-        return (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-lg font-semibold text-gray-900">Matching</h3>
-                <p className="text-sm text-gray-600">Ranked candidates for this role</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <Button variant="outline" size="sm">Filters</Button>
-                <Button size="sm" variant="outline">Edit ranking criteria</Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={handleAIMatching}
-                  disabled={isMatching}
-                >
-                  {isMatching ? (
-                    <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Updating...
-                    </>
-                  ) : (
-                    'Update ranking'
-                  )}
-                </Button>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              {candidates.map((c, idx) => (
-                <div
-                  key={c.id}
-                  className="group bg-white border border-gray-200 rounded-lg p-3 hover:shadow-md transition-all duration-200 cursor-pointer hover:border-gray-300"
-                  onClick={() => setSelectedCandidate(c)}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-3 flex-1 min-w-0">
-                      <div className="w-8 h-8 bg-primary-600 rounded-full flex items-center justify-center text-white font-bold text-sm">
-                        {c.firstName?.[0] || '?'}{c.lastName?.[0] || '?'}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center space-x-2">
-                          <p className="font-medium text-gray-900 truncate">{c.firstName} {c.lastName}</p>
-                          <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${c.rating >= 4 ? 'bg-green-100 text-green-700' : c.rating >= 3 ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-700'}`}>
-                            {c.rating >= 4 ? 'Very Strong' : c.rating >= 3 ? 'Moderate' : 'Developing'}
-                          </span>
-                        </div>
-                        <p className="text-xs text-gray-600 truncate">{c.currentRole || '—'}{c.source ? ` • ${c.source}` : ''}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <div className="hidden sm:flex items-center">
-                        {[...Array(5)].map((_, i) => (
-                          <Star
-                            key={i}
-                            className={`h-4 w-4 ${i < (c.rating || 0) ? 'text-yellow-400 fill-current' : 'text-gray-300'}`}
-                          />
-                        ))}
-                      </div>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setExpandedInsights(prev => {
-                            const next = new Set(prev);
-                            if (next.has(c.id)) next.delete(c.id); else next.add(c.id);
-                            return next;
-                          });
-                        }}
-                        className="text-xs"
-                      >
-                        {expandedInsights.has(c.id) ? (
-                          <>
-                            <ChevronUp className="h-3 w-3 mr-1" /> Hide insights
-                          </>
-                        ) : (
-                          <>
-                            <ChevronDown className="h-3 w-3 mr-1" /> Show insights
-                          </>
                         )}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(e) => { e.stopPropagation(); handleCandidateRemove(c.id); }}
-                        className="text-gray-400 hover:text-gray-600 opacity-0 group-hover:opacity-100"
-                        aria-label="Remove candidate"
-                        title="Remove"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      </div>
                     </div>
                   </div>
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
-                    <span className="">Active since: {c.lastInteraction || '—'}</span>
-                    <div className="flex flex-wrap gap-1">
-                      {c.skills.slice(0, 3).map((skill, i) => (
-                        <span key={i} className="px-2 py-0.5 bg-neutral-100 text-neutral-700 rounded">{skill}</span>
-                      ))}
-                      {c.skills.length === 0 && (
-                        <span className="px-2 py-0.5 bg-neutral-50 text-neutral-400 rounded">No insights</span>
-                      )}
-                    </div>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full text-sm table-fixed">
+                      <thead className="bg-gray-100">
+                        <tr>
+                          {visibleColumns.map((colKey) => (
+                            <th key={colKey} className="relative text-left px-4 py-2 font-semibold uppercase tracking-wide text-xs whitespace-nowrap select-none overflow-hidden" style={{ width: (columnWidths[colKey] ?? 160), minWidth: 80 }}>
+                              <div className="pr-4">
+                                <span className="truncate">{allColumns.find(c=>c.key===colKey)?.label}</span>
+                                <div onMouseDown={(e) => startResize(colKey, e)} className="absolute top-0 right-0 h-full w-2 cursor-col-resize" title="Drag to resize" />
+                              </div>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {candidates.map((c, idx) => (
+                          <tr key={c.id} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-gray-100 cursor-pointer`} onClick={()=> setSelectedCandidate(c)}>
+                            {visibleColumns.map((colKey) => (
+                              <td key={colKey} className="px-4 py-2 whitespace-nowrap overflow-hidden" style={{ width: (columnWidths[colKey] ?? 160), maxWidth: (columnWidths[colKey] ?? 160) }}>
+                                <div className="truncate">
+                                  {colKey==='name' && (<>{c.firstName} {c.lastName}</>)}
+                                  {colKey==='currentRole' && c.currentRole}
+                                  {colKey==='currentLocation' && c.currentLocation}
+                                  {colKey==='email' && c.email}
+                                  {colKey==='phone' && c.phone}
+                                  {colKey==='rating' && c.rating}
+                                  {colKey==='availability' && c.availability}
+                                  {colKey==='source' && c.source}
+                                  {colKey==='experience' && c.experience}
+                                  {colKey==='lastInteraction' && c.lastInteraction}
+                                </div>
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                  {expandedInsights.has(c.id) && (
-                    <div className="mt-3 border-t border-gray-100 pt-3 text-sm">
-                      {matchingByCandidate[c.id] ? (
-                        <div className="space-y-3">
-                          {matchingByCandidate[c.id].keyMatches && matchingByCandidate[c.id].keyMatches!.length > 0 && (
-                            <div>
-                              <div className="text-green-700 font-medium flex items-center mb-1">
-                                <CheckCircle className="h-4 w-4 mr-1" /> Key matches
-                              </div>
-                              <ul className="list-disc ml-5 text-green-700">
-                                {matchingByCandidate[c.id].keyMatches!.map((km, i) => (
-                                  <li key={i}>{km}</li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                          {matchingByCandidate[c.id].gaps && matchingByCandidate[c.id].gaps!.length > 0 && (
-                            <div>
-                              <div className="text-orange-700 font-medium flex items-center mb-1">
-                                <AlertCircle className="h-4 w-4 mr-1" /> Potential gaps
-                              </div>
-                              <ul className="list-disc ml-5 text-orange-700">
-                                {matchingByCandidate[c.id].gaps!.map((gap, i) => (
-                                  <li key={i}>{gap}</li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                          {matchingByCandidate[c.id].recommendations && matchingByCandidate[c.id].recommendations!.length > 0 && (
-                            <div>
-                              <div className="text-blue-700 font-medium flex items-center mb-1">
-                                <Target className="h-4 w-4 mr-1" /> Recommendations
-                              </div>
-                              <ul className="list-disc ml-5 text-blue-700">
-                                {matchingByCandidate[c.id].recommendations!.map((rec, i) => (
-                                  <li key={i}>{rec}</li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                          {matchingByCandidate[c.id].reasoning && (
-                            <div className="text-gray-700">
-                              <div className="font-medium flex items-center mb-1">
-                                <Info className="h-4 w-4 mr-1" /> Why this candidate matches
-                              </div>
-                              <p className="leading-relaxed text-gray-600">{matchingByCandidate[c.id].reasoning}</p>
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="text-gray-500 text-sm">No insights yet. Use "Find Best Matches" to generate AI insights.</div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ))}
-              {candidates.length === 0 && (
-                <div className="bg-white border border-dashed border-gray-300 rounded-lg p-10 text-center text-gray-500">
-                  No matches yet. Click “Find Best Matches”.
-                </div>
-              )}
-            </div>
+                </CardContent>
+              </Card>
+            )}
           </div>
         );
       
@@ -1180,9 +1343,9 @@ export default function JobDetailPage() {
 
   return (
     <ErrorBoundary>
-    <Layout>
+    <Layout fullWidth>
       {/* Header */}
-      <div className="mb-8">
+      <div className="mb-4 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center space-x-4">
             <Button variant="outline" size="sm" onClick={() => window.history.back()}>
@@ -1222,6 +1385,14 @@ export default function JobDetailPage() {
               <Edit className="h-4 w-4 mr-2" />
               Edit
             </Button>
+            <Button 
+              data-test="set-outcome-button"
+              variant="outline" 
+              size="sm"
+              onClick={() => setShowCloseModal(true)}
+            >
+              Set Outcome
+            </Button>
             <Button variant="outline" size="sm">
               <MoreHorizontal className="h-4 w-4" />
             </Button>
@@ -1229,18 +1400,17 @@ export default function JobDetailPage() {
         </div>
 
         {/* Job Header Info */}
-        <div className="bg-white rounded-lg border border-gray-200 p-6">
+        <div className="bg-white rounded-lg border border-gray-100 p-3">
           <div className="flex items-start justify-between mb-4">
             <div className="flex-1">
-              <div className="flex items-center space-x-3 mb-2">
-                <h1 className="text-2xl font-bold text-gray-900">{job!.title}</h1>
-                <Star className={`h-5 w-5 ${getPriorityColor(job!.priority)}`} />
+              <div className="flex items-center gap-3 mb-1">
+                <h1 className="text-xl font-semibold text-gray-900">{job!.title}</h1>
                 <span className={`px-3 py-1 rounded-full text-sm font-medium ${getStatusColor(job!.status)}`}>
                   {job!.status}
                 </span>
               </div>
               {/* Breadcrumb-like path: Jobs / Client / Job title */}
-              <div className="flex items-center space-x-2 text-gray-600 mb-4 text-sm">
+              <div className="flex items-center space-x-2 text-gray-500 mb-1 text-xs">
                 <button onClick={() => window.location.assign('/jobs')} className="hover:underline">Jobs</button>
                 <span className="text-gray-400">/</span>
                 <button
@@ -1256,34 +1426,50 @@ export default function JobDetailPage() {
                 <span className="text-gray-900">{job!.title}</span>
               </div>
             </div>
+            {/* Minimalist KPIs aligned right */}
+            <div className="hidden md:flex items-center gap-6 text-sm text-gray-600">
+              <div className="text-right">
+                <div className="text-xs text-gray-500">Applications</div>
+                <div className="font-semibold text-gray-900">{job!.applications || 0}</div>
+              </div>
+              <div className="text-right">
+                <div className="text-xs text-gray-500">In Pipeline</div>
+                <div className="font-semibold text-gray-900">{job!.candidates || 0}</div>
+              </div>
+              <div className="text-right">
+                <div className="text-xs text-gray-500">Days Active</div>
+                <div className="font-semibold text-gray-900">{job!.daysToFill || 0}</div>
+              </div>
+              <div className="text-right">
+                <div className="text-xs text-gray-500">SLA Progress</div>
+                <div className="font-semibold text-gray-900">{job!.slaProgress || 0}%</div>
+              </div>
+            </div>
           </div>
 
-          {/* Quick Stats */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 border-t border-gray-200">
-            <div className="text-center">
-              <div className="text-2xl font-bold text-gray-900">{job!.applications || 0}</div>
-              <div className="text-sm text-gray-500">Applications</div>
+          {/* Quick Stats moved to header; keep subtle divider */}
+          <div className="pt-1 border-t border-gray-100" />
+          {/* Close CTA when in final stage */}
+          {(pipelineStages.find(s => s.id === 'hired')?.count ?? 0) > 0 && job?.status?.toLowerCase() !== 'closed' && (
+            <div className="mt-3 flex items-center justify-between p-3 rounded-lg bg-gradient-to-r from-blue-50 to-purple-50 border border-blue-100">
+              <div className="text-sm text-gray-800">
+                Looks like you have candidates in Hired. Would you like to close this job?
+              </div>
+              <div className="flex items-center gap-2">
+                <Button size="sm" onClick={() => setShowCloseModal(true)}>
+                  Close Job
+                </Button>
+              </div>
             </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-gray-900">{job!.candidates || 0}</div>
-              <div className="text-sm text-gray-500">In Pipeline</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-gray-900">{job!.daysToFill || 0}</div>
-              <div className="text-sm text-gray-500">Days Active</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-gray-900">{job!.slaProgress || 0}%</div>
-              <div className="text-sm text-gray-500">SLA Progress</div>
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="mb-6">
+      <div className="mb-6 px-4 sm:px-6 lg:px-8">
         <div className="border-b border-gray-200">
-          <nav className="-mb-px flex space-x-8">
+          <div className="-mb-px flex items-center justify-between">
+            <nav className="flex space-x-8">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               return (
@@ -1301,12 +1487,13 @@ export default function JobDetailPage() {
                 </button>
               );
             })}
-          </nav>
+            </nav>
+          </div>
         </div>
       </div>
 
       {/* Tab Content */}
-      <div className="min-h-[600px]">
+      <div className="min-h-[600px] px-4 sm:px-6 lg:px-8">
         {renderTabContent()}
       </div>
 
@@ -1543,7 +1730,181 @@ export default function JobDetailPage() {
           </div>
         </div>
       )}
+
+      {/* Close Job Modal */}
+      {showCloseModal && (
+        <div className="fixed inset-0 z-50">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setShowCloseModal(false)} />
+          <div data-test="close-job-modal" className="relative z-10 max-w-lg w-full mx-auto mt-24 bg-white rounded-xl shadow-lg border overflow-hidden">
+            <div className="p-5 bg-gradient-to-r from-blue-50 to-purple-50 border-b flex items-center gap-3">
+              <div className="w-8 h-8 rounded-full bg-[#0A2F5A]/10 flex items-center justify-center text-[#0A2F5A] font-semibold">✔</div>
+              <div>
+                <div className="text-gray-900 font-semibold">Close Job</div>
+                <div className="text-xs text-gray-600">Mark this opportunity as Won or Lost and log the reason.</div>
+              </div>
+            </div>
+            <div className="p-5 space-y-4">
+              <div>
+                <div className="text-sm font-medium text-gray-800 mb-1">Outcome</div>
+                <div className="flex gap-2">
+                  <button
+                    data-test="outcome-won"
+                    onClick={() => { setCloseOutcome('WON'); setCloseReason(''); }}
+                    className={`px-3 py-1.5 rounded-lg text-sm border ${closeOutcome==='WON'?'bg-green-50 text-green-700 border-green-200':'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}
+                  >Won</button>
+                  <button
+                    data-test="outcome-lost"
+                    onClick={() => { setCloseOutcome('LOST'); setCloseReason(''); }}
+                    className={`px-3 py-1.5 rounded-lg text-sm border ${closeOutcome==='LOST'?'bg-red-50 text-red-700 border-red-200':'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}
+                  >Lost</button>
+                </div>
+              </div>
+              <div>
+                <div className="text-sm font-medium text-gray-800 mb-1">Reason</div>
+                <select
+                  data-test="close-reason-select"
+                  value={closeReason}
+                  onChange={(e)=> setCloseReason(e.target.value)}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                >
+                  <option value="" disabled>{closeOutcome==='WON' ? 'Select a win reason' : closeOutcome==='LOST' ? 'Select a loss reason' : 'Select outcome first'}</option>
+                  {(closeOutcome==='WON' ? winReasons : closeOutcome==='LOST' ? lossReasons : []).map(r => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <div className="text-sm font-medium text-gray-800 mb-1">Notes (optional)</div>
+                <textarea
+                  data-test="close-notes"
+                  value={closeNotes}
+                  onChange={(e)=> setCloseNotes(e.target.value)}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  rows={3}
+                  placeholder="Anything we should remember about this outcome?"
+                />
+              </div>
+            </div>
+            <div className="p-4 border-t flex items-center justify-end gap-2">
+              <Button variant="outline" onClick={()=> setShowCloseModal(false)}>Cancel</Button>
+              <Button
+                data-test="confirm-close"
+                onClick={async ()=>{
+                  if (!job) return;
+                  if (closeOutcome !== 'WON' && closeOutcome !== 'LOST') return alert('Select outcome');
+                  if (!closeReason) return alert('Select a reason');
+                  try {
+                    const token = await getToken();
+                    const res = await fetch(`/api/jobs/${job.id}/close`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', ...(token?{ 'Authorization': `Bearer ${token}` }: {}) },
+                      body: JSON.stringify({ outcome: closeOutcome, reason: closeReason, notes: closeNotes })
+                    });
+                    if (res.ok) {
+                      setJob(prev => prev ? { ...prev, status: closeOutcome==='WON' ? 'Won' : 'Lost' } : prev);
+                      // Show single homepage-style typed message only when WON
+                      if (closeOutcome === 'WON') {
+                        showWinLoseBanner('Congratulations! Placement secured');
+                      }
+                      setShowCloseModal(false);
+                    } else {
+                      const j = await res.json().catch(()=>({}));
+                      alert(j.error || 'Failed to close job');
+                    }
+                  } catch (e) {
+                    alert('Failed to close job');
+                  }
+                }}
+              >Confirm Close</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </Layout>
     </ErrorBoundary>
   );
+}
+
+function TypingCongrats() {
+  const messages = [
+    'Congratulations! Placement secured 🎉',
+    'Fantastic work – client won! 🏆',
+    'Another win for the team 🌟',
+    'Great job! Offer accepted 🤝',
+    'Success! Position filled ✅'
+  ];
+  const [idx, setIdx] = React.useState(0);
+  const [display, setDisplay] = React.useState('');
+  const [phase, setPhase] = React.useState<'typing'|'pause'|'deleting'>('typing');
+
+  React.useEffect(() => {
+    const full = messages[idx % messages.length];
+    if (phase === 'typing') {
+      if (display.length < full.length) {
+        const t = setTimeout(() => setDisplay(full.slice(0, display.length + 1)), 35);
+        return () => clearTimeout(t);
+      } else {
+        const t = setTimeout(() => setPhase('pause'), 800);
+        return () => clearTimeout(t);
+      }
+    }
+    if (phase === 'pause') {
+      const t = setTimeout(() => setPhase('deleting'), 900);
+      return () => clearTimeout(t);
+    }
+    if (phase === 'deleting') {
+      if (display.length > 0) {
+        const t = setTimeout(() => setDisplay(display.slice(0, -1)), 20);
+        return () => clearTimeout(t);
+      } else {
+        setIdx((i) => (i + 1) % messages.length);
+        setPhase('typing');
+      }
+    }
+  }, [display, phase, idx]);
+
+  return (
+    <div className="relative text-sm text-gray-800">
+      <span>{display}</span>
+      <span className="ml-0.5 inline-block w-1 h-4 bg-gray-800 align-middle animate-pulse" />
+    </div>
+  );
+}
+
+function showWinLoseBanner(text: string) {
+  try {
+    const id = `winlose-${Date.now()}`;
+    const wrap = document.createElement('div');
+    wrap.id = id;
+    wrap.className = 'fixed inset-0 z-[60] flex items-center justify-center pointer-events-none';
+    wrap.innerHTML = `
+      <div class="bg-white/95 backdrop-blur border border-neutral-200 rounded-2xl shadow-xl px-6 py-5 pointer-events-auto">
+        <div class="flex items-center justify-center mb-3">
+          <div class="w-16 h-16 rounded-full bg-white ring-4 ring-primary-200 shadow-[0_0_40px_rgba(37,99,235,0.35)] flex items-center justify-center animate-pulse">
+            <img src="https://res.cloudinary.com/emineon/image/upload/v1749926503/Emineon_logo_tree_k8n5vj.png" alt="Emineon" class="w-10 h-10" />
+          </div>
+        </div>
+        <div class="text-center">
+          <h3 class="text-lg md:text-xl font-normal text-neutral-700"><span class="font-semibold" id="wl-typed"></span></h3>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    // Typewriter effect: single message
+    const el = document.getElementById('wl-typed');
+    let i = 0;
+    const step = () => {
+      if (!el) return;
+      if (i <= text.length) {
+        el.textContent = text.slice(0, i);
+        i += 1;
+        setTimeout(step, 35);
+      } else {
+        setTimeout(() => {
+          const node = document.getElementById(id);
+          if (node && node.parentNode) node.parentNode.removeChild(node);
+        }, 1200);
+      }
+    };
+    step();
+  } catch {}
 } 

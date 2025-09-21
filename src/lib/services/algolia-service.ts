@@ -8,8 +8,14 @@ import {
   candidateSearchConfig,
   jobSearchConfig
 } from '@/lib/algolia';
-import { prisma } from '@/lib/prisma';
 
+// Lazy-load Prisma only in methods that need it to avoid import-time failures
+async function getPrisma() {
+  const mod = await import('@/lib/prisma');
+  return mod.prisma as any;
+}
+
+// Deprecated: legacy direct Algolia helpers. Kept temporarily for backward compatibility.
 export class AlgoliaService {
   // Initialize indices with proper settings
   static async initializeIndices() {
@@ -17,17 +23,13 @@ export class AlgoliaService {
       console.log('🔧 Setting up Algolia indices...');
 
       // Configure candidates index
-      await writeClient.setSettings({
-        indexName: CANDIDATES_INDEX,
-        indexSettings: candidateSearchConfig
-      });
+      const candIndex = writeClient.initIndex(CANDIDATES_INDEX);
+      await candIndex.setSettings(candidateSearchConfig as any);
       console.log('✅ Candidates index configured');
 
       // Configure jobs index  
-      await writeClient.setSettings({
-        indexName: JOBS_INDEX,
-        indexSettings: jobSearchConfig
-      });
+      const jobIndex = writeClient.initIndex(JOBS_INDEX);
+      await jobIndex.setSettings(jobSearchConfig as any);
       console.log('✅ Jobs index configured');
 
       return { success: true };
@@ -41,7 +43,8 @@ export class AlgoliaService {
   static async indexAllCandidates() {
     try {
       console.log('📊 Fetching all non-archived candidates...');
-      
+
+      const prisma = await getPrisma();
       const candidates = await prisma.candidate.findMany({
         where: { archived: false },
         orderBy: { createdAt: 'desc' }
@@ -53,10 +56,8 @@ export class AlgoliaService {
 
       if (algoliaObjects.length > 0) {
         console.log('🚀 Uploading candidates to Algolia...');
-        const result = await writeClient.saveObjects({
-          indexName: CANDIDATES_INDEX,
-          objects: algoliaObjects
-        });
+        const index = writeClient.initIndex(CANDIDATES_INDEX);
+        const result = await index.saveObjects(algoliaObjects);
         console.log(`✅ Successfully indexed ${algoliaObjects.length} candidates`);
         return result;
       } else {
@@ -73,7 +74,8 @@ export class AlgoliaService {
   static async indexAllJobs() {
     try {
       console.log('📊 Fetching all active jobs...');
-      
+
+      const prisma = await getPrisma();
       const jobs = await prisma.job.findMany({
         where: { 
           status: { not: 'ARCHIVED' } // Assuming jobs have similar archiving
@@ -87,10 +89,8 @@ export class AlgoliaService {
 
       if (algoliaObjects.length > 0) {
         console.log('🚀 Uploading jobs to Algolia...');
-        const result = await writeClient.saveObjects({
-          indexName: JOBS_INDEX,
-          objects: algoliaObjects
-        });
+        const index = writeClient.initIndex(JOBS_INDEX);
+        const result = await index.saveObjects(algoliaObjects);
         console.log(`✅ Successfully indexed ${algoliaObjects.length} jobs`);
         return result;
       } else {
@@ -106,6 +106,7 @@ export class AlgoliaService {
   // Index a single candidate
   static async indexCandidate(candidateId: string) {
     try {
+      const prisma = await getPrisma();
       const candidate = await prisma.candidate.findUnique({
         where: { id: candidateId }
       });
@@ -116,19 +117,15 @@ export class AlgoliaService {
 
       if (candidate.archived) {
         // Remove from index if archived
-        await writeClient.deleteObject({
-          indexName: CANDIDATES_INDEX,
-          objectID: candidateId
-        });
+        const index = writeClient.initIndex(CANDIDATES_INDEX);
+        await index.deleteObject(candidateId);
         console.log(`🗑️ Removed archived candidate ${candidateId} from Algolia`);
         return { deleted: true };
       } else {
         // Add/update in index
         const algoliaObject = transformCandidateForAlgolia(candidate);
-        const result = await writeClient.saveObject({
-          indexName: CANDIDATES_INDEX,
-          body: algoliaObject
-        });
+        const index = writeClient.initIndex(CANDIDATES_INDEX);
+        const result = await index.saveObject(algoliaObject);
         console.log(`✅ Indexed candidate ${candidateId} in Algolia`);
         return result;
       }
@@ -141,6 +138,7 @@ export class AlgoliaService {
   // Index a single job
   static async indexJob(jobId: string) {
     try {
+      const prisma = await getPrisma();
       const job = await prisma.job.findUnique({
         where: { id: jobId }
       });
@@ -151,19 +149,15 @@ export class AlgoliaService {
 
       if (job.status === 'ARCHIVED') {
         // Remove from index if archived
-        await writeClient.deleteObject({
-          indexName: JOBS_INDEX,
-          objectID: jobId
-        });
+        const index = writeClient.initIndex(JOBS_INDEX);
+        await index.deleteObject(jobId);
         console.log(`🗑️ Removed archived job ${jobId} from Algolia`);
         return { deleted: true };
       } else {
         // Add/update in index
         const algoliaObject = transformJobForAlgolia(job);
-        const result = await writeClient.saveObject({
-          indexName: JOBS_INDEX,
-          body: algoliaObject
-        });
+        const index = writeClient.initIndex(JOBS_INDEX);
+        const result = await index.saveObject(algoliaObject);
         console.log(`✅ Indexed job ${jobId} in Algolia`);
         return result;
       }
@@ -176,10 +170,8 @@ export class AlgoliaService {
   // Remove candidate from index
   static async removeCandidate(candidateId: string) {
     try {
-      await writeClient.deleteObject({
-        indexName: CANDIDATES_INDEX,
-        objectID: candidateId
-      });
+      const index = writeClient.initIndex(CANDIDATES_INDEX);
+      await index.deleteObject(candidateId);
       console.log(`🗑️ Removed candidate ${candidateId} from Algolia index`);
       return { success: true };
     } catch (error) {
@@ -191,10 +183,8 @@ export class AlgoliaService {
   // Remove job from index
   static async removeJob(jobId: string) {
     try {
-      await writeClient.deleteObject({
-        indexName: JOBS_INDEX,
-        objectID: jobId
-      });
+      const index = writeClient.initIndex(JOBS_INDEX);
+      await index.deleteObject(jobId);
       console.log(`🗑️ Removed job ${jobId} from Algolia index`);
       return { success: true };
     } catch (error) {
@@ -219,14 +209,9 @@ export class AlgoliaService {
         ...otherOptions
       };
 
-      const result = await searchClient.search({
-        requests: [{
-          indexName: CANDIDATES_INDEX,
-          query,
-          ...searchOptions
-        }]
-      });
-      return result.results[0];
+      const index = searchClient.initIndex(CANDIDATES_INDEX);
+      const result = await index.search(query, searchOptions as any);
+      return result as any;
     } catch (error) {
       console.error('❌ Error searching candidates:', error);
       throw error;
@@ -249,14 +234,9 @@ export class AlgoliaService {
         ...otherOptions
       };
 
-      const result = await searchClient.search({
-        requests: [{
-          indexName: JOBS_INDEX,
-          query,
-          ...searchOptions
-        }]
-      });
-      return result.results[0];
+      const index = searchClient.initIndex(JOBS_INDEX);
+      const result = await index.search(query, searchOptions as any);
+      return result as any;
     } catch (error) {
       console.error('❌ Error searching jobs:', error);
       throw error;
@@ -266,8 +246,10 @@ export class AlgoliaService {
   // Clear all indices (for development/testing)
   static async clearAllIndices() {
     try {
-      await writeClient.clearObjects({ indexName: CANDIDATES_INDEX });
-      await writeClient.clearObjects({ indexName: JOBS_INDEX });
+      const candIndex = writeClient.initIndex(CANDIDATES_INDEX);
+      const jobIndex = writeClient.initIndex(JOBS_INDEX);
+      await candIndex.clearObjects();
+      await jobIndex.clearObjects();
       console.log('🧹 Cleared all Algolia indices');
       return { success: true };
     } catch (error) {
@@ -279,8 +261,10 @@ export class AlgoliaService {
   // Get index statistics
   static async getIndexStats() {
     try {
-      const candidatesStats = await writeClient.getSettings({ indexName: CANDIDATES_INDEX });
-      const jobsStats = await writeClient.getSettings({ indexName: JOBS_INDEX });
+      const candIndex = writeClient.initIndex(CANDIDATES_INDEX);
+      const jobIndex = writeClient.initIndex(JOBS_INDEX);
+      const candidatesStats = await candIndex.getSettings();
+      const jobsStats = await jobIndex.getSettings();
       
       return {
         candidates: candidatesStats,
@@ -290,5 +274,94 @@ export class AlgoliaService {
       console.error('❌ Error getting index stats:', error);
       throw error;
     }
+  }
+
+  // Apply Copilot-focused settings: synonyms, minor tweaks
+  static async applyCopilotSettings() {
+    try {
+      const candidateSynonyms = [
+        {
+          objectID: 'syn-data-engineer',
+          type: 'synonym',
+          synonyms: ['data engineer','big data engineer','etl engineer','spark engineer','kafka engineer','data platform engineer'],
+        },
+        {
+          objectID: 'syn-software-engineer',
+          type: 'synonym',
+          synonyms: ['software engineer','developer','dev'],
+        },
+        {
+          objectID: 'syn-react',
+          type: 'synonym',
+          synonyms: ['react','react.js','reactjs'],
+        },
+        {
+          objectID: 'syn-postgres',
+          type: 'synonym',
+          synonyms: ['postgres','postgresql','pg'],
+        },
+      ];
+
+      const jobSynonyms = [
+        {
+          objectID: 'syn-data-engineer-job',
+          type: 'synonym',
+          synonyms: ['data engineer','big data engineer','etl','spark','kafka','airflow'],
+        },
+        {
+          objectID: 'syn-frontend',
+          type: 'synonym',
+          synonyms: ['frontend','front-end','front end'],
+        },
+      ];
+
+      const candIndex = writeClient.initIndex(CANDIDATES_INDEX);
+      const jobIndex = writeClient.initIndex(JOBS_INDEX);
+
+      await candIndex.saveSynonyms(candidateSynonyms, { replaceExistingSynonyms: true });
+      await jobIndex.saveSynonyms(jobSynonyms, { replaceExistingSynonyms: true });
+
+      // Light settings adjustments beneficial for Copilot free text
+      await candIndex.setSettings({ removeStopWords: true, queryLanguages: ['en','fr','de','es','it'] });
+      await jobIndex.setSettings({ removeStopWords: true, queryLanguages: ['en','fr','de','es','it'] });
+
+      return { success: true };
+    } catch (error) {
+      console.error('❌ Error applying Copilot settings:', error);
+      throw error;
+    }
+  }
+
+  // Basic health check to validate env and connectivity
+  static async healthCheck() {
+    const appIdOk = !!process.env.ALGOLIA_APP_ID;
+    const searchKeyOk = !!process.env.ALGOLIA_SEARCH_API_KEY;
+    const writeKeyOk = !!process.env.ALGOLIA_WRITE_API_KEY;
+    let canWrite = false;
+    let candidatesReachable = false;
+    let jobsReachable = false;
+    try {
+      // Fetch settings as a lightweight write auth test
+      const idx = writeClient.initIndex(CANDIDATES_INDEX);
+      await idx.getSettings();
+      canWrite = true;
+    } catch {}
+    try {
+      await searchClient.initIndex(CANDIDATES_INDEX).search('test', { hitsPerPage: 1 });
+      candidatesReachable = true;
+    } catch {}
+    try {
+      await searchClient.initIndex(JOBS_INDEX).search('test', { hitsPerPage: 1 });
+      jobsReachable = true;
+    } catch {}
+    return {
+      appIdOk,
+      searchKeyOk,
+      writeKeyOk,
+      canWrite,
+      candidatesReachable,
+      jobsReachable,
+      indices: { candidates: CANDIDATES_INDEX, jobs: JOBS_INDEX },
+    };
   }
 }

@@ -47,6 +47,7 @@ export function AddCandidateDropdown({ onAddExisting, onCreateNew, onFindBestMat
   return (
     <div className={`relative ${className}`} ref={dropdownRef}>
       <button
+        data-test="add-candidate-dropdown"
         ref={buttonRef}
         onClick={() => setIsOpen(!isOpen)}
         className="inline-flex items-center justify-center px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-300 bg-transparent hover:bg-gray-50 text-gray-700 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 space-x-2"
@@ -62,6 +63,7 @@ export function AddCandidateDropdown({ onAddExisting, onCreateNew, onFindBestMat
         }`}>
           <div className="py-1">
             <button
+              data-test="add-existing-candidate"
               onClick={() => {
                 onAddExisting();
                 setIsOpen(false);
@@ -78,6 +80,7 @@ export function AddCandidateDropdown({ onAddExisting, onCreateNew, onFindBestMat
             </button>
             
             <button
+              data-test="create-new-candidate"
               onClick={() => {
                 onCreateNew();
                 setIsOpen(false);
@@ -95,6 +98,7 @@ export function AddCandidateDropdown({ onAddExisting, onCreateNew, onFindBestMat
 
             {onFindBestMatches && (
               <button
+                data-test="find-best-matches"
                 onClick={() => {
                   onFindBestMatches();
                   setIsOpen(false);

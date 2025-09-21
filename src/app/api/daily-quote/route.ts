@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   try {
     // Collection of inspirational quotes for recruitment professionals
@@ -53,16 +55,23 @@ export async function GET() {
         text: "The right person in the right role can change everything.",
         author: "Anonymous",
         category: "impact"
-      }
+      },
+      { text: "Hire for attitude, train for skill.", author: "Herb Kelleher", category: "principle" },
+      { text: "Culture eats strategy for breakfast.", author: "Peter Drucker", category: "culture" },
+      { text: "If you think hiring professionals is expensive, try hiring amateurs.", author: "Red Adair", category: "excellence" },
+      { text: "Diversity is being invited to the party; inclusion is being asked to dance.", author: "Verna Myers", category: "inclusion" },
+      { text: "People rarely succeed unless they have fun in what they are doing.", author: "Dale Carnegie", category: "motivation" },
+      { text: "Do not hire a man who does your work for money, but him who does it for love of it.", author: "Henry David Thoreau", category: "purpose" },
+      { text: "The secret of my success is that we have gone to exceptional lengths to hire the best people in the world.", author: "Steve Jobs", category: "excellence" },
+      { text: "Treat employees like they make a difference and they will.", author: "Jim Goodnight", category: "engagement" },
+      { text: "Train people well enough so they can leave, treat them well enough so they don’t want to.", author: "Richard Branson", category: "retention" },
+      { text: "Time spent on hiring is time well spent.", author: "Robert Half", category: "hiring" },
+      { text: "An organization’s ability to learn, and translate that learning into action rapidly, is the ultimate competitive advantage.", author: "Jack Welch", category: "learning" }
     ];
 
-    // Get today's date to ensure same quote for the day
+    // Pick a random quote on every request
     const today = new Date();
-    const yearStart = new Date(today.getFullYear(), 0, 0);
-    const dayOfYear = Math.floor((today.getTime() - yearStart.getTime()) / (1000 * 60 * 60 * 24));
-    const quoteIndex = dayOfYear % quotes.length;
-    
-    const dailyQuote = quotes[quoteIndex];
+    const dailyQuote = quotes[Math.floor(Math.random() * quotes.length)];
 
     // Add some recruitment tips based on the day
     const tips = [
@@ -75,7 +84,7 @@ export async function GET() {
       "Embrace technology, but don't lose the human touch"
     ];
     
-    const tipIndex = (dayOfYear + 3) % tips.length;
+    const tipIndex = Math.floor(Math.random() * tips.length);
 
     return NextResponse.json({
       success: true,
@@ -90,7 +99,7 @@ export async function GET() {
         message: "Stay motivated and keep building great teams!"
       },
       message: "Daily quote retrieved successfully"
-    });
+    }, { headers: { 'Cache-Control': 'no-store' } });
 
   } catch (error) {
     console.error('Daily quote API error:', error);
