@@ -4,6 +4,7 @@ import { candidateQueries } from '@/lib/db/queries';
 import { reindexCandidate } from '@/lib/embeddings/reindex-service';
 import { CVParserService } from '@/lib/services/cv-parser';
 import { FileTypeUtils } from '@/lib/universal-storage';
+import { mapEducationLevel } from '@/lib/validation';
 
 const cvParser = new CVParserService();
 
@@ -21,10 +22,7 @@ export async function POST(request: NextRequest) {
     const candidateId = formData.get('candidateId') as string | null;
     
     if (!file) {
-      return NextResponse.json({
-        success: false,
-        error: 'No file provided',
-      }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'No file provided' }, { status: 400 });
     }
 
     // Validate file type
@@ -37,46 +35,12 @@ export async function POST(request: NextRequest) {
     ];
 
     if (!validTypes.includes(file.type)) {
-      return NextResponse.json({
-        success: false,
-        error: 'Invalid file type. Please upload PDF, DOCX, TXT, HTML, or MD files.',
-      }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'Invalid file type. Please upload PDF, DOCX, TXT, HTML, or MD files.' }, { status: 400 });
     }
 
-    // Extract text from file
+    // Read file buffer and parse exclusively via OpenAI Responses API (no fallbacks)
     const buffer = Buffer.from(await file.arrayBuffer());
-    let fileContent: string;
-
-    // For text files, directly convert to string
-    if (file.type === 'text/plain' || file.type === 'text/markdown' || file.type === 'text/html') {
-      fileContent = buffer.toString('utf-8');
-    } else {
-      // For other file types, we'll need to use the file extraction API
-      const extractResponse = await fetch(`${request.url.origin}/api/files/extract-text`, {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!extractResponse.ok) {
-        return NextResponse.json({
-          success: false,
-          error: 'Could not extract text from file',
-        }, { status: 400 });
-      }
-
-      const extractResult = await extractResponse.json();
-      fileContent = extractResult.texts?.[0] || '';
-    }
-
-    if (!fileContent) {
-      return NextResponse.json({
-        success: false,
-        error: 'No text content found in file',
-      }, { status: 400 });
-    }
-
-    // Parse CV content
-    const parsedData = await cvParser.parseCV(fileContent, file.name);
+    let parsedData = await cvParser.parseFromFile(buffer as any, file.name, file.type);
 
     // If candidateId is provided, update existing candidate
     if (candidateId) {
@@ -129,8 +93,6 @@ export async function POST(request: NextRequest) {
           description: w.description
         }));
         updateData.companies = JSON.stringify({ history: companies });
-        
-        // Set current company
         const currentJob = parsedData.workHistory.find(w => !w.endDate || w.endDate === 'Present');
         if (currentJob) {
           updateData.current_title = currentJob.title;
@@ -138,18 +100,9 @@ export async function POST(request: NextRequest) {
       }
 
       const updatedCandidate = await candidateQueries.update(candidateId, updateData);
+      reindexCandidate(candidateId, 'cv-upload').catch(err => { console.error('Failed to reindex after CV upload:', err); });
 
-      // Trigger reindexing
-      reindexCandidate(candidateId, 'cv-upload').catch(err => {
-        console.error('Failed to reindex after CV upload:', err);
-      });
-
-      return NextResponse.json({
-        success: true,
-        data: updatedCandidate,
-        message: 'CV uploaded and candidate updated successfully',
-      });
-
+      return NextResponse.json({ success: true, data: updatedCandidate, message: 'CV uploaded and candidate updated successfully' });
     } else {
       // Create new candidate from parsed data
       const candidateData: any = {
@@ -210,23 +163,14 @@ export async function POST(request: NextRequest) {
         original_cv_uploaded_at: new Date(),
       });
 
-      // Trigger reindexing
-      reindexCandidate(newCandidate.id, 'create').catch(err => {
-        console.error('Failed to reindex new candidate:', err);
-      });
+      // Reindex
+      reindexCandidate(newCandidate.id, 'create').catch(err => { console.error('Failed to reindex new candidate:', err); });
 
-      return NextResponse.json({
-        success: true,
-        data: newCandidate,
-        message: 'Candidate created from CV successfully',
-      });
+      return NextResponse.json({ success: true, data: newCandidate, message: 'Candidate created from CV successfully' });
     }
 
   } catch (error: any) {
     console.error('CV upload error:', error);
-    return NextResponse.json({
-      success: false,
-      error: error.message || 'Failed to process CV',
-    }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message || 'Failed to process CV' }, { status: 500 });
   }
 }

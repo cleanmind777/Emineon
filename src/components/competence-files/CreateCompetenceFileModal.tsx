@@ -569,10 +569,42 @@ export function CreateCompetenceFileModal({
   const handleSave = async () => {
     setIsAutoSaving(true);
     try {
-      // Implement save logic here
-      console.log('Saving draft...');
+      // Save a draft competence file server-side
+      const token = await getToken();
+      const payload: any = {
+        candidateId: selectedCandidate?.id,
+        candidateData: selectedCandidate ? {
+          ...selectedCandidate,
+          fullName: selectedCandidate.fullName || [selectedCandidate?.fullName].filter(Boolean).join(' ').trim(),
+        } : undefined,
+        template: selectedTemplate,
+        jobDescription,
+        managerContact: { name: managerName, email: managerEmail, phone: managerPhone },
+        language,
+        segments,
+      };
+
+      const res = await fetch('/api/competence-files/generate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ ...payload, saveOnly: true, format: 'pdf' }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(()=> '');
+        throw new Error(errText || 'Failed to save competence file');
+      }
+
+      const json = await res.json().catch(()=> ({}));
+      // Notify parent to refresh list and close the modal
+      if (typeof onSuccess === 'function') onSuccess(json?.fileUrl || 'saved');
+      if (typeof onClose === 'function') onClose();
     } catch (error) {
       console.error('Error saving draft:', error);
+      alert(`Failed to save competence file. ${error instanceof Error ? error.message : ''}`);
     } finally {
       setIsAutoSaving(false);
     }

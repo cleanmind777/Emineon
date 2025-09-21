@@ -1,5 +1,5 @@
-// PRISMA_REMOVED: This file needs to be updated to use new database queries
-import { db } from '@/lib/db/queries';
+// Neon-backed vector/text search utilities
+import { searchCandidatesByVector } from '@/lib/embeddings/neon-embeddings';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs';
 import { Agent, run, tool } from '@openai/agents';
@@ -24,62 +24,33 @@ const candidateSearchTool = tool({
   }),
   execute: async (input) => {
     try {
-      const whereClause: any = {};
-      
-      // Build search conditions
-      if (input.query) {
-        whereClause.OR = [
-          { firstName: { contains: input.query, mode: 'insensitive' } },
-          { lastName: { contains: input.query, mode: 'insensitive' } },
-          { email: { contains: input.query, mode: 'insensitive' } },
-          { summary: { contains: input.query, mode: 'insensitive' } },
-          { currentLocation: { contains: input.query, mode: 'insensitive' } },
-        ];
-      }
+      // Map filters for Neon-backed search
+      const filters = {
+        location: input.filters?.location || undefined,
+      } as {
+        location?: string;
+      };
 
-      // Apply filters
-      if (input.filters?.experienceYears) {
-        whereClause.experienceYears = { gte: input.filters.experienceYears };
-      }
-      if (input.filters?.location) {
-        whereClause.currentLocation = { contains: input.filters.location, mode: 'insensitive' };
-      }
-      if (input.filters?.seniorityLevel) {
-        whereClause.seniorityLevel = input.filters.seniorityLevel;
-      }
-
-      const candidates = await db.candidate.findMany({
-        where: whereClause,
-        take: input.limit,
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true,
-          email: true,
-          technicalSkills: true,
-          summary: true,
-          currentLocation: true,
-          experienceYears: true,
-          seniorityLevel: true,
-          status: true,
-          createdAt: true,
-        },
-        orderBy: { createdAt: 'desc' }
-      });
+      const results = await searchCandidatesByVector(
+        input.query,
+        input.limit,
+        filters
+      );
 
       return {
         success: true,
-        count: candidates.length,
-        candidates: candidates.map(c => ({
-          id: c.id,
-          name: `${c.firstName} ${c.lastName}`,
-          email: c.email,
-          skills: c.technicalSkills,
-          summary: c.summary,
-          location: c.currentLocation,
-          experience: c.experienceYears,
-          seniority: c.seniorityLevel,
-          status: c.status,
+        count: results.length,
+        candidates: results.map((r: any) => ({
+          id: r.id,
+          name: `${r.first_name} ${r.last_name}`.trim(),
+          email: r.email,
+          skills: r.technical_skills,
+          summary: r.professional_headline || r.summary,
+          location: r.current_location,
+          experience: r.experience_years,
+          seniority: r.seniority_level,
+          status: r.status,
+          _score: r._score,
         })),
         query: input.query,
         filters: input.filters

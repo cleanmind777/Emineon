@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { handleAuth } from '@/lib/auth-utils';
 import { logger } from '@/lib/logger';
-import { clientQueries, projectQueries } from '@/lib/db/queries';
+import { clientQueries, projectQueries, clientContactQueries } from '@/lib/db/queries';
 import { z } from 'zod';
 
 // Schema for updating a client
@@ -40,11 +40,13 @@ export async function GET(
 
     // Get projects for this client
     const projects = await projectQueries.findAll({ client_id: clientId });
+    const contacts = await clientContactQueries.findByClientId(clientId);
 
     const clientWithRelations = {
       ...client,
       projects,
-      _count: { projects: projects.length }
+      contacts,
+      _count: { projects: projects.length, contacts: contacts.length }
     };
 
     return NextResponse.json({

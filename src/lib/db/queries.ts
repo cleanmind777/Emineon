@@ -3,6 +3,7 @@ import {
   Candidate, CreateCandidate, UpdateCandidate,
   Job, CreateJob, UpdateJob,
   Client, CreateClient, UpdateClient,
+  ClientContact, CreateClientContact, UpdateClientContact,
   Project, CreateProject, UpdateProject,
   Application, CreateApplication, UpdateApplication,
   Interview, CreateInterview, UpdateInterview,
@@ -18,33 +19,53 @@ import { v4 as uuidv4 } from 'uuid';
 
 // Candidate queries
 export const candidateQueries = {
-  async findAll(search?: string): Promise<Candidate[]> {
+  async findAll(search?: string, limit?: number): Promise<Candidate[]> {
     try {
       console.log('🔍 Finding candidates with search:', search);
       
       if (search) {
-        const results = await query<Candidate>(
-          `SELECT * FROM candidates 
+        const hasLimit = typeof limit === 'number' && limit > 0;
+        const sql = `SELECT * FROM candidates 
            WHERE archived = false 
              AND (first_name ILIKE $1 
                OR last_name ILIKE $1 
                OR email ILIKE $1
                OR current_title ILIKE $1
                OR current_location ILIKE $1)
-           ORDER BY created_at DESC`,
-          [`%${search}%`]
-        );
+           ORDER BY created_at DESC${hasLimit ? ' LIMIT $2' : ''}`;
+        const params: any[] = [`%${search}%`];
+        if (hasLimit) params.push(limit);
+        const results = await query<Candidate>(sql, params);
         console.log(`✅ Found ${results.length} candidates with search`);
         return results;
       }
       
+      const hasLimit = typeof limit === 'number' && limit > 0;
       const results = await query<Candidate>(
-        'SELECT * FROM candidates WHERE archived = false ORDER BY created_at DESC'
+        `SELECT * FROM candidates WHERE archived = false ORDER BY created_at DESC${hasLimit ? ' LIMIT $1' : ''}`,
+        hasLimit ? [limit] : undefined as any
       );
       console.log(`✅ Found ${results.length} candidates total`);
       return results;
     } catch (error) {
       console.error('❌ Error finding candidates:', error);
+      throw error;
+    }
+  },
+
+  async findByIds(ids: string[]): Promise<Candidate[]> {
+    if (!ids || ids.length === 0) return [];
+    try {
+      // Use ANY($1) with uuid[] array parameter
+      const results = await query<Candidate>(
+        `SELECT * FROM candidates
+         WHERE archived = false AND id = ANY($1)
+         ORDER BY created_at DESC`,
+        [ids]
+      );
+      return results;
+    } catch (error) {
+      console.error('❌ Error finding candidates by ids:', error);
       throw error;
     }
   },
@@ -420,6 +441,61 @@ export const clientQueries = {
   }
 };
 
+// Client Contacts queries
+export const clientContactQueries = {
+  async findByClientId(clientId: string): Promise<ClientContact[]> {
+    return query<ClientContact>(
+      'SELECT * FROM client_contacts WHERE client_id = $1 ORDER BY created_at DESC',
+      [clientId]
+    );
+  },
+
+  async create(data: CreateClientContact): Promise<ClientContact> {
+    const id = uuidv4();
+    const now = new Date();
+    const columns = ['id', 'created_at', 'updated_at'];
+    const values = [id, now, now];
+    const placeholders = ['$1', '$2', '$3'];
+    let idx = 4;
+    for (const [key, value] of Object.entries(data)) {
+      columns.push(key);
+      values.push(value);
+      placeholders.push(`$${idx}`);
+      idx++;
+    }
+    const results = await query<ClientContact>(
+      `INSERT INTO client_contacts (${columns.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING *`,
+      values
+    );
+    return results[0];
+  },
+
+  async update(id: string, data: UpdateClientContact): Promise<ClientContact | null> {
+    if (Object.keys(data).length === 0) {
+      const rows = await query<ClientContact>('SELECT * FROM client_contacts WHERE id = $1', [id]);
+      return rows[0] || null;
+    }
+    const updates: string[] = [];
+    const values: any[] = [id, new Date()];
+    let idx = 3;
+    for (const [key, value] of Object.entries(data)) {
+      updates.push(`${key} = $${idx}`);
+      values.push(value);
+      idx++;
+    }
+    const results = await query<ClientContact>(
+      `UPDATE client_contacts SET updated_at = $2, ${updates.join(', ')} WHERE id = $1 RETURNING *`,
+      values
+    );
+    return results[0] || null;
+  },
+
+  async delete(id: string): Promise<boolean> {
+    const results = await query('DELETE FROM client_contacts WHERE id = $1 RETURNING id', [id]);
+    return results.length > 0;
+  }
+};
+
 // Project queries
 export const projectQueries = {
   async findAll(filters?: { status?: string; client_id?: string }): Promise<Project[]> {
@@ -674,6 +750,7 @@ export const db = {
   candidate: candidateQueries,
   job: jobQueries,
   client: clientQueries,
+  clientContact: clientContactQueries,
   project: projectQueries,
   application: applicationQueries,
   interview: interviewQueries,

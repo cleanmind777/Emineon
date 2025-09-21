@@ -1,13 +1,36 @@
-import { Pool } from 'pg';
+import { Pool, PoolConfig } from 'pg';
 
-// Create connection pool
-export const pool = new Pool({
+// Helper function to determine if SSL should be used
+function shouldUseSSL(connectionString?: string): boolean {
+  if (!connectionString) return false;
+  
+  // Check if it's a localhost connection
+  const isLocalhost = connectionString.includes('localhost') || 
+                      connectionString.includes('127.0.0.1');
+  
+  // Check if it's a Neon connection or explicitly requires SSL
+  const isNeon = connectionString.includes('neon.tech') ||
+                 connectionString.includes('sslmode=require');
+  
+  // Use SSL for non-localhost connections or Neon
+  return !isLocalhost || isNeon;
+}
+
+// Create pool configuration
+const poolConfig: PoolConfig = {
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false }, // Neon requires SSL
   max: 20, // Maximum number of clients in the pool
   idleTimeoutMillis: 30000, // Close idle clients after 30 seconds
   connectionTimeoutMillis: 2000, // Return an error after 2 seconds if connection could not be established
-});
+};
+
+// Only add SSL if needed
+if (shouldUseSSL(process.env.DATABASE_URL)) {
+  poolConfig.ssl = { rejectUnauthorized: false };
+}
+
+// Create connection pool
+export const pool = new Pool(poolConfig);
 
 // Test connection
 export async function testConnection(): Promise<boolean> {

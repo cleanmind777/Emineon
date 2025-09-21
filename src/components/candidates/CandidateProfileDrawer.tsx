@@ -672,7 +672,7 @@ export function CandidateProfileDrawer({
                     <div>
                       <label className="text-sm font-medium text-gray-700 mb-2 block">Technical Skills</label>
                       <div className="flex flex-wrap gap-2">
-                        {candidate.skills.map((skill, index) => (
+                        {(candidate.skills || []).map((skill, index) => (
                           <span
                             key={index}
                             className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gradient-to-r from-primary-100 to-primary-200 text-primary-800 shadow-soft"
@@ -688,7 +688,7 @@ export function CandidateProfileDrawer({
                         Languages
                       </label>
                       <div className="flex flex-wrap gap-2">
-                        {candidate.languages.map((language, index) => (
+                        {(candidate.languages || []).map((language, index) => (
                           <span
                             key={index}
                             className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gradient-to-r from-teal-100 to-teal-200 text-teal-800 shadow-soft"
@@ -708,7 +708,7 @@ export function CandidateProfileDrawer({
                     Work Experience
                   </h3>
                   <div className="space-y-4">
-                    {candidate.workExperience.map((job, index) => (
+                    {(candidate.workExperience || []).map((job, index) => (
                       <div key={index} className="border-l-2 border-primary-200 pl-4 hover:border-l-primary-400 transition-colors duration-200">
                         <h4 className="font-medium text-gray-900">{job.role}</h4>
                         <p className="text-sm text-gray-600">{job.company} • {job.duration}</p>
@@ -901,7 +901,7 @@ export function CandidateProfileDrawer({
                     Activity Timeline
                   </h3>
                   <div className="space-y-4">
-                    {candidate.timeline.map((event, index) => {
+                    {(candidate.timeline || []).map((event, index) => {
                       const IconComponent = getTimelineIcon(event.type);
                       const colorClass = getTimelineColor(event.type);
                       

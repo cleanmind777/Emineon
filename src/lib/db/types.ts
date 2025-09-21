@@ -10,7 +10,7 @@ export type UrgencyLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 export type ApplicationStatus = 'APPLIED' | 'REVIEWED' | 'INTERVIEW' | 'OFFER' | 'HIRED' | 'REJECTED';
 export type ActivityType = 'NOTE' | 'EMAIL' | 'CALL' | 'MEETING' | 'TASK' | 'APPLICATION_UPDATE' | 'JOB_UPDATE' | 'CANDIDATE_UPDATE';
 export type ProjectStatus = 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
-export type EducationLevel = 'HIGH_SCHOOL' | 'ASSOCIATE' | 'BACHELORS' | 'MASTERS' | 'DOCTORATE' | 'PROFESSIONAL';
+export type EducationLevel = 'HIGH_SCHOOL' | 'BACHELORS' | 'MASTERS' | 'PHD' | 'OTHER';
 export type ContractType = 'FULL_TIME' | 'PART_TIME' | 'CONTRACT' | 'FREELANCE' | 'INTERNSHIP';
 export type NotificationType = 'INFO' | 'WARNING' | 'ERROR' | 'SUCCESS';
 export type NotificationStatus = 'UNREAD' | 'READ' | 'ARCHIVED';
@@ -55,6 +55,30 @@ export interface Client {
   notes?: string;
   created_at: Date;
   updated_at: Date;
+}
+
+export interface ClientContact {
+  id: string;
+  client_id: string;
+  manager_id?: string | null;
+  name: string;
+  email?: string;
+  phone?: string;
+  title?: string;
+  role?: string;
+  department?: string;
+  location?: string;
+  linkedin_url?: string;
+  notes?: string;
+  tags?: string[];
+  is_decision_maker?: boolean;
+  influence_level?: string;
+  relationship_strength?: number;
+  created_at: Date;
+  updated_at: Date;
+  // Search & AI
+  embedding?: number[];
+  search_text?: string;
 }
 
 export interface Project {
@@ -436,6 +460,9 @@ export type UpdateJob = Partial<CreateJob>;
 
 export type CreateClient = Omit<Client, 'id' | 'created_at' | 'updated_at'>;
 export type UpdateClient = Partial<CreateClient>;
+
+export type CreateClientContact = Omit<ClientContact, 'id' | 'created_at' | 'updated_at' | 'embedding' | 'search_text'>;
+export type UpdateClientContact = Partial<CreateClientContact>;
 
 export type CreateProject = Omit<Project, 'id' | 'created_at' | 'updated_at'>;
 export type UpdateProject = Partial<CreateProject>;

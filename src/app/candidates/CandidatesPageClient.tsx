@@ -106,44 +106,66 @@ export default function CandidatesPageClient() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('all');
   
-  // Convert database candidates to the expected format
+  // Convert API/DB candidates to the expected format (supports both camelCase and snake_case)
   useEffect(() => {
     if (dbCandidates) {
-      const formattedCandidates = dbCandidates.map((c: any, index: number) => ({
-        id: index + 1,
-        databaseId: c.id,
-        name: `${c.first_name || ''} ${c.last_name || ''}`.trim() || 'Unknown',
-        firstName: c.first_name || '',
-        lastName: c.last_name || '',
-        currentRole: c.current_title || 'Not specified',
-        avatar: `${c.first_name?.charAt(0) || 'U'}${c.last_name?.charAt(0) || ''}`,
-        location: c.current_location || 'Not specified',
-        experience: `${c.experience_years || 0} years`,
-        experienceYears: c.experience_years || 0,
-        skills: c.technical_skills || [],
-        rating: c.matching_score || 0,
-        score: c.matching_score ? 'Strong' : 'Good',
-        email: c.email || '',
-        phone: c.phone || '',
-        source: c.source || 'Manual',
-        status: c.status || 'Active',
-        availability: c.available_from ? new Date(c.available_from).toLocaleDateString() : 'Immediate',
-        expectedSalary: c.expected_salary || 'Negotiable',
-        summary: c.summary || '',
-        linkedin: c.linkedin_url || '',
-        github: c.github_url || '',
-        portfolio: c.portfolio_url || '',
-        headline: c.professional_headline || '',
-        seniorityLevel: c.seniority_level || '',
-        contractType: c.preferred_contract_type || '',
-        remote: c.remote_preference || '',
-        languages: c.spoken_languages || [],
-        education: c.education_level || '',
-        universities: c.universities || [],
-        companies: c.companies || {},
-        primaryIndustry: c.primary_industry || '',
-        tags: c.tags || []
-      }));
+      const formattedCandidates = dbCandidates.map((c: any, index: number) => {
+        const firstName = c.firstName ?? c.first_name ?? '';
+        const lastName = c.lastName ?? c.last_name ?? '';
+        const currentTitle = c.currentTitle ?? c.current_title ?? 'Not specified';
+        const currentLocation = c.currentLocation ?? c.location ?? c.current_location ?? 'Not specified';
+        const experienceYears = c.experienceYears ?? c.experience_years ?? 0;
+        const ratingValue = c.matchingScore ?? c.matching_score ?? 0;
+        const availableFrom = c.availableFrom ?? c.available_from ?? null;
+        return {
+          id: index + 1,
+          databaseId: c.databaseId ?? c.id,
+          name: (c.name ?? `${firstName} ${lastName}`.trim()) || 'Unknown',
+          firstName,
+          lastName,
+          currentRole: currentTitle,
+          avatar: `${(firstName || 'U').charAt(0)}${(lastName || '').charAt(0)}`,
+          location: currentLocation,
+          company: c.company ?? c.currentCompany ?? c.current_company ?? 'Unknown',
+          experience: `${experienceYears} years`,
+          experienceYears,
+          skills: c.technicalSkills ?? c.skills ?? c.technical_skills ?? [],
+          rating: ratingValue,
+          score: c.score ?? (ratingValue ? 'Strong' : 'Good'),
+          email: c.email ?? '',
+          phone: c.phone ?? '',
+          source: c.source ?? 'Manual',
+          status: c.status ?? 'Active',
+          availability: availableFrom ? new Date(availableFrom).toLocaleDateString() : 'Immediate',
+          expectedSalary: c.expectedSalary ?? c.expected_salary ?? 'Negotiable',
+          summary: c.summary ?? '',
+          linkedin: c.linkedinUrl ?? c.linkedin_url ?? '',
+          github: c.githubUrl ?? c.github_url ?? '',
+          portfolio: c.portfolioUrl ?? c.portfolio_url ?? '',
+          headline: c.professionalHeadline ?? c.professional_headline ?? '',
+          seniorityLevel: c.seniorityLevel ?? c.seniority_level ?? '',
+          contractType: c.preferredContractType ?? c.preferred_contract_type ?? '',
+          remote: c.remotePreference ?? c.remote ?? c.remote_preference ?? '',
+          languages: c.spokenLanguages ?? c.languages ?? c.spoken_languages ?? [],
+          education: c.educationLevel ?? c.education ?? '',
+          universities: c.universities ?? [],
+          companies: c.companies ?? {},
+          primaryIndustry: c.primaryIndustry ?? c.primary_industry ?? '',
+          tags: c.tags ?? [],
+          lastInteraction: (c.lastInteraction ?? c.last_interaction ?? c.updatedAt ?? c.updated_at) 
+            ? new Date(c.lastInteraction ?? c.last_interaction ?? c.updatedAt ?? c.updated_at).toLocaleDateString() 
+            : '',
+          workExperience: Array.isArray(c.workExperience ?? c.work_experience)
+            ? (c.workExperience ?? c.work_experience).map((we: any) => ({
+                company: we.company ?? '',
+                role: we.role ?? '',
+                duration: we.duration ?? '',
+                description: we.description ?? ''
+              }))
+            : [],
+          timeline: Array.isArray(c.timeline) ? c.timeline : [],
+        };
+      });
       setAllCandidates(formattedCandidates);
       if (!isSearching) {
         setDisplayedCandidates(formattedCandidates);
@@ -176,6 +198,19 @@ export default function CandidatesPageClient() {
   const [showModal, setShowModal] = useState(false);
   const [appliedFilters, setAppliedFilters] = useState<CandidateFilters | null>(null);
   const [viewMode, setViewMode] = useState<'detailed' | 'compact' | 'table'>('detailed');
+  const [revealedPhones, setRevealedPhones] = useState<Set<number>>(new Set());
+  const mapStatusToStageId = useCallback((status: string | null | undefined): 'sourced'|'screened'|'interview'|'offer'|'hired' => {
+    const key = (status || '').toUpperCase();
+    switch (key) {
+      case 'UNDER REVIEW': return 'screened';
+      case 'INTERVIEW SCHEDULED':
+      case 'INTERVIEWED': return 'interview';
+      case 'OFFER EXTENDED': return 'offer';
+      case 'HIRED': return 'hired';
+      case 'ACTIVE':
+      default: return 'sourced';
+    }
+  }, []);
   const [visibleColumns, setVisibleColumns] = useState<string[]>([
     'name','currentRole','location','experience','email','phone','status','score'
   ]);
@@ -752,27 +787,7 @@ export default function CandidatesPageClient() {
               <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-white ring-2 ring-primary-300 shadow-sm shadow-[0_0_24px_rgba(37,99,235,0.35)] animate-pulse">
                 <Users className="w-4 h-4 text-primary-700" />
               </span>
-              {(() => {
-                const text = 'Candidates';
-                const [display, setDisplay] = useState('');
-                const [phase, setPhase] = useState<'typing'|'done'>('typing');
-                useEffect(() => {
-                  if (phase === 'typing') {
-                    if (display.length < text.length) {
-                      const t = setTimeout(() => setDisplay(text.slice(0, display.length + 1)), 45);
-                      return () => clearTimeout(t);
-                    } else {
-                      setPhase('done');
-                    }
-                  }
-                }, [display, phase]);
-                return (
-                  <span className="flex items-center gap-1">
-                    <span>{display}</span>
-                    <span className="ml-0.5 inline-block w-[1px] h-6 bg-neutral-400 align-middle animate-pulse" />
-                  </span>
-                );
-              })()}
+              <TypingTitle text="Candidates" />
             </h1>
             <p className="text-secondary-600 mt-1">Manage your talent pipeline and candidate relationships</p>
           </div>
@@ -872,17 +887,8 @@ export default function CandidatesPageClient() {
                   className="px-3 py-2.5 text-sm font-medium transition-colors flex items-center space-x-1 bg-white text-gray-700 hover:bg-gray-50 border border-gray-300 rounded-lg"
                   title={detailedCards.size === 0 ? 'Expand All' : 'Collapse All'}
                 >
-                  {detailedCards.size === 0 ? (
-                    <>
-                      <Maximize2 className="h-4 w-4" />
-                      <span className="hidden sm:inline">Expand All</span>
-                    </>
-                  ) : (
-                    <>
-                      <Minimize2 className="h-4 w-4" />
-                      <span className="hidden sm:inline">Collapse All</span>
-                    </>
-                  )}
+                  <Maximize2 className="h-4 w-4" />
+                  <span className="hidden sm:inline">{detailedCards.size === 0 ? 'Expand All' : 'Collapse All'}</span>
                 </button>
                 <button
                   data-test={viewMode === 'table' ? 'view-grid' : 'view-list'}
@@ -993,8 +999,8 @@ export default function CandidatesPageClient() {
                   const isDetailed = detailedCards.has(candidate.id);
                   return !isDetailed ? (
                     // Compact View
-                    <div data-test="candidate-card" key={candidate.id} className={`bg-white border border-gray-200 rounded-lg p-3 hover:shadow-md transition-all duration-200 group cursor-pointer ${
-                      selectedCandidates.includes(candidate.id) ? 'border-blue-500 bg-blue-50' : 'hover:border-gray-300'
+                    <div data-test="candidate-card" key={candidate.id} className={`bg-white border border-gray-200 rounded-lg p-3 hover:shadow-md hover:shadow-[0_0_24px_rgba(37,99,235,0.35)] hover:ring-1 hover:ring-primary-200 transition-all duration-200 group cursor-pointer border-l-4 ${
+                      selectedCandidates.includes(candidate.id) ? 'border-l-blue-500 bg-blue-50' : 'border-l-primary-500 hover:border-gray-300'
                     }`} onClick={() => handleViewProfile(candidate, false)}>
                       <div className="flex items-center justify-between">
                         <div className="flex items-center space-x-3 flex-1 min-w-0">
@@ -1046,11 +1052,17 @@ export default function CandidatesPageClient() {
                                 {candidate.location}
                               </span>
                               <span>{candidate.experience}</span>
+                              {revealedPhones.has(candidate.id) && (
+                                <span className="flex items-center">
+                                  <Phone className="h-3 w-3 mr-1" />
+                                  {candidate.phone || 'No phone'}
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>
                         
-                        <div className="flex items-center space-x-1 ml-4">
+                        <div className="flex items-center gap-2 ml-4">
                           <button
                             onClick={(e) => { e.stopPropagation(); handleViewProfile(candidate, true); }}
                             className="p-1.5 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
@@ -1066,66 +1078,39 @@ export default function CandidatesPageClient() {
                             <Mail className="h-4 w-4" />
                           </button>
                           <button
-                            onClick={(e) => { e.stopPropagation(); }}
-                            className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
-                            title="Call"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRevealedPhones(prev => {
+                                const next = new Set(prev);
+                                if (next.has(candidate.id)) next.delete(candidate.id); else next.add(candidate.id);
+                                return next;
+                              });
+                            }}
+                            className={`p-1.5 rounded transition-colors ${revealedPhones.has(candidate.id) ? 'text-blue-600 bg-blue-50' : 'text-gray-400 hover:text-blue-600 hover:bg-blue-50'}`}
+                            title={revealedPhones.has(candidate.id) ? 'Hide Phone' : 'Show Phone'}
                           >
                             <Phone className="h-4 w-4" />
                           </button>
-
                           <button
                             onClick={(e) => { e.stopPropagation(); toggleCardView(candidate.id); }}
-                            className="p-1.5 text-gray-400 hover:text-orange-600 hover:bg-orange-50 rounded transition-colors"
-                            title="Expand to Detailed View"
+                            className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded transition-colors"
+                            title={isDetailed ? 'Collapse' : 'Expand'}
+                            aria-label={isDetailed ? 'Collapse' : 'Expand'}
                           >
-                            <Maximize2 className="h-4 w-4" />
+                            <ChevronDown className={`h-4 w-4 ${isDetailed ? 'rotate-180' : ''}`} />
                           </button>
-
-                          <div className="relative">
-                            <button
-                              onClick={(e) => toggleDropdown(candidate.id, e)}
-                              className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-50 rounded transition-colors"
-                              title="More actions"
-                            >
-                              <MoreHorizontal className="h-4 w-4" />
-                            </button>
-                            
-                            {openDropdown === candidate.id && (
-                              <div className="absolute right-0 top-8 w-48 bg-white rounded-md shadow-lg border border-gray-200 py-1 z-50">
-                                <button
-                                  data-test="edit-candidate"
-                                  onClick={() => handleEditCandidate(candidate)}
-                                  className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center space-x-2"
-                                >
-                                  <Edit3 className="h-4 w-4" />
-                                  <span>Edit Candidate</span>
-                                </button>
-                                <button
-                                  data-test="delete-candidate"
-                                  onClick={() => handleDeleteCandidate(candidate.id)}
-                                  className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center space-x-2"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                  <span>Delete Candidate</span>
-                                </button>
-                              </div>
-                            )}
-                          </div>
                         </div>
                       </div>
                     </div>
                   ) : (
-                    // Detailed View (Original)
-                    <Card data-test="candidate-card" key={candidate.id} variant="elevated" className={`hover:shadow-xl transition-all duration-300 border-l-4 group cursor-pointer ${
-                      selectedCandidates.includes(candidate.id) ? 'border-l-blue-500 bg-blue-50' : 'border-l-primary-500'
-                    }`}>
-                    <CardContent className="p-6" onClick={() => handleViewProfile(candidate, false)}>
-                      <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+                    // Detailed View
+                    <div key={candidate.id} className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm hover:shadow-[0_0_24px_rgba(37,99,235,0.35)] hover:ring-1 hover:ring-primary-200 transition-all duration-200 cursor-pointer border-l-4 border-l-primary-500">
+                      <div className="flex items-start justify-between">
                         <div className="flex items-start space-x-4 flex-1 min-w-0">
                           <input
+                            data-test="candidate-checkbox"
                             type="checkbox"
                             checked={selectedCandidates.includes(candidate.id)}
-                            onClick={(e) => e.stopPropagation()}
                             onChange={() => handleSelectCandidate(candidate.id)}
                             className="mt-1 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                           />
@@ -1178,6 +1163,10 @@ export default function CandidatesPageClient() {
                                 <div className="flex items-center space-x-2 text-sm text-gray-600">
                                   <Mail className="h-4 w-4" />
                                   <span>{candidate.email}</span>
+                                </div>
+                                <div className="flex items-center space-x-2 text-sm text-gray-600 mt-1">
+                                  <Phone className="h-4 w-4" />
+                                  <span>{candidate.phone || '—'}</span>
                                 </div>
                               </div>
                             </div>
@@ -1242,6 +1231,33 @@ export default function CandidatesPageClient() {
                                 </div>
                               </div>
                             )}
+
+                            {/* Candidate Insights */}
+                            <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+                              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                                <div className="text-xs font-semibold text-blue-700 mb-1">Key Skills</div>
+                                <div className="flex flex-wrap gap-1">
+                                  {candidate.skills.slice(0,6).map((s, i)=> (
+                                    <span key={i} className="px-2 py-0.5 bg-white border border-blue-200 text-blue-700 text-xs rounded">{s}</span>
+                                  ))}
+                                  {candidate.skills.length===0 && <span className="text-xs text-blue-700/70">No skills listed</span>}
+                                </div>
+                              </div>
+                              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                                <div className="text-xs font-semibold text-amber-700 mb-1">Recent Activity</div>
+                                <div className="text-xs text-amber-800">
+                                  Last interaction: {candidate.lastInteraction || '—'}
+                                </div>
+                                <div className="text-xs text-amber-700/80">Source: {candidate.source || '—'}</div>
+                              </div>
+                              <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                                <div className="text-xs font-semibold text-green-700 mb-1">Availability</div>
+                                <div className="text-xs text-green-800">{candidate.availability || '—'}</div>
+                                {candidate.expectedSalary && (
+                                  <div className="text-xs text-green-700/80 mt-1">Expected: {candidate.expectedSalary}</div>
+                                )}
+                              </div>
+                            </div>
                           </div>
                         </div>
                         
@@ -1269,47 +1285,24 @@ export default function CandidatesPageClient() {
                           >
                             <Phone className="h-5 w-5" />
                           </button>
-
                           <button
-                            onClick={(e) => { e.stopPropagation(); toggleCardView(candidate.id); }}
-                            className="p-2 text-gray-400 hover:text-orange-600 hover:bg-orange-50 rounded-lg transition-colors"
-                            title="Minimize to Compact View"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDetailedCards(prev => {
+                                const next = new Set(prev);
+                                next.delete(candidate.id);
+                                return next;
+                              });
+                            }}
+                            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                            title="Collapse"
+                            aria-label="Collapse"
                           >
-                            <Minimize2 className="h-5 w-5" />
+                            <ChevronDown className="h-5 w-5 rotate-180" />
                           </button>
-                          
-                          <div className="relative">
-                            <button
-                              onClick={(e) => toggleDropdown(candidate.id, e)}
-                              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-50 rounded-lg transition-colors"
-                              title="More actions"
-                            >
-                              <MoreHorizontal className="h-5 w-5" />
-                            </button>
-                            
-                            {openDropdown === candidate.id && (
-                              <div className="absolute right-0 top-10 w-48 bg-white rounded-md shadow-lg border border-gray-200 py-1 z-50">
-                                <button
-                                  onClick={() => handleEditCandidate(candidate)}
-                                  className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center space-x-2"
-                                >
-                                  <Edit3 className="h-4 w-4" />
-                                  <span>Edit Candidate</span>
-                                </button>
-                                <button
-                                  onClick={() => handleDeleteCandidate(candidate.id)}
-                                  className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center space-x-2"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                  <span>Delete Candidate</span>
-                                </button>
-                              </div>
-                            )}
-                          </div>
                         </div>
                       </div>
-                    </CardContent>
-                  </Card>
+                    </div>
                   );
                 })}
               </div>
@@ -1618,6 +1611,28 @@ export default function CandidatesPageClient() {
         onApplyFilters={handleApplyFilters}
       />
     </Layout>
+  );
+}
+
+// Extracted component so hooks are not used inside render expressions
+function TypingTitle({ text }: { text: string }) {
+  const [display, setDisplay] = useState('');
+  const [phase, setPhase] = useState<'typing'|'done'>('typing');
+  useEffect(() => {
+    if (phase === 'typing') {
+      if (display.length < text.length) {
+        const t = setTimeout(() => setDisplay(text.slice(0, display.length + 1)), 45);
+        return () => clearTimeout(t);
+      } else {
+        setPhase('done');
+      }
+    }
+  }, [display, phase, text]);
+  return (
+    <span className="flex items-center gap-1">
+      <span>{display}</span>
+      <span className="ml-0.5 inline-block w-[1px] h-6 bg-neutral-400 align-middle animate-pulse" />
+    </span>
   );
 }
 

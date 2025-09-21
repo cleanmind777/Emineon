@@ -1,5 +1,5 @@
-// PRISMA_REMOVED: This file needs to be updated to use new database queries
-import { db } from '@/lib/db/queries';
+// Uses Neon pg client, replacing old Prisma-specific calls
+import { query } from '@/lib/db/neon-client';
 export const runtime = 'nodejs';
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -43,28 +43,26 @@ export async function GET(req: NextRequest) {
     let vectorRows: Array<{ sourceId: string; vec_score: number }> = [];
     if (vecLiteral) {
       try {
-        vectorRows = await db.$queryRawUnsafe(
+        vectorRows = await query<any>(
           `SELECT "sourceId", 1 - (embedding_vec <=> $1::vector) AS vec_score
            FROM search_documents
            WHERE "sourceType" = 'CANDIDATE' AND embedding_vec IS NOT NULL
            ORDER BY embedding_vec <=> $1::vector
            LIMIT $2`,
-          vecLiteral,
-          args.limit,
+          [vecLiteral, args.limit]
         );
       } catch {}
     }
 
     let lexicalRows: Array<{ sourceId: string; lex_score: number }> = [];
     try {
-      lexicalRows = await db.$queryRawUnsafe(
+      lexicalRows = await query<any>(
         `SELECT "sourceId", ts_rank(tsv, plainto_tsquery('simple', $1)) AS lex_score
          FROM search_documents
          WHERE "sourceType" = 'CANDIDATE' AND tsv @@ plainto_tsquery('simple', $1)
          ORDER BY lex_score DESC
          LIMIT $2`,
-        q,
-        args.limit,
+        [q, args.limit]
       );
     } catch {}
 

@@ -64,7 +64,7 @@ export function HybridSearchInput({
       const params = new URLSearchParams();
       params.set('q', searchQuery.trim());
       params.set('limit', '50');
-      const endpoint = searchType === 'candidates' ? '/api/search/candidates-hybrid' : '/api/search/jobs-hybrid';
+      const endpoint = searchType === 'candidates' ? '/api/search/candidates-vector' : '/api/search/jobs-hybrid';
       const res = await fetch(`${endpoint}?${params.toString()}`, { signal, cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
@@ -81,7 +81,8 @@ export function HybridSearchInput({
       }
 
       const apiEndpoint = searchType === 'candidates' ? '/api/candidates' : '/api/jobs';
-      const apiResponse = await fetch(apiEndpoint, {
+      const idsParam = encodeURIComponent(ids.join(','));
+      const apiResponse = await fetch(`${apiEndpoint}?ids=${idsParam}`, {
         signal,
         headers: { 'Content-Type': 'application/json' }
       });

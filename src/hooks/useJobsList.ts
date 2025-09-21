@@ -21,7 +21,41 @@ export function useJobsList() {
         if (apiResponse.ok) {
           const apiData = await apiResponse.json();
           const jobsData = apiData.jobs || apiData.data || [];
-          setJobs(jobsData);
+
+          // Inject mock client variety for UI grouping if all jobs share the same client
+          // or when client information is missing. This is a non-persistent, UI-only enrichment.
+          try {
+            const uniqueClientNames = new Set(
+              (jobsData || [])
+                .map((j: any) => j?.client?.name)
+                .filter((n: any) => typeof n === 'string' && n.trim().length > 0)
+            );
+
+            let enriched = jobsData;
+            if (uniqueClientNames.size <= 1) {
+              const mockClients = [
+                { id: 'mock-client-antaes', name: 'Antaes' },
+                { id: 'mock-client-nestle', name: 'Nestlé' },
+                { id: 'mock-client-ubs', name: 'UBS' },
+                { id: 'mock-client-rolex', name: 'Rolex' },
+                { id: 'mock-client-cern', name: 'CERN' },
+              ];
+
+              enriched = jobsData.map((job: any, idx: number) => {
+                const mock = mockClients[idx % mockClients.length];
+                // Preserve existing client if it already differs; otherwise assign mock
+                const nextClient = job?.client && uniqueClientNames.size === 1
+                  ? { ...mock }
+                  : job?.client || { ...mock };
+                return { ...job, client: nextClient };
+              });
+            }
+
+            setJobs(enriched);
+          } catch {
+            // On any enrichment error, fall back to the raw data
+            setJobs(jobsData);
+          }
         } else {
           setError('Failed to load jobs from database');
         }

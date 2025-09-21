@@ -439,8 +439,11 @@ export default function JobDetailPage() {
           return;
         }
 
-        const jobData = await jobResponse.json();
-        console.log('✅ Job data fetched:', jobData);
+        const response = await jobResponse.json();
+        console.log('✅ Job response:', response);
+        
+        // Extract the job data from the response
+        const jobData = response.data || response;
 
         // Calculate real statistics
         const totalApplications = jobData._count?.applications || 0;
@@ -498,7 +501,7 @@ export default function JobDetailPage() {
         setJob(transformedJob);
 
                  // Transform candidates from applications
-         const transformedCandidates: Candidate[] = (jobData.applications || []).map((app: any) => {
+        const transformedCandidates: Candidate[] = (jobData.applications || []).map((app: any) => {
            const candidate = app.candidate || {};
           const mapStatusToStageId = (status: string | null | undefined): string => {
             const key = (status || '').toUpperCase();
@@ -521,7 +524,11 @@ export default function JobDetailPage() {
              email: candidate.email || 'email@example.com',
              phone: candidate.phone || 'Phone not provided',
              currentLocation: candidate.currentLocation || 'Location not specified',
-            stage: mapStatusToStageId(app.status),
+            stage: (() => {
+              const fromStage = canonicalizeStage((app?.stage || '').toLowerCase());
+              if (fromStage) return fromStage;
+              return mapStatusToStageId(app.status);
+            })(),
              rating: 4.0, // Default rating
              avatar: `https://images.unsplash.com/photo-${Math.random() > 0.5 ? '1494790108755-2616b612b47c' : '1507003211169-0a1dd7228f2d'}?w=150&h=150&fit=crop&crop=face`,
              lastInteraction: app.createdAt ? new Date(app.createdAt).toLocaleDateString() : 'Recently',
@@ -599,7 +606,8 @@ export default function JobDetailPage() {
         const token = await getToken();
         const res = await fetch(`/api/jobs/${jobId}`, { headers: { 'Authorization': `Bearer ${token}` }, cache: 'no-store' as RequestCache });
         if (res.ok) {
-          const jobData = await res.json();
+          const response = await res.json();
+          const jobData = response.data || response;
           const transformedCandidates: Candidate[] = (jobData.applications || []).map((app: any) => ({
             id: app.candidate?.id,
             firstName: app.candidate?.firstName,
@@ -731,7 +739,8 @@ export default function JobDetailPage() {
         const token = await getToken();
         const res = await fetch(`/api/jobs/${jobId}`, { headers: { 'Authorization': `Bearer ${token}` }, cache: 'no-store' as RequestCache });
         if (res.ok) {
-          const jobData = await res.json();
+          const response = await res.json();
+          const jobData = response.data || response;
           const transformedCandidates: Candidate[] = (jobData.applications || []).map((app: any) => ({
             id: app.candidate?.id,
             firstName: app.candidate?.firstName,

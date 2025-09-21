@@ -43,41 +43,33 @@ interface CreateCandidateModalProps {
 type Step = 'intake' | 'parsing' | 'review' | 'assign';
 
 interface ParsedCandidate {
+  // Basic Information
   firstName: string;
   lastName: string;
   email: string;
   phone: string;
+  address?: string;
+  dateOfBirth?: string;
+  nationality?: string;
+  gender?: string;
+  timezone?: string;
+  
+  // Professional Profile
   currentTitle: string;
+  professionalHeadline?: string;
   currentLocation: string;
   summary: string;
   experienceYears: number;
+  seniorityLevel: string;
+  
+  // Skills & Expertise (6 categories)
   technicalSkills: string[];
   softSkills: string[];
-  spokenLanguages: string[];
-  linkedinUrl?: string;
-  githubUrl?: string;
-  portfolioUrl?: string;
-  seniorityLevel: string;
-  primaryIndustry: string;
-  availability: string;
-  expectedSalary: string;
-  remotePreference: string;
-  // Additional fields from Prisma schema
-  professionalHeadline?: string;
-  nationality?: string;
-  timezone?: string;
-  workPermitType?: string;
-  availableFrom?: string;
-  graduationYear?: number;
-  educationLevel?: string;
-  functionalDomain?: string;
-  preferredContractType?: string;
-  relocationWillingness?: boolean;
-  freelancer?: boolean;
   programmingLanguages: string[];
   frameworks: string[];
   toolsAndPlatforms: string[];
   methodologies: string[];
+  
   // Extended skill categories
   databases?: string[];
   cloudPlatforms?: string[];
@@ -93,42 +85,188 @@ interface ParsedCandidate {
   messagingSystems?: string[];
   cmsPlatforms?: string[];
   crmErp?: string[];
-  certifications: string[];
-  degrees: string[];
+  
+  // Education
+  educationLevel?: string;
   universities: string[];
+  degrees: string[];
+  graduationYear?: number;
+  certifications: string[];
+  education: Array<{
+    degree: string;
+    university: string;
+    year: string;
+    gpa?: string;
+  }>;
+  
+  // Work Preferences
+  expectedSalary: string;
+  preferredContractType?: string;
+  freelancer?: boolean;
+  remotePreference: string;
+  relocationWillingness?: boolean;
+  mobilityCountries?: string[];
+  mobilityCities?: string[];
+  workPermitType?: string;
+  availableFrom?: string;
+  noticePeriod?: string;
+  availability: string;
+  
+  // Industry & Experience
+  primaryIndustry: string;
+  functionalDomain?: string;
   notableProjects: string[];
+  
+  // Online Presence
+  linkedinUrl?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  personalWebsite?: string;
+  videoUrl?: string;
+  
+  // Languages
+  spokenLanguages: string[];
+  nativeLanguage?: string;
+  
+  // Work History
   workExperience: Array<{
     title: string;
     company: string;
     duration: string;
     description: string;
+    achievements?: string;
+    technologies?: string;
   }>;
-  education: Array<{
-    degree: string;
-    university: string;
-    year: string;
+  
+  // Additional Information
+  publications?: string[];
+  awards?: string[];
+  references?: Array<{
+    name: string;
+    title?: string;
+    company?: string;
+    email?: string;
+    phone?: string;
   }>;
+  hobbies?: string[];
+  volunteerWork?: string[];
 }
 
 interface ParsedData {
-  fullName?: string;
+  // Basic Information
+  firstName?: string;
+  lastName?: string;
   email?: string;
   phone?: string;
+  address?: string;
+  dateOfBirth?: string;
+  nationality?: string;
+  gender?: string;
+  timezone?: string;
+  
+  // Professional Profile
   currentTitle?: string;
-  location?: string;
+  professionalHeadline?: string;
+  currentCompany?: string;
+  currentLocation?: string;
   summary?: string;
-  yearsOfExperience?: number;
-  skills?: string[];
-  languages?: string[];
+  experienceYears?: number;
+  seniorityLevel?: string;
+  
+  // Skills (6 categories)
+  technicalSkills?: string[];
+  softSkills?: string[];
+  programmingLanguages?: string[];
+  frameworks?: string[];
+  toolsAndPlatforms?: string[];
+  methodologies?: string[];
+  
+  // Education
+  educationLevel?: string;
+  universities?: string[];
+  degrees?: string[];
+  graduationYear?: number;
+  education?: Array<{
+    degree: string;
+    institution: string;
+    year?: number;
+    gpa?: string;
+  }>;
   certifications?: string[];
-  education?: string[];
-  experience?: Array<{
-    title?: string;
-    company?: string;
+  
+  // Work Preferences
+  expectedSalary?: string;
+  preferredContractType?: string;
+  freelancer?: boolean;
+  remotePreference?: string;
+  relocationWillingness?: boolean;
+  mobilityCountries?: string[];
+  mobilityCities?: string[];
+  workPermitType?: string;
+  availableFrom?: string;
+  noticePeriod?: string;
+  
+  // Industry & Experience
+  primaryIndustry?: string;
+  functionalDomain?: string;
+  
+  // Online Presence
+  linkedinUrl?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  personalWebsite?: string;
+  videoUrl?: string;
+  
+  // Languages
+  languages?: string[];
+  nativeLanguage?: string;
+  
+  // Work History
+  workHistory?: Array<{
+    title: string;
+    company: string;
     startDate?: string;
     endDate?: string;
-    responsibilities?: string;
+    description?: string;
+    achievements?: string[];
+    technologies?: string[];
   }>;
+  
+  // Projects
+  projects?: Array<{
+    name: string;
+    description?: string;
+    role?: string;
+    technologies?: string[];
+    link?: string;
+  }>;
+  
+  // Additional fields
+  databases?: string[];
+  cloudPlatforms?: string[];
+  devOpsTools?: string[];
+  testingTools?: string[];
+  dataEngineeringTools?: string[];
+  mlFrameworks?: string[];
+  analyticsTools?: string[];
+  mobileTechnologies?: string[];
+  webTechnologies?: string[];
+  securityTools?: string[];
+  monitoringTools?: string[];
+  messagingSystems?: string[];
+  cmsPlatforms?: string[];
+  crmErp?: string[];
+  publications?: string[];
+  awards?: string[];
+  references?: Array<{
+    name: string;
+    title?: string;
+    company?: string;
+    email?: string;
+    phone?: string;
+  }>;
+  hobbies?: string[];
+  volunteerWork?: string[];
 }
 
 export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated, onViewCandidate, onRefreshCandidates }: CreateCandidateModalProps) {
@@ -502,18 +640,25 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
       let parsedData: ParsedData | null = null;
       
       if (inputMethod === 'upload' && uploadedFile) {
-        // Use native Create Candidate modal parsing: direct file upload to parser API
+        // Read file content for parsing
+        const fileContent = await uploadedFile.text();
+        
+        // Use the CV parser API endpoint directly
         const formData = new FormData();
         formData.append('file', uploadedFile);
-        const response = await fetch('/api/competence-files/parse-resume', {
+        const token = await getToken();
+        const response = await fetch('/api/candidates/upload-cv', {
           method: 'POST',
+          headers: token ? { 'Authorization': `Bearer ${token}` } : undefined,
           body: formData,
         });
         if (!response.ok) {
-          throw new Error('Failed to parse uploaded file');
+          const errText = await response.text().catch(()=> '');
+          throw new Error(errText || 'Failed to parse uploaded file');
         }
         const result = await response.json();
-        if (result.success) {
+        if (result.success && result.data) {
+          // The upload-cv endpoint returns a full candidate object, extract the parsed fields
           parsedData = result.data;
         } else {
           throw new Error(result.message || 'Failed to parse file');
@@ -574,86 +719,142 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
         const sanitizeArray = (arr?: string[]) => (arr || [])
           .map(sanitizeText)
           .filter(v => v && v !== '-' && v !== '—' && v !== '–');
-        // Map the parsed data to our candidate structure
+        
+        // Map the parsed data to our candidate structure with ALL fields
         const mappedCandidate: ParsedCandidate = {
-          // Split fullName into first and last name
-          firstName: sanitizeText(parsedData.fullName?.split(' ')[0] || ''),
-          lastName: sanitizeText(parsedData.fullName?.split(' ').slice(1).join(' ') || ''),
+          // Basic Information
+          firstName: sanitizeText(parsedData.firstName || ''),
+          lastName: sanitizeText(parsedData.lastName || ''),
           email: sanitizeText(parsedData.email || ''),
           phone: sanitizeText(parsedData.phone || ''),
           currentTitle: sanitizeText(parsedData.currentTitle || ''),
-          currentLocation: sanitizeText(parsedData.location || ''),
+          currentLocation: sanitizeText(parsedData.currentLocation || ''),
           summary: sanitizeText(parsedData.summary || ''),
-          experienceYears: parsedData.yearsOfExperience || 0,
-          technicalSkills: sanitizeArray(parsedData.skills),
-          softSkills: [], // Will be filled from skills analysis
+          experienceYears: parsedData.experienceYears || 0,
+          
+          // Skills - properly categorized by the parser
+          technicalSkills: sanitizeArray(parsedData.technicalSkills),
+          softSkills: sanitizeArray(parsedData.softSkills),
+          programmingLanguages: sanitizeArray(parsedData.programmingLanguages),
+          frameworks: sanitizeArray(parsedData.frameworks),
+          toolsAndPlatforms: sanitizeArray(parsedData.toolsAndPlatforms),
+          methodologies: sanitizeArray(parsedData.methodologies),
+          
+          // Languages
           spokenLanguages: sanitizeArray(parsedData.languages),
-          linkedinUrl: linkedinUrl || '',
-          seniorityLevel: (parsedData.yearsOfExperience && parsedData.yearsOfExperience > 5) ? 'SENIOR' : 
-                         (parsedData.yearsOfExperience && parsedData.yearsOfExperience > 2) ? 'MID_LEVEL' : 'JUNIOR',
-          primaryIndustry: 'Technology', // Default - could be enhanced with AI classification
+          
+          // Online presence
+          linkedinUrl: sanitizeText(parsedData.linkedinUrl || linkedinUrl || ''),
+          githubUrl: sanitizeText(parsedData.githubUrl || ''),
+          portfolioUrl: sanitizeText(parsedData.portfolioUrl || ''),
+          
+          // Professional profile
+          seniorityLevel: parsedData.seniorityLevel || 
+                         ((parsedData.experienceYears || 0) > 10 ? 'LEAD' :
+                          (parsedData.experienceYears || 0) > 5 ? 'SENIOR' : 
+                          (parsedData.experienceYears || 0) > 2 ? 'MID_LEVEL' : 'JUNIOR'),
+          professionalHeadline: sanitizeText(parsedData.professionalHeadline || parsedData.currentTitle || ''),
+          
+          // Industry & domain
+          primaryIndustry: sanitizeText(parsedData.primaryIndustry || 'Technology'),
+          functionalDomain: sanitizeText(parsedData.functionalDomain || ''),
+          
+          // Work preferences
           availability: 'Available',
-          expectedSalary: '',
-          remotePreference: 'HYBRID',
-          // Additional fields matching Prisma schema
-          professionalHeadline: sanitizeText(parsedData.currentTitle || ''),
-          nationality: '',
-          timezone: '',
-          workPermitType: '',
-          availableFrom: '',
-          graduationYear: new Date().getFullYear(),
-          educationLevel: 'BACHELOR',
-          functionalDomain: '',
-          preferredContractType: 'PERMANENT',
-          relocationWillingness: false,
-          freelancer: false,
-          programmingLanguages: sanitizeArray(parsedData.skills)?.filter((skill: string) => 
-            ['javascript', 'typescript', 'python', 'java', 'c#', 'php', 'ruby', 'go', 'rust', 'swift', 'kotlin'].includes(skill.toLowerCase())
-          ) || [],
-          frameworks: sanitizeArray(parsedData.skills)?.filter((skill: string) => 
-            ['react', 'angular', 'vue', 'spring', 'django', 'express', 'laravel', 'rails'].includes(skill.toLowerCase())
-          ) || [],
-          toolsAndPlatforms: sanitizeArray(parsedData.skills)?.filter((skill: string) => 
-            ['aws', 'azure', 'gcp', 'docker', 'kubernetes', 'jenkins', 'git'].includes(skill.toLowerCase())
-          ) || [],
-          methodologies: sanitizeArray(parsedData.skills)?.filter((skill: string) => 
-            ['agile', 'scrum', 'devops', 'tdd', 'ci/cd'].includes(skill.toLowerCase())
-          ) || [],
-          databases: sanitizeArray(parsedData.skills)?.filter((s: string) => ['postgresql','mysql','mariadb','sql server','oracle','mongodb','redis','elasticsearch','dynamodb','sqlite'].includes(s.toLowerCase())) || [],
-          cloudPlatforms: sanitizeArray(parsedData.skills)?.filter((s: string) => ['aws','amazon web services','azure','gcp','google cloud','oracle cloud','alibaba cloud','cloudflare'].includes(s.toLowerCase())) || [],
-          devOpsTools: sanitizeArray(parsedData.skills)?.filter((s: string) => ['docker','kubernetes','terraform','ansible','puppet','chef','helm','argo cd','flux','jenkins','github actions','gitlab ci'].includes(s.toLowerCase())) || [],
-          testingTools: sanitizeArray(parsedData.skills)?.filter((s: string) => ['jest','mocha','jasmine','cypress','playwright','selenium','junit','pytest','karma','enzyme','vitest'].includes(s.toLowerCase())) || [],
-          dataEngineeringTools: sanitizeArray(parsedData.skills)?.filter((s: string) => ['apache spark','hadoop','kafka','airflow','dbt','snowflake','redshift','bigquery','databricks'].includes(s.toLowerCase())) || [],
-          mlFrameworks: sanitizeArray(parsedData.skills)?.filter((s: string) => ['tensorflow','pytorch','scikit-learn','xgboost','lightgbm','keras','mlflow','hugging face'].includes(s.toLowerCase())) || [],
-          analyticsTools: sanitizeArray(parsedData.skills)?.filter((s: string) => ['tableau','power bi','looker','google analytics','mixpanel','amplitude'].includes(s.toLowerCase())) || [],
-          mobileTechnologies: sanitizeArray(parsedData.skills)?.filter((s: string) => ['react native','flutter','swift','kotlin','android','ios','xamarin','capacitor','cordova'].includes(s.toLowerCase())) || [],
-          webTechnologies: sanitizeArray(parsedData.skills)?.filter((s: string) => ['next.js','nuxt','svelte','astro','webpack','vite','rollup','tailwind','sass','less','graphql','rest'].includes(s.toLowerCase())) || [],
-          securityTools: sanitizeArray(parsedData.skills)?.filter((s: string) => ['owasp','burp suite','nessus','metasploit','sonarqube','snyk'].includes(s.toLowerCase())) || [],
-          monitoringTools: sanitizeArray(parsedData.skills)?.filter((s: string) => ['prometheus','grafana','datadog','new relic','elastic apm','splunk','cloudwatch','appdynamics'].includes(s.toLowerCase())) || [],
-          messagingSystems: sanitizeArray(parsedData.skills)?.filter((s: string) => ['kafka','rabbitmq','activemq','sqs','sns','pub/sub','mqtt'].includes(s.toLowerCase())) || [],
-          cmsPlatforms: sanitizeArray(parsedData.skills)?.filter((s: string) => ['wordpress','drupal','joomla','strapi','contentful','sanity'].includes(s.toLowerCase())) || [],
-          crmErp: sanitizeArray(parsedData.skills)?.filter((s: string) => ['salesforce','hubspot','sap','oracle erp','netsuite','microsoft dynamics'].includes(s.toLowerCase())) || [],
+          expectedSalary: sanitizeText(parsedData.expectedSalary || ''),
+          remotePreference: parsedData.remotePreference || 'HYBRID',
+          preferredContractType: parsedData.preferredContractType || 'PERMANENT',
+          relocationWillingness: parsedData.relocationWillingness || false,
+          freelancer: parsedData.freelancer || false,
+          workPermitType: sanitizeText(parsedData.workPermitType || ''),
+          availableFrom: sanitizeText(parsedData.availableFrom || ''),
+          
+          // Additional parsed fields
+          nationality: sanitizeText(parsedData.nationality || ''),
+          timezone: sanitizeText(parsedData.timezone || ''),
+          
+          // Education - use parsed educationLevel or determine from education array
+          educationLevel: parsedData.educationLevel || (() => {
+            if (!parsedData.education || parsedData.education.length === 0) return 'OTHER';
+            const degrees = parsedData.education.map(e => e.degree?.toLowerCase() || '');
+            if (degrees.some(d => d.includes('phd') || d.includes('doctorate'))) return 'PHD';
+            if (degrees.some(d => d.includes('master') || d.includes('mba'))) return 'MASTERS';
+            if (degrees.some(d => d.includes('bachelor') || d.includes('ba') || d.includes('bs'))) return 'BACHELORS';
+            if (degrees.some(d => d.includes('high school') || d.includes('secondary'))) return 'HIGH_SCHOOL';
+            return 'OTHER';
+          })(),
+          graduationYear: parsedData.graduationYear || 
+                         (parsedData.education && parsedData.education.length > 0 ? 
+                          parsedData.education[0].year : undefined) || 
+                         new Date().getFullYear(),
+          
+          // Arrays
           certifications: sanitizeArray(parsedData.certifications),
-          degrees: sanitizeArray(parsedData.education),
-          universities: sanitizeArray(parsedData.education)?.map((edu: string) => {
-            const parts = edu.split(' - ');
-            return parts.length > 1 ? parts[1] : edu;
-          }) || [],
-          notableProjects: [],
-          workExperience: (parsedData.experience || []).map((exp: any) => ({
+          degrees: parsedData.degrees || parsedData.education?.map(e => e.degree).filter(Boolean) || [],
+          universities: parsedData.universities || parsedData.education?.map(e => e.institution).filter(Boolean) || [],
+          notableProjects: parsedData.projects?.map(p => p.name) || [],
+          
+          // Work experience - enhanced with achievements and technologies
+          workExperience: (parsedData.workHistory || []).map((exp: any) => ({
             title: sanitizeText(exp.title || ''),
             company: sanitizeText(exp.company || ''),
             duration: `${sanitizeText(exp.startDate || '')} - ${sanitizeText(exp.endDate || '')}`.trim(),
-            description: sanitizeText(exp.responsibilities || '')
-          })) || [],
-          education: (sanitizeArray(parsedData.education) || []).map((edu: string) => {
-            const parts = edu.split(' - ');
-            return {
-              degree: sanitizeText(parts[0] || edu),
-              university: sanitizeText(parts[1] || ''),
-              year: new Date().getFullYear().toString()
-            };
-          }) || []
+            description: sanitizeText(exp.description || ''),
+            achievements: exp.achievements?.join('. ') || '',
+            technologies: exp.technologies?.join(', ') || ''
+          })),
+          
+          // Education array - enhanced with GPA
+          education: (parsedData.education || []).map((edu: any) => ({
+            degree: sanitizeText(edu.degree || ''),
+            university: sanitizeText(edu.institution || ''),
+            year: String(edu.year || new Date().getFullYear()),
+            gpa: edu.gpa || ''
+          })),
+          
+          // Extended skill categories (fallback to intelligent filtering if not parsed)
+          databases: parsedData.databases || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['postgresql','mysql','mariadb','sql server','oracle','mongodb','redis','elasticsearch','dynamodb','sqlite','cassandra','neo4j'].includes(s.toLowerCase())
+          ) || [],
+          cloudPlatforms: parsedData.cloudPlatforms || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['aws','amazon web services','azure','gcp','google cloud','oracle cloud','alibaba cloud','cloudflare','digitalocean','linode'].includes(s.toLowerCase())
+          ) || [],
+          devOpsTools: parsedData.devOpsTools || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['docker','kubernetes','terraform','ansible','puppet','chef','helm','argo cd','flux','jenkins','github actions','gitlab ci','circleci','travis ci'].includes(s.toLowerCase())
+          ) || [],
+          testingTools: parsedData.testingTools || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['jest','mocha','jasmine','cypress','playwright','selenium','junit','pytest','karma','enzyme','vitest','testng','cucumber'].includes(s.toLowerCase())
+          ) || [],
+          dataEngineeringTools: parsedData.dataEngineeringTools || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['apache spark','hadoop','kafka','airflow','dbt','snowflake','redshift','bigquery','databricks','flink','storm','nifi'].includes(s.toLowerCase())
+          ) || [],
+          mlFrameworks: parsedData.mlFrameworks || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['tensorflow','pytorch','scikit-learn','xgboost','lightgbm','keras','mlflow','hugging face','opencv','spacy','nltk'].includes(s.toLowerCase())
+          ) || [],
+          analyticsTools: parsedData.analyticsTools || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['tableau','power bi','looker','google analytics','mixpanel','amplitude','segment','heap','datadog'].includes(s.toLowerCase())
+          ) || [],
+          mobileTechnologies: parsedData.mobileTechnologies || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['react native','flutter','swift','kotlin','android','ios','xamarin','capacitor','cordova','ionic'].includes(s.toLowerCase())
+          ) || [],
+          webTechnologies: parsedData.webTechnologies || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['next.js','nuxt','svelte','astro','webpack','vite','rollup','tailwind','sass','less','graphql','rest','websocket'].includes(s.toLowerCase())
+          ) || [],
+          securityTools: parsedData.securityTools || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['owasp','burp suite','nessus','metasploit','sonarqube','snyk','veracode','checkmarx'].includes(s.toLowerCase())
+          ) || [],
+          monitoringTools: parsedData.monitoringTools || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['prometheus','grafana','datadog','new relic','elastic apm','splunk','cloudwatch','appdynamics','dynatrace'].includes(s.toLowerCase())
+          ) || [],
+          messagingSystems: parsedData.messagingSystems || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['kafka','rabbitmq','activemq','sqs','sns','pub/sub','mqtt','zeromq','nats'].includes(s.toLowerCase())
+          ) || [],
+          cmsPlatforms: parsedData.cmsPlatforms || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['wordpress','drupal','joomla','strapi','contentful','sanity','ghost','directus'].includes(s.toLowerCase())
+          ) || [],
+          crmErp: parsedData.crmErp || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['salesforce','hubspot','sap','oracle erp','netsuite','microsoft dynamics','zoho','pipedrive'].includes(s.toLowerCase())
+          ) || []
         };
 
         setParsedCandidate(mappedCandidate);
@@ -901,6 +1102,8 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
       // Prepare candidate data for API
       const candidateData = {
         ...parsedCandidate,
+        // Ensure required fields are present with safe fallbacks
+        email: parsedCandidate.email || `${(parsedCandidate.firstName || 'candidate')}${(parsedCandidate.lastName || 'new')}`.replace(/\s+/g, '').toLowerCase() + '@temp.generated',
         tags: candidateTags,
         notes,
         address,
@@ -988,7 +1191,7 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
           onClose();
           return;
         }
-        throw new Error(errorData.message || 'Failed to create candidate');
+        throw new Error(errorData.message || errorData.error || 'Failed to create candidate');
       }
 
       const result = await response.json();

@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+export const runtime = 'nodejs';
 import { candidateQueries } from '@/lib/db/queries';
 import { handleAuth } from '@/lib/auth-utils';
 import { logger } from '@/lib/logger';
 import { reindexCandidate } from '@/lib/embeddings/reindex-service';
 import { uploadFileToVercelBlob } from '@/lib/vercel-blob';
 import { v4 as uuidv4 } from 'uuid';
+import { CandidatesRepo } from '@/lib/data/repos/candidates.repo';
+import { mapEducationLevel } from '@/lib/validation';
 
 // Helper function to generate candidate rating
 async function generateCandidateRating(candidate: any): Promise<number> {
@@ -36,21 +39,28 @@ export async function GET(request: NextRequest) {
   try {
     logger.api.request('GET', '/api/candidates');
     
-    // Handle authentication
-    console.log('🔐 Checking authentication...');
-    const authResult = await handleAuth();
-    if (!authResult.isAuthenticated && authResult.response) {
-      console.log('❌ Authentication failed');
-      logger.api.response('GET', '/api/candidates', 401);
-      return authResult.response;
+    // Handle authentication (strict in production, relaxed in dev)
+    if (process.env.NODE_ENV === 'production') {
+      console.log('🔐 Checking authentication (production)...');
+      const authResult = await handleAuth();
+      if (!authResult.isAuthenticated && authResult.response) {
+        console.log('❌ Authentication failed');
+        logger.api.response('GET', '/api/candidates', 401);
+        return authResult.response;
+      }
+      console.log('✅ Authentication passed:', authResult.userId);
+      logger.api.auth('/api/candidates', authResult.userId || undefined);
+    } else {
+      console.log('🧪 Dev mode: skipping strict auth for /api/candidates');
     }
-    console.log('✅ Authentication passed:', authResult.userId);
-    
-    logger.api.auth('/api/candidates', authResult.userId || undefined);
 
     // Parse search params
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search')?.trim();
+    const idsParam = searchParams.get('ids');
+    const ids = idsParam ? idsParam.split(',').map(s => s.trim()).filter(Boolean) : [];
+    const limitParam = parseInt(searchParams.get('limit') || '0', 10);
+    const limit = Number.isFinite(limitParam) && limitParam > 0 && limitParam <= 1000 ? limitParam : 300;
     console.log('🔍 Search param:', search);
 
     // Build filters for search
@@ -63,158 +73,28 @@ export async function GET(request: NextRequest) {
     // Fetch candidates from database
     console.log('📊 Fetching candidates from database...');
     logger.db.query('findMany', 'candidates');
-    const candidates = await candidateQueries.findAll(search);
+    const candidates = await CandidatesRepo.list({
+      ids: ids.length > 0 ? ids : undefined,
+      search: ids.length === 0 ? search || undefined : undefined,
+      limit,
+      offset: 0,
+      sort: 'createdAt',
+      order: 'desc',
+    });
 
     console.log(`✅ Found ${candidates.length} candidates in database`);
     logger.db.query('findMany', 'candidates', candidates.length);
 
     // Transform candidates for frontend
-    const transformedCandidates = await Promise.all(
-      candidates.map(async (candidate, index) => {
-        const rating = candidate.matching_score || await generateCandidateRating(candidate);
-    
-      return {
-        id: index + 1,
-        databaseId: candidate.id,
-        
-        // 📋 Basic Information
-        firstName: candidate.first_name,
-        lastName: candidate.last_name,
-        name: `${candidate.first_name || 'Unknown'} ${candidate.last_name || 'User'}`,
-        email: candidate.email || 'no-email@example.com',
-        phone: candidate.phone || '',
-        
-        // 💼 Professional Profile
-        currentTitle: candidate.current_title || 'Not specified',
-        currentRole: candidate.current_title || 'Not specified', // Alias for backward compatibility
-        professionalHeadline: candidate.professional_headline,
-        location: candidate.current_location || 'Not specified',
-        currentLocation: candidate.current_location,
-        summary: candidate.summary || 'No summary available',
-        experience: `${candidate.experience_years || 0} years`,
-        experienceYears: candidate.experience_years,
-        seniorityLevel: candidate.seniority_level,
-        
-        // 🛠 Skills & Expertise (ALL 6 CATEGORIES)
-        technicalSkills: candidate.technical_skills || [],
-        skills: candidate.technical_skills || [], // Alias for backward compatibility
-        softSkills: candidate.soft_skills || [],
-        programmingLanguages: candidate.programming_languages || [],
-        frameworks: candidate.frameworks || [],
-        toolsAndPlatforms: candidate.tools_and_platforms || [],
-        methodologies: candidate.methodologies || [],
-        
-        // 🎓 Education
-        educationLevel: candidate.education_level,
-        universities: candidate.universities || [],
-        degrees: candidate.degrees || [],
-        education: candidate.degrees?.join(', ') || 'Not specified', // Formatted for display
-        graduationYear: candidate.graduation_year,
-        certifications: candidate.certifications || [],
-        
-        // 💰 Work Preferences
-        expectedSalary: candidate.expected_salary || 'Not specified',
-        preferredContractType: candidate.preferred_contract_type,
-        freelancer: candidate.freelancer || false,
-        remotePreference: candidate.remote_preference,
-        relocationWillingness: candidate.relocation_willingness || false,
-        mobilityCountries: candidate.mobility_countries || [],
-        mobilityCities: candidate.mobility_cities || [],
-        workPermitType: candidate.work_permit_type,
-        availableFrom: candidate.available_from,
-        availability: candidate.available_from ? new Date(candidate.available_from).toLocaleDateString() : 'Available',
-        noticePeriod: candidate.notice_period,
-        
-        // 🏢 Industry & Experience
-        primaryIndustry: candidate.primary_industry,
-        functionalDomain: candidate.functional_domain,
-        companies: candidate.companies || {},
-        company: candidate.companies?.current || 'Not specified', // For display
-        notableProjects: candidate.notable_projects || [],
-        
-        // 🌍 Personal Details
-        nationality: candidate.nationality,
-        spokenLanguages: candidate.spoken_languages || [],
-        languages: candidate.spoken_languages || [], // Alias
-        timezone: candidate.timezone,
-        address: candidate.address,
-        dateOfBirth: candidate.date_of_birth,
-        
-        // 🔗 Online Presence
-        linkedinUrl: candidate.linkedin_url,
-        githubUrl: candidate.github_url,
-        portfolioUrl: candidate.portfolio_url,
-        videoInterviewUrl: candidate.video_interview_url,
-        personalWebsite: candidate.personal_website,
-        
-        // 📝 Notes & Metadata
-        recruiterNotes: candidate.recruiter_notes || [],
-        motivationalFitNotes: candidate.motivational_fit_notes,
-        culturalFitScore: candidate.cultural_fit_score,
-        tags: candidate.tags || [],
-        source: candidate.source || 'database',
-        sourceDetails: candidate.source_details,
-        referees: candidate.referees,
-        referencesChecked: candidate.references_checked || false,
-        
-        // 📄 Document Content
-        originalCvUrl: candidate.original_cv_url,
-        originalCvFileName: candidate.original_cv_file_name,
-        originalCvUploadedAt: candidate.original_cv_uploaded_at,
-        competenceFileUrl: candidate.competence_file_url,
-        competenceFileUploadedAt: candidate.competence_file_uploaded_at,
-        
-        // Video content
-        videoTitle: candidate.video_title,
-        videoDescription: candidate.video_description,
-        videoUrl: candidate.video_url,
-        videoThumbnailUrl: candidate.video_thumbnail_url,
-        videoDuration: candidate.video_duration,
-        videoUploadedAt: candidate.video_uploaded_at,
-        videoStatus: candidate.video_status,
-        
-        // UI/Display fields
-        avatar: (candidate.first_name?.charAt(0) || 'U') + (candidate.last_name?.charAt(0) || 'U'),
-        score: getScoreFromRating(rating),
-        rating: rating,
-        matchingScore: candidate.matching_score,
-        
-        // Status and tracking
-        status: candidate.status || 'active',
-        conversionStatus: candidate.conversion_status || 'NEW',
-        archived: candidate.archived || false,
-        lastInteraction: candidate.updated_at || candidate.created_at || new Date().toISOString(),
-        createdAt: candidate.created_at,
-        updatedAt: candidate.updated_at,
-        
-        // Client visibility
-        clientVisible: candidate.client_visible || false,
-        shareWithClient: candidate.share_with_client || false,
-        clientRating: candidate.client_rating,
-        
-        // Background check
-        backgroundCheckStatus: candidate.background_check_status,
-        backgroundCheckDate: candidate.background_check_date,
-        
-        // GDPR
-        gdprConsent: candidate.gdpr_consent,
-        gdprConsentDate: candidate.gdpr_consent_date,
-        
-        // Timeline (for UI)
-        timeline: [
-          {
-            date: candidate.created_at || new Date().toISOString(),
-            action: 'Candidate added',
-            type: 'application',
-            details: 'Added to database'
-          }
-        ],
-        
-        // Placeholder for future work experience extraction
-        workExperience: candidate.companies?.positions || [],
-      };
-      })
-    );
+    const transformedCandidates = candidates.slice(0, limit).map((c, index) => ({
+      id: index + 1,
+      databaseId: c.id,
+      name: `${c.firstName || 'Unknown'} ${c.lastName || 'User'}`.trim(),
+      avatar: `${(c.firstName || 'U').charAt(0)}${(c.lastName || 'U').charAt(0)}`,
+      experience: `${c.experienceYears || 0} years`,
+      score: getScoreFromRating((c.matchingScore ?? 0)),
+      ...c,
+    }));
 
     console.log(`✅ Returning ${transformedCandidates.length} transformed candidates`);
     
@@ -303,7 +183,7 @@ export async function POST(request: NextRequest) {
       methodologies: body.methodologies || [],
       
       // 🎓 Education
-      education_level: body.educationLevel,
+      education_level: mapEducationLevel(body.educationLevel) || body.educationLevel,
       universities: body.universities || [],
       degrees: body.degrees || [],
       graduation_year: body.graduationYear ? parseInt(body.graduationYear.toString()) : null,

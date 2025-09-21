@@ -290,7 +290,7 @@ export function OptimisticPipelineKanban({
                           >
                             <Card
                               className={cn(
-                                "p-3 cursor-pointer hover:shadow-md transition-shadow",
+                                "p-3 cursor-pointer hover:shadow-md transition-shadow border-l-4 border-l-primary",
                                 snapshot.isDragging && "shadow-lg ring-2 ring-primary",
                                 hasOptimisticUpdate && "ring-1 ring-primary/50"
                               )}

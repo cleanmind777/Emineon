@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/Button';
@@ -68,7 +68,9 @@ export default function JobsPage() {
   
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('all');
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  // Force list view only
+  const [viewMode, setViewMode] = useState<'list'>('list');
+  const initializedRef = useRef(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [showCreateCandidateModal, setShowCreateCandidateModal] = useState(false);
@@ -78,9 +80,25 @@ export default function JobsPage() {
   const [showEditModal, setShowEditModal] = useState(false);
   const [deletingJobId, setDeletingJobId] = useState<string | null>(null);
   const [showHeaderMetrics, setShowHeaderMetrics] = useState(false);
+  // Cache applications for jobs expanded in the list
+  const [applicationsByJob, setApplicationsByJob] = useState<Record<string, any[]>>({});
+
+  const loadJobApplications = useCallback(async (jobId: string, force: boolean = false) => {
+    try {
+      if (!force && applicationsByJob[jobId]) return;
+      const res = await fetch(`/api/jobs/${jobId}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const json = await res.json();
+      const jobData = json?.data ?? json;
+      const apps: any[] = Array.isArray(jobData?.applications) ? jobData.applications : [];
+      setApplicationsByJob(prev => ({ ...prev, [jobId]: apps }));
+    } catch {}
+  }, [applicationsByJob]);
   
-  // Job card expansion state - default to compact view
+  // Job card expansion state - default to compact card view
   const [detailedJobs, setDetailedJobs] = useState<Set<string>>(new Set());
+  // Third density: single-row compact view (like candidates page)
+  const [rowJobs, setRowJobs] = useState<Set<string>>(new Set());
 
   // Handle search with the same pattern as candidates page
   const handleSearchResults = useCallback((results: any[]) => {
@@ -95,18 +113,25 @@ export default function JobsPage() {
     // no-op
   }, []);
 
-  // Toggle individual job card view
+  // Toggle individual job card view: compact -> detailed -> row -> compact
   const toggleJobView = useCallback((jobId: string) => {
-    setDetailedJobs(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(jobId)) {
-        newSet.delete(jobId);
+    // List view: compact -> detailed -> row -> compact
+    setDetailedJobs(prevDetailed => {
+      const detailed = new Set(prevDetailed);
+      const isDetailed = detailed.has(jobId);
+      const isRow = rowJobs.has(jobId);
+      if (!isDetailed && !isRow) {
+        detailed.add(jobId);
+        setRowJobs(prev => { const s = new Set(prev); s.delete(jobId); return s; });
+      } else if (isDetailed) {
+        detailed.delete(jobId);
+        setRowJobs(prev => { const s = new Set(prev); s.add(jobId); return s; });
       } else {
-        newSet.add(jobId);
+        setRowJobs(prev => { const s = new Set(prev); s.delete(jobId); return s; });
       }
-      return newSet;
+      return detailed;
     });
-  }, []);
+  }, [rowJobs]);
 
 
 
@@ -131,7 +156,13 @@ export default function JobsPage() {
     priority: 'Medium', // Default priority
     candidates: job._count?.applications || 0,
     applications: job._count?.applications || 0,
-    daysToFill: Math.floor((new Date().getTime() - new Date(job.createdAt).getTime()) / (1000 * 60 * 60 * 24)),
+    daysToFill: (() => {
+      const created = job.createdAt ? new Date(job.createdAt).getTime() : Date.now();
+      const diff = Date.now() - created;
+      const day = 24 * 60 * 60 * 1000;
+      const val = Math.floor(diff / day);
+      return Number.isFinite(val) ? Math.max(0, val) : 0;
+    })(),
     // SLA progress based on real SLA deadline and current date
     slaProgress: (() => {
       const now = Date.now();
@@ -379,13 +410,25 @@ export default function JobsPage() {
       const savedFilter = sessionStorage.getItem('jobs:selectedFilter');
       const savedSearch = sessionStorage.getItem('jobs:searchTerm');
       const savedExpanded = sessionStorage.getItem('jobs:detailedJobs');
-      if (savedView === 'list' || savedView === 'grid') setViewMode(savedView as 'list' | 'grid');
+      const savedRow = sessionStorage.getItem('jobs:rowJobs');
+      // Force list-only mode; ignore any previously saved grid/client
+      try {
+        sessionStorage.removeItem('jobs:viewMode');
+        sessionStorage.removeItem('jobs:detailedJobs');
+        sessionStorage.removeItem('jobs:rowJobs');
+      } catch {}
+      setViewMode('list');
       if (savedFilter) setSelectedFilter(savedFilter);
       if (typeof savedSearch === 'string') setSearchTerm(savedSearch);
       if (savedExpanded) {
         const ids: string[] = JSON.parse(savedExpanded);
         if (Array.isArray(ids)) setDetailedJobs(new Set(ids));
       }
+      if (savedRow) {
+        const ids: string[] = JSON.parse(savedRow);
+        if (Array.isArray(ids)) setRowJobs(new Set(ids));
+      }
+      initializedRef.current = true;
     } catch {}
   }, []);
 
@@ -404,6 +447,13 @@ export default function JobsPage() {
   useEffect(() => {
     try { sessionStorage.setItem('jobs:detailedJobs', JSON.stringify(Array.from(detailedJobs))); } catch {}
   }, [detailedJobs]);
+  useEffect(() => {
+    try { sessionStorage.setItem('jobs:rowJobs', JSON.stringify(Array.from(rowJobs))); } catch {}
+  }, [rowJobs]);
+
+  // Default to single-row on first load (both list and client views) if no saved state
+  // Run this after filteredJobs is ready by deferring to next tick
+  // Note: This effect depends on filteredJobs; it is redefined below after filteredJobs is declared using a second effect.
 
   const filteredJobs = useMemo(() => transformedJobs.filter((job: any) => {
     let matchesFilter = true;
@@ -428,6 +478,14 @@ export default function JobsPage() {
     
     return matchesFilter;
   }), [transformedJobs, selectedFilter]);
+
+  // After filteredJobs is available: set default single-row for first load
+  useEffect(() => {
+    if (!initializedRef.current) return;
+    if (rowJobs.size > 0 || detailedJobs.size > 0) return;
+    const ids = (filteredJobs || []).map((j: any) => j.id);
+    if (ids.length > 0) setRowJobs(new Set(ids));
+  }, [filteredJobs, rowJobs.size, detailedJobs.size, initializedRef]);
 
   // Helpers to render stage chips consistent with pipeline kanban
   const canonicalizeStage = (s: string) => {
@@ -458,17 +516,37 @@ export default function JobsPage() {
   }, [filteredJobs, transformedJobs]);
 
   const allExpanded = useMemo(() => (
-    filteredJobs.length > 0 && detailedJobs.size === filteredJobs.length
-  ), [filteredJobs, detailedJobs]);
+    filteredJobs.length > 0 && detailedJobs.size === filteredJobs.length && rowJobs.size === 0
+  ), [filteredJobs, detailedJobs, rowJobs]);
 
   // Toggle all job cards view
-  const toggleAllJobsView = useCallback((expand: boolean) => {
-    if (expand) {
-      setDetailedJobs(new Set(filteredJobs.map(job => job.id)));
-    } else {
-      setDetailedJobs(new Set());
+  const allRow = useMemo(() => (
+    filteredJobs.length > 0 && rowJobs.size === filteredJobs.length && detailedJobs.size === 0
+  ), [filteredJobs, rowJobs, detailedJobs]);
+
+  // Cycle all cards between Compact -> Detailed -> Single Row -> Compact
+  const cycleAllJobsView = useCallback(() => {
+    const ids = filteredJobs.map(job => job.id);
+    // List view: prefer expanding when currently Single Row
+    if (allRow) {
+      // Single Row -> Detailed
+      setDetailedJobs(new Set(ids));
+      setRowJobs(new Set());
+      // preload applications for newly expanded jobs
+      ids.forEach(id => { loadJobApplications(id, true); });
+      return;
     }
-  }, [filteredJobs]);
+    if (allExpanded) {
+      // Detailed -> Single Row
+      setDetailedJobs(new Set());
+      setRowJobs(new Set(ids));
+      return;
+    }
+    // Compact/mixed -> Detailed
+    setDetailedJobs(new Set(ids));
+    setRowJobs(new Set());
+    ids.forEach(id => { loadJobApplications(id, true); });
+  }, [filteredJobs, allExpanded, allRow, viewMode]);
 
   const getStatusColor = (status: string) => {
     switch (status.toLowerCase()) {
@@ -493,7 +571,7 @@ export default function JobsPage() {
 
   return (
     <Layout fullWidth>
-      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8">
+    <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8">
         {/* Header Section */}
         <div className="mb-6">
           <div className="flex items-center justify-between">
@@ -587,64 +665,28 @@ export default function JobsPage() {
                 <option value="closed">Closed</option>
               </select>
 
-                {/* Expand/Collapse All Controls */}
+                {/* Expand/Collapse/Row All Controls */}
                 <div className="flex items-center">
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => toggleAllJobsView(!allExpanded ? true : false)}
+                    onClick={cycleAllJobsView}
                     className="text-xs py-2 px-3"
+                    title={allRow ? 'Expand All' : (allExpanded ? 'Single Row All' : 'Expand All')}
                   >
-                    {allExpanded ? (
-                      <>
-                        <Minimize2 className="h-3 w-3 mr-1" />
-                        Collapse All
-                      </>
-                    ) : (
-                      <>
-                        <Maximize2 className="h-3 w-3 mr-1" />
-                        Expand All
-                      </>
-                    )}
+                    {allRow ? <Maximize2 className="h-3 w-3 mr-1" /> : allExpanded ? <List className="h-3 w-3 mr-1" /> : <Maximize2 className="h-3 w-3 mr-1" />}
+                    {allRow ? 'Expand All' : (allExpanded ? 'Single Row All' : 'Expand All')}
                   </Button>
-                {/* Emineon-styled Close Outcome Button */}
-                <button
-                  onClick={async () => {
-                    try {
-                      const outcomeRaw = window.prompt('Close job as WON or LOST?');
-                      if (!outcomeRaw) return;
-                      const outcome = outcomeRaw.trim().toUpperCase();
-                      if (outcome !== 'WON' && outcome !== 'LOST') { alert('Please type WON or LOST'); return; }
-                      const reason = window.prompt('Reason for closing?');
-                      if (!reason) { alert('Reason is required'); return; }
-                      const job = filteredJobs[0] || transformedJobs[0];
-                      if (!job) { alert('No job available'); return; }
-                      const res = await fetch(`/api/jobs/${job.id}/close`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ outcome, reason }) });
-                      if (res.ok) { alert('Job closed'); reload(); }
-                      else { const e = await res.json().catch(()=>({})); alert(e.error || 'Failed to close job'); }
-                    } catch {
-                      alert('Failed to close job');
-                    }
-                  }}
-                  className="ml-2 px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white hover:bg-gray-50 text-gray-800"
-                  title="Set job outcome (Won/Lost)"
-                >
-                  Set Outcome
-                </button>
                 </div>
 
-                <div className="flex items-center border border-gray-200 rounded-md">
+              <div className="flex items-center border border-gray-200 rounded-md overflow-hidden">
                 <button
                   onClick={() => setViewMode('list')}
-                  className={`p-1.5 ${viewMode === 'list' ? 'bg-primary-50 text-primary-600' : 'text-gray-400'}`}
+                  className={`px-2.5 py-1.5 focus:outline-none bg-primary-50 text-primary-600`}
+                  title="List view"
+                  aria-label="List view"
                 >
                   <List className="h-4 w-4" />
-                </button>
-                <button
-                  onClick={() => setViewMode('grid')}
-                  className={`p-1.5 ${viewMode === 'grid' ? 'bg-primary-50 text-primary-600' : 'text-gray-400'}`}
-                >
-                  <Grid3X3 className="h-4 w-4" />
                 </button>
               </div>
 
@@ -715,6 +757,7 @@ export default function JobsPage() {
       {/* Jobs List */}
       {!isLoading && !error && filteredJobs.length > 0 && (
         <div className="space-y-8">
+          {/* Grouped by client view */}
           {Object.entries(
             filteredJobs.reduce((acc: Record<string, any[]>, job: any) => {
               const key = job.client?.name || 'Unassigned Client';
@@ -727,327 +770,238 @@ export default function JobsPage() {
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center space-x-2">
                   <span className="text-sm text-gray-500">Jobs</span>
-                  <span className="text-gray-400">/</span>
-                  <span className="text-sm font-medium text-gray-900">{clientName}</span>
+                      <span className="text-gray-300">/</span>
+                      <span className="text-sm font-semibold text-gray-900">{clientName}</span>
                 </div>
+                    <span className="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-700">{jobs.length} job{jobs.length === 1 ? '' : 's'}</span>
               </div>
-              <div className={viewMode === 'grid' ? 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6' : 'space-y-4'}>
+                  <div className={'space-y-4'}>
                 {jobs.map((job: any) => {
                   const isDetailed = detailedJobs.has(job.id);
                   return (
-          <Card data-test="job-card" key={job.id} className={`bg-white shadow-sm hover:shadow-md transition-shadow ${viewMode === 'grid' ? 'h-fit' : ''}`}>
-            <CardContent className={viewMode === 'grid' ? 'p-5' : 'p-6'}>
-              {/* Header */}
-              <div className="flex items-start justify-between mb-4">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center space-x-2 mb-2">
-                    <h3 data-test="job-title" className={`font-semibold text-gray-900 truncate ${viewMode === 'grid' ? 'text-base' : 'text-lg'}`}>
-                      {job.title}
-                    </h3>
-                    <Star className={`h-4 w-4 flex-shrink-0 ${getPriorityColor(job.priority)}`} />
-                  </div>
-                  <div className={`${viewMode === 'grid' ? 'space-y-1' : 'flex items-center space-x-4'} text-sm text-gray-600 mb-3`}>
-                    <div className="flex items-center">
-                      <Building2 className="h-4 w-4 mr-1 flex-shrink-0" />
-                      <span className="truncate">{job.company}</span>
-                    </div>
-                    <div className="flex items-center">
-                      <MapPin className="h-4 w-4 mr-1 flex-shrink-0" />
-                      <span className="truncate">{job.location}</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center space-x-2 flex-shrink-0">
-                  <span data-test="job-status" className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(job.status)}`}>
-                    {job.status}
-                  </span>
-                  {/* Individual Expand/Minimize Button */}
-                  <button
-                    onClick={() => toggleJobView(job.id)}
-                    className="p-1 hover:bg-gray-100 rounded transition-colors"
-                    title={isDetailed ? "Show less" : "Show more"}
-                  >
-                    {isDetailed ? (
-                      <Minimize2 className="h-4 w-4 text-gray-500" />
-                    ) : (
-                      <Maximize2 className="h-4 w-4 text-gray-500" />
-                    )}
-                  </button>
-                  <div className="relative">
-                    <button 
-                      className="p-1 hover:bg-gray-100 rounded"
-                      onClick={(e) => toggleDropdown(job.id, e)}
-                    >
-                      <MoreHorizontal className="h-4 w-4 text-gray-400" />
-                    </button>
-                    
-                    {/* Dropdown Menu */}
-                    {openDropdown === job.id && (
-                      <div className="absolute right-0 top-8 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-10">
-                        <button
-                          data-test="edit-job"
-                          onClick={() => handleEditJob(job)}
-                          className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center"
-                        >
-                          <Edit className="h-4 w-4 mr-2" />
-                          Edit Job
-                        </button>
-                        <button
-                          onClick={() => handleDuplicateJob(job)}
-                          className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center"
-                        >
-                          <Copy className="h-4 w-4 mr-2" />
-                          Duplicate Job
-                        </button>
-                        <hr className="my-1" />
-                        <button
-                          onClick={() => handleDeleteJob(job.id)}
-                          disabled={deletingJobId === job.id}
-                          className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center disabled:opacity-50"
-                        >
-                          <Trash2 className="h-4 w-4 mr-2" />
-                          {deletingJobId === job.id ? 'Deleting...' : 'Delete Job'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
+                        <Card data-test="job-card" key={job.id} className={`bg-white shadow-sm hover:shadow-md hover:shadow-[0_0_24px_rgba(37,99,235,0.35)] hover:ring-1 hover:ring-primary-200 transition-shadow border-l-4 border-l-primary-500`}>
+                          <CardContent 
+                            className={rowJobs.has(job.id) ? 'p-2.5 cursor-pointer' : 'p-4'}
+                            onClick={() => { if (rowJobs.has(job.id)) handleViewJob(job.id); }}
+                          >
+                            {/* Header and content reused below */}
+                            {/* JOB_CARD_CONTENT_START */}
+                            {/* The content from original card rendering is below; no changes except layout switches */}
+                            {/* Header */}
+                            {rowJobs.has(job.id) ? (
+                              <div className="flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-3 flex-1 min-w-0">
+                                  <div className="w-8 h-8 rounded-full bg-primary-600 text-white flex items-center justify-center text-xs font-semibold">
+                                    {String(job.company || 'J').split(' ').map((w: string)=>w[0]).join('').slice(0,2).toUpperCase()}
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-2">
+                                      <h3 className="font-semibold text-gray-900 truncate">{job.title}</h3>
+                                      
+                                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(job.status)}`}>{job.status}</span>
+                                    </div>
+                                    <div className="flex items-center gap-4 text-xs text-gray-600">
+                                      <span className="flex items-center"><Building2 className="h-3.5 w-3.5 mr-1" />{job.company}</span>
+                                      <span className="flex items-center"><MapPin className="h-3.5 w-3.5 mr-1" />{job.location}</span>
+                                      <span className="flex items-center"><Briefcase className="h-3.5 w-3.5 mr-1" />{job.contractType}</span>
+                                      <span className="flex items-center"><Users className="h-3.5 w-3.5 mr-1" />{job.applications} applicants</span>
+                                      <span className="flex items-center"><Clock className="h-3.5 w-3.5 mr-1" />{job.daysToFill} days</span>
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  <button onClick={(e) => { e.stopPropagation(); loadJobApplications(job.id, true); setDetailedJobs(prev => { const s = new Set(prev); s.add(job.id); return s; }); setRowJobs(prev => { const s = new Set(prev); s.delete(job.id); return s; }); }} className="p-1 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded transition-colors" title="Expand">
+                                    <ChevronDown className="h-4 w-4" />
+                                  </button>
+                                  <button onClick={(e) => { e.stopPropagation(); handleViewJob(job.id); }} className="p-1 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors" title="View job">
+                                    <Eye className="h-4 w-4" />
+                                  </button>
+                                  <div className="relative">
+                                    <button className="p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-50 rounded transition-colors" onClick={(e) => toggleDropdown(job.id, e)} title="More actions">
+                                      <MoreHorizontal className="h-4 w-4" />
+                                    </button>
+                                    {openDropdown === job.id && (
+                                      <div className="absolute right-0 top-8 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-10">
+                                        <button data-test="edit-job" onClick={() => handleEditJob(job)} className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center">
+                                          <Edit className="h-4 w-4 mr-2" />
+                                          Edit Job
+                                        </button>
+                                        <button onClick={() => handleDuplicateJob(job)} className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center">
+                                          <Copy className="h-4 w-4 mr-2" />
+                                          Duplicate Job
+                                        </button>
+                                        <hr className="my-1" />
+                                        <button onClick={() => handleDeleteJob(job.id)} disabled={deletingJobId === job.id} className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center disabled:opacity-50">
+                                          <Trash2 className="h-4 w-4 mr-2" />
+                                          {deletingJobId === job.id ? 'Deleting...' : 'Delete Job'}
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-start justify-between mb-4">
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center space-x-2 mb-2">
+                                    <h3 className="font-semibold text-gray-900 truncate text-lg">{job.title}</h3>
+                                    
+                                  </div>
+                                  <div className="flex items-center space-x-4 text-sm text-gray-600 mb-3">
+                                    <div className="flex items-center"><Building2 className="h-4 w-4 mr-1 flex-shrink-0" /><span className="truncate">{job.company}</span></div>
+                                    <div className="flex items-center"><MapPin className="h-4 w-4 mr-1 flex-shrink-0" /><span className="truncate">{job.location}</span></div>
+                                  </div>
+                                </div>
+                                <div className="flex items-center space-x-2 flex-shrink-0">
+                                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(job.status)}`}>{job.status}</span>
+                                  {/* Expand/Collapse chevron */}
+                                  <button onClick={(e) => {
+                                    e.stopPropagation();
+                                    const isDetailed = detailedJobs.has(job.id);
+                                    if (isDetailed) {
+                                      // Collapse to single-row
+                                      setDetailedJobs(prev => { const s = new Set(prev); s.delete(job.id); return s; });
+                                      setRowJobs(prev => { const s = new Set(prev); s.add(job.id); return s; });
+                                    } else {
+                                      // Expand to detailed
+                                      loadJobApplications(job.id);
+                                      setDetailedJobs(prev => { const s = new Set(prev); s.add(job.id); return s; });
+                                      setRowJobs(prev => { const s = new Set(prev); s.delete(job.id); return s; });
+                                    }
+                                  }} className="p-1 hover:bg-gray-100 rounded transition-colors" title="Toggle details">
+                                    <ChevronDown className={`h-4 w-4 text-gray-500 ${detailedJobs.has(job.id) ? 'rotate-180' : ''}`} />
+                                  </button>
+                                  {/* Remove collapse button with opposing arrows (Minimize) */}
+                                  <div className="relative">
+                                    <button className="p-1 hover:bg-gray-100 rounded" onClick={(e) => toggleDropdown(job.id, e)}>
+                                      <MoreHorizontal className="h-4 w-4 text-gray-400" />
+                                    </button>
+                                    {openDropdown === job.id && (
+                                      <div className="absolute right-0 top-8 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-10">
+                                        <button data-test="edit-job" onClick={() => handleEditJob(job)} className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center"><Edit className="h-4 w-4 mr-2" />Edit Job</button>
+                                        <button onClick={() => handleDuplicateJob(job)} className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center"><Copy className="h-4 w-4 mr-2" />Duplicate Job</button>
+                                        <hr className="my-1" />
+                                        <button onClick={() => handleDeleteJob(job.id)} disabled={deletingJobId === job.id} className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center disabled:opacity-50"><Trash2 className="h-4 w-4 mr-2" />{deletingJobId === job.id ? 'Deleting...' : 'Delete Job'}</button>
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
 
-              {/* SLA Progress */}
-              {job.status === 'Active' && (
-                <div className="mb-4">
-                  <div className="flex items-center justify-between text-sm mb-1">
-                    <span className="text-gray-600">SLA Progress</span>
-                    <span className="font-medium">{job.slaProgress}%</span>
-                  </div>
-                  <div className="w-full bg-gray-200 rounded-full h-2">
-                    <div 
-                      className={`h-2 rounded-full ${
-                        job.slaProgress >= 80 ? 'bg-green-500' : 
-                        job.slaProgress >= 60 ? 'bg-yellow-500' : 'bg-red-500'
-                      }`}
-                      style={{ width: `${job.slaProgress}%` }}
-                    />
-                  </div>
-                </div>
-              )}
+                            {/* SLA Progress */}
+                            {detailedJobs.has(job.id) && job.status === 'Active' && (
+                              <div className="mb-4">
+                                <div className="flex items-center justify-between text-sm mb-1">
+                                  <span className="text-gray-600">SLA Progress</span>
+                                  <span className="font-medium">{job.slaProgress}%</span>
+                                </div>
+                                <div className="w-full bg-gray-200 rounded-full h-2">
+                                  <div 
+                                    className={`${job.slaProgress >= 80 ? 'bg-green-500' : job.slaProgress >= 60 ? 'bg-yellow-500' : 'bg-red-500'} h-2 rounded-full`}
+                                    style={{ width: `${job.slaProgress}%` }}
+                                  />
+                                </div>
+                              </div>
+                            )}
 
-              {/* Pipeline Progress */}
-              <div className="mb-4">
-                <div className="flex items-center justify-between text-sm mb-2">
-                  <span className="text-gray-600">Pipeline</span>
-                  <span className="text-gray-500">{job.applications} applications</span>
-                </div>
-                
-                {!isDetailed ? (
-                  // Compact view - Segmented bar scaled across jobs and always starting from left
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-xs text-gray-600">
-                      <span>Sourced: {job.pipeline.sourced}</span>
-                      <span>Offers: {job.pipeline.offer}</span>
-                    </div>
-                    <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden">
-                      {(() => {
-                        const totals = {
-                          sourced: job.pipeline.sourced || 0,
-                          screened: job.pipeline.screened || 0,
-                          interview: job.pipeline.interview || 0,
-                          offer: job.pipeline.offer || 0,
-                          hired: job.pipeline.hired || 0,
-                        } as const;
-                        const jobTotal = totals.sourced + totals.screened + totals.interview + totals.offer + totals.hired;
-                        if (jobTotal === 0) return <div className="h-2" />;
-
-                        // Width relative to max across jobs so bars are comparable
-                        const barPct = Math.max(8, Math.round((jobTotal / maxPipelineTotal) * 100));
-                        const stages = [
-                          { key: 'sourced', label: 'Sourced', count: totals.sourced, color: 'bg-gray-500' },
-                          { key: 'screened', label: 'Screened', count: totals.screened, color: 'bg-blue-500' },
-                          { key: 'interview', label: 'Interview', count: totals.interview, color: 'bg-yellow-500' },
-                          { key: 'offer', label: 'Offer', count: totals.offer, color: 'bg-orange-500' },
-                          { key: 'hired', label: 'Hired', count: totals.hired, color: 'bg-green-500' },
-                        ].filter(s => s.count > 0);
-
-                        return (
-                          <div className="h-2 w-full flex items-center">
-                            <div className="h-2 rounded-full overflow-hidden" style={{ width: `${barPct}%` }}>
-                              <div className="flex h-full w-full">
-                                {stages.map((s, idx) => {
-                                  const segPct = Math.round((s.count / jobTotal) * 100);
-                                  const isFirst = idx === 0;
-                                  const isLast = idx === stages.length - 1;
+                            {/* Pipeline: mini kanban with headers and candidate cards per stage */}
+                            {detailedJobs.has(job.id) && (
+                              <div className="mb-4">
+                                <div className="flex items-center justify-between text-sm mb-2">
+                                  <span className="text-gray-600">Pipeline</span>
+                                  <span className="text-gray-500">{(applicationsByJob[job.id]?.length ?? job.applications ?? 0)} applications</span>
+                                </div>
+                                {(() => {
+                                  const stageOrder: Array<{ id: 'sourced'|'screened'|'interview'|'offer'|'hired'; label: string; color: string }>= [
+                                    { id: 'sourced', label: 'Sourced', color: 'border-gray-200' },
+                                    { id: 'screened', label: 'Screened', color: 'border-blue-200' },
+                                    { id: 'interview', label: 'Interview', color: 'border-yellow-200' },
+                                    { id: 'offer', label: 'Offer', color: 'border-orange-200' },
+                                    { id: 'hired', label: 'Hired', color: 'border-green-200' },
+                                  ];
+                                  const apps = Array.isArray(applicationsByJob[job.id]) ? applicationsByJob[job.id] : [];
+                                  const cardsByStage: Record<string, Array<{ name: string; role: string }>> = {};
+                                  stageOrder.forEach(s => { cardsByStage[s.id] = []; });
+                                  (apps || []).forEach((a: any) => {
+                                    // Prefer stored stage
+                                    let stage: 'sourced'|'screened'|'interview'|'offer'|'hired' = canonicalizeStage((a?.stage || '').toLowerCase()) as any;
+                                    if (!stage) {
+                                      const status = (a?.status || '').toUpperCase();
+                                      switch (status) {
+                                        case 'REVIEWING': stage = 'screened'; break;
+                                        case 'INTERVIEW_SCHEDULED':
+                                        case 'INTERVIEWED': stage = 'interview'; break;
+                                        case 'OFFER_EXTENDED': stage = 'offer'; break;
+                                        case 'HIRED': stage = 'hired'; break;
+                                        default: stage = 'sourced';
+                                      }
+                                    }
+                                    const nm = a?.candidate?.fullName || a?.candidate?.name || `${a?.candidate?.firstName ?? ''} ${a?.candidate?.lastName ?? ''}`.trim() || 'Candidate';
+                                    const rl = a?.candidate?.currentTitle || a?.candidate?.current_role || a?.candidate?.currentRole || a?.candidate?.title || '—';
+                                    cardsByStage[stage].push({ name: nm, role: rl });
+                                  });
                                   return (
-                                    <div
-                                      key={s.key}
-                                      className={`${s.color} ${isFirst ? 'rounded-l-full' : ''} ${isLast ? 'rounded-r-full' : ''}`}
-                                      style={{ width: `${Math.max(8, segPct)}%` }}
-                                      title={`${s.label}: ${s.count}`}
-                                    />
+                                    <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+                                      {stageOrder.map(s => (
+                                        <div key={s.id} className={`rounded-lg p-3 border ${s.id==='sourced'?'bg-gray-50 border-gray-200': s.id==='screened'?'bg-blue-50 border-blue-200': s.id==='interview'?'bg-yellow-50 border-yellow-200': s.id==='offer'?'bg-orange-50 border-orange-200':'bg-green-50 border-green-200'}`}>
+                                          <div className={`text-xs font-semibold mb-2 ${s.id==='sourced'?'text-gray-700': s.id==='screened'?'text-blue-700': s.id==='interview'?'text-yellow-700': s.id==='offer'?'text-orange-700':'text-green-700'}`}>{s.label}</div>
+                                          <div className="space-y-2">
+                                            {(cardsByStage[s.id] || []).length > 0 ? (
+                                              (cardsByStage[s.id] || []).slice(0, 3).map((c, idx) => (
+                                                <div key={idx} className="bg-white border border-gray-200 rounded p-2 hover:shadow-[0_0_24px_rgba(37,99,235,0.35)] hover:ring-1 hover:ring-primary-200 transition-shadow">
+                                                  <div className="text-sm font-medium text-gray-900 truncate">{c.name}</div>
+                                                  <div className="text-xs text-gray-600 truncate">{c.role}</div>
+                                                </div>
+                                              ))
+                                            ) : (
+                                              <div className={`text-xs italic ${s.id==='sourced'?'text-gray-400': s.id==='screened'?'text-blue-400': s.id==='interview'?'text-yellow-600': s.id==='offer'?'text-orange-500':'text-green-600'}`}>No candidates</div>
+                                            )}
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
                                   );
-                                })}
+                                })()}
+                              </div>
+                            )}
+
+                            {/* Skills */}
+                            {detailedJobs.has(job.id) && (
+                            <div className="mb-4">
+                              <div className="flex flex-wrap gap-1">
+                                {job.skills.slice(0, 3).map((skill: string, index: number) => (
+                                  <span key={index} className="px-2 py-1 bg-gray-100 text-gray-700 text-xs rounded">{skill}</span>
+                                ))}
+                                {job.skills.length > 3 && (
+                                  <span className="px-2 py-1 bg-gray-100 text-gray-700 text-xs rounded">+{job.skills.length - 3} more</span>
+                                )}
                               </div>
                             </div>
-                          </div>
-                        );
-                      })()}
-                    </div>
+                            )}
+
+                            {/* Actions */}
+                            <div className={`pt-4 border-t border-gray-100 ${detailedJobs.has(job.id) ? 'flex items-center justify-between' : 'hidden'}`}>
+                              <div className="flex items-center space-x-4">
+                                <Button variant="outline" size="sm" onClick={() => handleViewJob(job.id)}>
+                                  <Eye className="h-4 w-4 mr-1" />
+                                  View
+                                </Button>
+                                <AddCandidateDropdown onAddExisting={() => handleAddExistingCandidate(job.id)} onCreateNew={() => handleCreateNewCandidate(job.id)} onFindBestMatches={() => handleFindBestMatchesFromCard(job.id)} />
+                              </div>
+                              <Button variant="outline" size="sm">
+                                <Share2 className="h-4 w-4 mr-1" />
+                                Share
+                              </Button>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      );
+                    })}
                   </div>
-                ) : (
-                  // Detailed view - Enhanced pipeline with metrics + stage chips
-                  <div className="space-y-4">
-                    {/* Dynamic stage chips from job.pipelineStages */}
-                    <div className="flex flex-wrap gap-2">
-                      {job.pipelineStages.map((name: string, idx: number) => {
-                        const id = canonicalizeStage(name);
-                        const count = job.pipeline[id as keyof typeof job.pipeline] || 0;
-                        return (
-                          <span key={`${id}-${idx}`} className={`px-2.5 py-1 rounded-full text-xs font-medium ${stageColor(id)}`}>
-                            {name}: {count}
-                          </span>
-                        );
-                      })}
-                    </div>
-                    {/* Pipeline Stages */}
-                    <div className="grid grid-cols-5 gap-2">
-                      {['sourced','screened','interview','offer','hired'].map((id) => {
-                        const colorCls = id==='sourced' ? 'text-gray-600' : id==='screened' ? 'text-blue-600' : id==='interview' ? 'text-yellow-600' : id==='offer' ? 'text-orange-600' : 'text-green-600';
-                        const bgCls = id==='sourced' ? 'bg-gray-50' : id==='screened' ? 'bg-blue-50' : id==='interview' ? 'bg-yellow-50' : id==='offer' ? 'bg-orange-50' : 'bg-green-50';
-                        const count = job.pipeline[id as keyof typeof job.pipeline] || 0;
-                        const base = job.pipeline.total || 0;
-                        const pct = base > 0 ? Math.round((count / base) * 100) : 0;
-                        const label = id[0].toUpperCase() + id.slice(1);
-                        return (
-                          <div key={id} className={`${bgCls} rounded-lg p-3 text-center`}>
-                            <div className={`text-lg font-bold ${colorCls}`}>{count}</div>
-                            <div className={`text-xs font-medium ${colorCls}`}>{label}</div>
-                            <div className="text-xs text-gray-500 mt-1">{pct}%</div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Additional Metrics */}
-                    <div className="grid grid-cols-2 gap-4 pt-2 border-t border-gray-100">
-                      <div className="flex items-center space-x-2">
-                        <Activity className="h-4 w-4 text-gray-400" />
-                        <div>
-                          <div className="text-sm font-medium text-gray-900">Conversion Rate</div>
-                          <div className="text-xs text-gray-500">
-                            {job.pipeline.applied > 0 ? Math.round((job.pipeline.offer / job.pipeline.applied) * 100) : 0}% to offer
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        <Clock className="h-4 w-4 text-gray-400" />
-                        <div>
-                          <div className="text-sm font-medium text-gray-900">Time to Fill</div>
-                          <div className="text-xs text-gray-500">{job.daysToFill} days active</div>
-                        </div>
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        <DollarSign className="h-4 w-4 text-gray-400" />
-                        <div>
-                          <div className="text-sm font-medium text-gray-900">Salary Range</div>
-                          <div className="text-xs text-gray-500">{job.salary}</div>
-                        </div>
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        <Award className="h-4 w-4 text-gray-400" />
-                        <div>
-                          <div className="text-sm font-medium text-gray-900">Priority</div>
-                          <div className={`text-xs font-medium ${getPriorityColor(job.priority)}`}>
-                            {job.priority}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Job Description Preview */}
-                    {(job.description || job.shortDescription) && (
-                      <div className="pt-2 border-t border-gray-100">
-                        <div className="flex items-center space-x-2 mb-2">
-                          <FileText className="h-4 w-4 text-gray-400" />
-                          <span className="text-sm font-medium text-gray-900">Description</span>
-                        </div>
-                        <p className="text-sm text-gray-600 line-clamp-3">
-                          {job.shortDescription || job.description}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Skills */}
-              <div className="mb-4">
-                <div className="flex flex-wrap gap-1">
-                  {job.skills.slice(0, isDetailed ? job.skills.length : (viewMode === 'grid' ? 2 : 3)).map((skill: string, index: number) => (
-                    <span key={index} className="px-2 py-1 bg-gray-100 text-gray-700 text-xs rounded">
-                      {skill}
-                    </span>
-                  ))}
-                  {!isDetailed && job.skills.length > (viewMode === 'grid' ? 2 : 3) && (
-                    <span className="px-2 py-1 bg-gray-100 text-gray-700 text-xs rounded">
-                      +{job.skills.length - (viewMode === 'grid' ? 2 : 3)} more
-                    </span>
-                  )}
                 </div>
-              </div>
-
-              {/* Actions */}
-              <div className={`pt-4 border-t border-gray-100 ${viewMode === 'grid' ? 'space-y-2' : 'flex items-center justify-between'}`}>
-                {viewMode === 'grid' ? (
-                  // Simplified actions for grid view
-                  <div className="flex items-center justify-between">
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      className="flex-1 mr-2"
-                      onClick={() => handleViewJob(job.id)}
-                    >
-                      <Eye className="h-4 w-4 mr-1" />
-                      View
-                    </Button>
-                    <AddCandidateDropdown
-                      onAddExisting={() => handleAddExistingCandidate(job.id)}
-                      onCreateNew={() => handleCreateNewCandidate(job.id)}
-                      onFindBestMatches={() => handleFindBestMatchesFromCard(job.id)}
-                      className="flex-1"
-                    />
-                  </div>
-                ) : (
-                  // Full actions for list view
-                  <>
-                    <div className="flex items-center space-x-4">
-                      <Button 
-                        variant="outline" 
-                        size="sm"
-                        onClick={() => handleViewJob(job.id)}
-                      >
-                        <Eye className="h-4 w-4 mr-1" />
-                        View
-                      </Button>
-                      <AddCandidateDropdown
-                        onAddExisting={() => handleAddExistingCandidate(job.id)}
-                        onCreateNew={() => handleCreateNewCandidate(job.id)}
-                        onFindBestMatches={() => handleFindBestMatchesFromCard(job.id)}
-                      />
-                    </div>
-                    <Button variant="outline" size="sm">
-                      <Share2 className="h-4 w-4 mr-1" />
-                      Share
-                    </Button>
-                  </>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+              ))}
+          
         </div>
       )}
 

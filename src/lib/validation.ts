@@ -10,7 +10,23 @@ export const CandidateStatusEnum = z.enum(['NEW', 'ACTIVE', 'PASSIVE', 'DO_NOT_C
 export const EmploymentTypeEnum = z.enum(['FULL_TIME', 'PART_TIME', 'CONTRACT', 'FREELANCE', 'INTERNSHIP', 'TEMPORARY']);
 export const NoticePeriodEnum = z.enum(['IMMEDIATE', 'ONE_WEEK', 'TWO_WEEKS', 'ONE_MONTH', 'TWO_MONTHS', 'THREE_MONTHS', 'SIX_MONTHS', 'OTHER']);
 export const SalaryTypeEnum = z.enum(['ANNUAL', 'MONTHLY', 'DAILY', 'HOURLY']);
-export const EducationLevelEnum = z.enum(['HIGH_SCHOOL', 'ASSOCIATE', 'BACHELOR', 'MASTER', 'PHD', 'CERTIFICATION', 'BOOTCAMP', 'SELF_TAUGHT']);
+export const EducationLevelEnum = z.enum(['HIGH_SCHOOL', 'BACHELORS', 'MASTERS', 'PHD', 'OTHER']);
+
+// Helper function to map old education level values to new ones
+export const mapEducationLevel = (level?: string): string | undefined => {
+  if (!level) return undefined;
+  const mappings: Record<string, string> = {
+    'BACHELOR': 'BACHELORS',
+    'MASTER': 'MASTERS',
+    'DOCTORATE': 'PHD',
+    'PROFESSIONAL': 'OTHER',
+    'ASSOCIATE': 'OTHER',
+    'CERTIFICATION': 'OTHER',
+    'BOOTCAMP': 'OTHER',
+    'SELF_TAUGHT': 'OTHER'
+  };
+  return mappings[level] || level;
+};
 
 // Base candidate schema with comprehensive field structure
 export const candidateSchema = z.object({
@@ -54,7 +70,7 @@ export const candidateSchema = z.object({
   certifications: z.array(z.string()).optional().transform(val => val ?? []),
   universities: z.array(z.string()).optional().transform(val => val ?? []),
   graduationYear: z.number().int().optional(),
-  educationLevel: z.enum(['HIGH_SCHOOL', 'ASSOCIATE', 'BACHELOR', 'MASTER', 'PHD', 'CERTIFICATION', 'BOOTCAMP', 'SELF_TAUGHT']).optional(),
+  educationLevel: z.enum(['HIGH_SCHOOL', 'BACHELORS', 'MASTERS', 'PHD', 'OTHER']).optional(),
   
   // ⚙️ 6. Logistics & Preferences (6 fields)
   availableFrom: z.date().optional(),
@@ -122,7 +138,7 @@ export const candidateFormSchema = z.object({
   certifications: z.array(z.string()),
   universities: z.array(z.string()),
   graduationYear: z.number().int().optional(),
-  educationLevel: z.enum(['HIGH_SCHOOL', 'ASSOCIATE', 'BACHELOR', 'MASTER', 'PHD', 'CERTIFICATION', 'BOOTCAMP', 'SELF_TAUGHT']).optional(),
+  educationLevel: z.enum(['HIGH_SCHOOL', 'BACHELORS', 'MASTERS', 'PHD', 'OTHER']).optional(),
   
   // ⚙️ 6. Logistics & Preferences (6 fields)
   availableFrom: z.date().optional(),

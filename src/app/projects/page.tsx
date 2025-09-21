@@ -548,7 +548,7 @@ export default function ProjectsPage() {
                       </p>
                     )}
 
-                    {project.skillsRequired.length > 0 && (
+                    {Array.isArray(project.skillsRequired) && project.skillsRequired.length > 0 && (
                       <div className="flex flex-wrap gap-1 mb-3">
                         {project.skillsRequired.slice(0, 5).map((skill, index) => (
                           <span
@@ -625,7 +625,7 @@ export default function ProjectsPage() {
                     <div className="text-sm font-medium text-gray-900 mb-2">
                       Recent Activity
                     </div>
-                    {project.activities.length > 0 ? (
+                    {Array.isArray(project.activities) && project.activities.length > 0 ? (
                       <div className="space-y-1">
                         {project.activities.slice(0, 2).map((activity) => (
                           <div key={activity.id} className="text-xs text-gray-600">

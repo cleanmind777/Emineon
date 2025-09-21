@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { createTestUser, cleanupTestData, seedTestCandidates, seedTestJobs } from '../helpers/test-user';
+import { createTestUser, cleanupTestData, seedTestCandidates, seedTestJobs } from '../helpers/test-user-pg';
 import { authenticateAsTestUser } from '../helpers/auth';
 
 test.describe('Data Flow and Integrity Tests', () => {

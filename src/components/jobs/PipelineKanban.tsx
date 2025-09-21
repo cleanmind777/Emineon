@@ -444,7 +444,7 @@ export function PipelineKanban({
                       onDragStart={(e) => handleDragStart(e, candidate.id)}
                       onDragEnd={handleDragEnd}
                       onClick={() => onCandidateSelect(candidate)}
-                      className={`bg-white rounded-lg p-4 shadow-sm border border-gray-200 hover:shadow-md transition-all duration-200 cursor-move group relative ${
+                      className={`bg-white rounded-lg p-4 shadow-sm border border-gray-200 hover:shadow-md transition-all duration-200 cursor-move group relative border-l-4 border-l-primary-500 ${
                         draggedCandidate === candidate.id ? 'opacity-50 transform scale-95 shadow-lg border-primary-300' : ''
                       }`}
                     >

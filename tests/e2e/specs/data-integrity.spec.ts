@@ -1,8 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
-import { createTestUser, cleanupTestData, seedTestCandidates, seedTestJobs } from '../helpers/test-user';
+import { Pool } from 'pg';
+import { createTestUser, cleanupTestData, seedTestCandidates, seedTestJobs } from '../helpers/test-user-pg';
 
-const prisma = new PrismaClient();
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false },
+  max: 5,
+});
 
 test.describe('Database Integrity and Consistency Tests', () => {
   let testUserId: string;

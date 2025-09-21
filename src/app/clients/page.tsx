@@ -10,7 +10,8 @@ import {
   Building, Star as StarIcon, TrendingUp, ArrowLeft, 
   FileText, Mail, Phone, MapPin, Globe, 
   Settings, Users2, Briefcase,
-  Shield, Brain, PieChart, Handshake, Target, BarChart3, Eye, DollarSign, MessageSquare, Activity
+  Shield, Brain, PieChart, Handshake, Target, BarChart3, Eye, DollarSign, MessageSquare, Activity,
+  Maximize2, Minimize2
 } from 'lucide-react';
 import { AnimatedPageTitle } from '@/components/ui/AnimatedPageTitle';
 import { CreateClientModal } from '@/components/clients/CreateClientModal';
@@ -985,6 +986,7 @@ export default function ClientsPage() {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [hoverData, setHoverData] = useState<Record<string, any>>({});
+  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const [segment, setSegment] = useState<'all' | 'active' | 'favorites' | 'mine'>('all');
   const [industry, setIndustry] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
@@ -1165,6 +1167,40 @@ export default function ClientsPage() {
           </div>
         </div>
 
+        {/* Search and Filters - aligned with /candidates page style */}
+        <div className="flex flex-col md:flex-row gap-3 items-center mb-6">
+          <div className="flex-1 relative w-full">
+            <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <input
+              value={query}
+              onChange={(e) => { setPage(1); setQuery(e.target.value); }}
+              placeholder="Search clients by company, industry, contact..."
+              className="w-full pl-10 pr-8 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div className="flex items-center space-x-2 shrink-0">
+            <div className="hidden md:flex items-center space-x-2">
+              <Button variant={segment==='all'?'primary':'outline'} size="sm" onClick={() => setSegment('all')}>All</Button>
+              <Button variant={segment==='active'?'primary':'outline'} size="sm" onClick={() => setSegment('active')}>Active</Button>
+              <Button variant={segment==='favorites'?'primary':'outline'} size="sm" onClick={() => setSegment('favorites')}>Favorites</Button>
+              <Button variant={segment==='mine'?'primary':'outline'} size="sm" onClick={() => setSegment('mine')}>My Clients</Button>
+            </div>
+            <select
+              value={industry}
+              onChange={(e) => setIndustry(e.target.value)}
+              className="px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-colors text-sm bg-white min-w-[140px]"
+            >
+              <option value="">All industries</option>
+              {industries.map((ind: string) => (
+                <option key={ind} value={ind}>{ind}</option>
+              ))}
+            </select>
+            <Button size="sm" onClick={() => { setEditingClient(null); setOpenCreate(true); }}>
+              <Plus className="h-4 w-4 mr-2" /> New Client
+            </Button>
+          </div>
+        </div>
+
         {/* Top Metrics (single row: KPIs + Quick metrics) */}
         {showHeaderMetrics && (
           <div className="flex flex-nowrap items-stretch gap-3 overflow-x-auto mb-8">
@@ -1234,101 +1270,113 @@ export default function ClientsPage() {
         {activeSection === 'clients' && (
           <div className="mb-8">
             <div className="bg-white rounded-2xl border border-neutral-200 overflow-hidden shadow-soft">
-            <div className="px-6 py-5 border-b border-neutral-200 bg-gradient-to-r from-neutral-50 to-neutral-100 flex items-center gap-3">
-              <div className="flex-1 flex items-center gap-3">
-                <div className="relative w-full">
-                  <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400" />
-                <input
-                  type="text"
-                  placeholder="Search clients by company name, industry, or contact..."
-                    className="w-full pl-9 pr-3 py-2 border border-neutral-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                    value={query}
-                    onChange={(e) => { setPage(1); setQuery(e.target.value); }}
-                />
-              </div>
-            </div>
-              <div className="flex items-center gap-2">
-                <div className="hidden md:flex items-center gap-2">
-                  <Button variant={segment==='all'?'primary':'outline'} size="sm" onClick={() => setSegment('all')}>All</Button>
-                  <Button variant={segment==='active'?'primary':'outline'} size="sm" onClick={() => setSegment('active')}>Active</Button>
-                  <Button variant={segment==='favorites'?'primary':'outline'} size="sm" onClick={() => setSegment('favorites')}>Favorites</Button>
-                  <Button variant={segment==='mine'?'primary':'outline'} size="sm" onClick={() => setSegment('mine')}>My Clients</Button>
-                </div>
-                <select
-                  value={industry}
-                  onChange={(e) => setIndustry(e.target.value)}
-                  className="px-2 py-2 border border-neutral-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                >
-                  <option value="">All industries</option>
-                  {industries.map((ind: string) => (
-                    <option key={ind} value={ind}>{ind}</option>
-                  ))}
-                </select>
-                <Button size="sm" onClick={() => { setEditingClient(null); setOpenCreate(true); }}>
-                  <Plus className="h-4 w-4 mr-2" /> New Client
-              </Button>
-            </div>
-          </div>
-            <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {displayItems.slice(0, 6).map((client) => {
-                const initials = (client.name || '').split(' ').map((w: string) => w[0]).join('').slice(0,2).toUpperCase();
-                const lastUpdate = client.updatedAt ? new Date(client.updatedAt) : null;
-                const daysSince = lastUpdate ? Math.floor((Date.now() - lastUpdate.getTime()) / (1000*60*60*24)) : null;
-                const statusColor = daysSince == null ? 'bg-neutral-300' : daysSince > 30 ? 'bg-red-500' : daysSince > 14 ? 'bg-orange-500' : 'bg-green-500';
-                const fav = favorites.includes(client.id);
-                const hover = hoverData[client.id];
-                return (
-                  <div
-                    key={client.id}
-                    className="relative p-4 rounded-xl border border-neutral-200 hover:shadow-md transition-colors cursor-pointer group"
-                    onMouseEnter={() => onHoverClient(client.id)}
-                    onMouseLeave={() => onHoverClient(null)}
-                    onClick={() => { setDrawerClientId(client.id); setOpenDrawer(true); }}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-gradient-to-br from-primary-500 to-accent-500 rounded-full flex items-center justify-center text-white font-semibold">
-                          {initials}
-        </div>
-            <div>
-                          <div className="font-semibold text-neutral-900 flex items-center gap-2">
-                            <span>{client.name}</span>
-                            <span className={`inline-block w-2 h-2 rounded-full ${statusColor}`} title={daysSince!=null?`${daysSince} days since update`:'No activity'} />
-            </div>
-                          <div className="text-xs text-neutral-600">{client.industry || '—'} • Last contact: {client.updatedAt ? new Date(client.updatedAt).toLocaleDateString() : '—'}</div>
-                        </div>
-                      </div>
-                      <button
-                        className={`p-1 rounded-lg border ${fav ? 'bg-yellow-50 border-yellow-200 text-yellow-600' : 'border-neutral-200 text-neutral-400 hover:text-neutral-600 hover:bg-neutral-50'}`}
-                        onClick={(e) => { e.stopPropagation(); toggleFavorite(client.id); }}
-                        aria-label={fav ? 'Unfavorite client' : 'Favorite client'}
-                      >
-                        <StarIcon className={`h-4 w-4 ${fav ? 'fill-yellow-500' : ''}`} />
-                      </button>
-                    </div>
-                    {/* Hover snapshot */}
-                    {hover && (
-                      <div className="mt-3 text-xs text-neutral-700">
-                        <div className="flex flex-wrap gap-2 mb-2">
-                          <span className="px-2 py-1 bg-neutral-100 rounded-full border border-neutral-200">Contacts: {hover?._count?.activities ?? 0}</span>
-                          <span className="px-2 py-1 bg-neutral-100 rounded-full border border-neutral-200">Projects: {hover?._count?.projects ?? 0}</span>
-                          <span className="px-2 py-1 bg-neutral-100 rounded-full border border-neutral-200">Jobs: {hover?._count?.jobs ?? 0}</span>
-                        </div>
-                        <div className="text-neutral-600">Recent: {hover.jobs?.[0]?.title ? `${hover.jobs[0].title} • ${new Date(hover.jobs[0].createdAt).toLocaleDateString()}` : '—'}</div>
-                        <div className="mt-2 flex items-center gap-2">
-                          <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); setDrawerClientId(client.id); setOpenDrawer(true); }}>
-                            View Org Chart
-            </Button>
-                          {daysSince!=null && daysSince>30 && (
-                            <span className="text-red-600">⚠️ No contact in {daysSince} days</span>
-                          )}
-          </div>
-                      </div>
-                    )}
+              <div className="p-6">
+                {error && (
+                  <div className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
+                    {error}
                   </div>
-                );
-              })}
-            </div>
+                )}
+                {loading && <div className="text-sm text-neutral-600">Loading...</div>}
+                {!loading && displayItems.length === 0 && (
+                  <div className="text-sm text-neutral-600">No clients found</div>
+                )}
+                {!loading && displayItems.length > 0 && (
+                  <div className="space-y-4">
+                    {displayItems.map((client) => {
+                      const initials = (client.name || '').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase();
+                      return (
+                        <div
+                          data-test="client-card"
+                          key={client.id}
+                          className={`bg-white border border-gray-200 border-l-4 border-l-primary-500 rounded-lg p-3 hover:shadow-md hover:shadow-[0_0_24px_rgba(37,99,235,0.35)] hover:ring-1 hover:ring-primary-200 transition-all duration-200 group cursor-pointer`}
+                          onClick={() => { setDrawerClientId(client.id); setOpenDrawer(true); }}
+                        >
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center space-x-3 flex-1 min-w-0">
+                              <div className="w-8 h-8 bg-primary-600 rounded-full flex items-center justify-center text-white font-bold text-sm">
+                                {initials}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center space-x-2">
+                                  <h3 className="font-semibold text-gray-900 truncate">{client.name}</h3>
+                                  <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${client.isActive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800 border border-gray-200'}`}>{client.isActive ? 'Active' : 'Inactive'}</span>
+                                  <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-50 text-blue-700 border border-blue-200 flex items-center">
+                                    <Briefcase className="h-3 w-3 mr-1" />
+                                    {(client._count?.jobs || 0)} positions
+                                  </span>
+                                  <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-gray-50 text-gray-700 border border-gray-200">
+                                    Projects: {client._count?.projects || 0}
+                                  </span>
+                                </div>
+                                <div className="flex items-center space-x-4 text-xs text-gray-500 mt-1 truncate">
+                                  {client.industry && <span className="truncate">{client.industry}</span>}
+                                  {client.email && (
+                                    <span className="flex items-center truncate"><Mail className="h-3 w-3 mr-1" />{client.email}</span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center space-x-1 ml-4 relative">
+                              <button
+                                onClick={(e) => { e.stopPropagation(); setEditingClient(client); setOpenCreate(true); }}
+                                className="hidden" aria-hidden="true"
+                              />
+                              <button
+                                onClick={(e) => { e.stopPropagation(); setDrawerClientId(client.id); setOpenDrawer(true); }}
+                                className="p-1.5 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
+                                title="View"
+                                aria-label="View"
+                              >
+                                <Eye className="h-4 w-4" />
+                              </button>
+                              <button
+                                onClick={(e) => { e.stopPropagation(); /* expand inline details in future; placeholder toggle */ }}
+                                className="p-1.5 text-gray-400 hover:text-orange-600 hover:bg-orange-50 rounded transition-colors"
+                                title="Expand"
+                                aria-label="Expand"
+                              >
+                                <Maximize2 className="h-4 w-4" />
+                              </button>
+                              <div className="relative">
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); setOpenDropdown(openDropdown === client.id ? null : client.id); }}
+                                  className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-50 rounded transition-colors"
+                                  title="More actions"
+                                  aria-haspopup="menu"
+                                  aria-expanded={openDropdown === client.id}
+                                >
+                                  <MoreVertical className="h-4 w-4" />
+                                </button>
+                                {openDropdown === client.id && (
+                                  <div className="absolute right-0 top-8 w-40 bg-white rounded-md shadow-lg border border-gray-200 py-1 z-50">
+                                    <button
+                                      onClick={() => { setEditingClient(client); setOpenCreate(true); setOpenDropdown(null); }}
+                                      className="w-full px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+                                    >Edit</button>
+                                    <button
+                                      onClick={() => { handleDelete(client.id); setOpenDropdown(null); }}
+                                      className="w-full px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"
+                                    >Delete</button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {total > limit && (
+                  <div className="flex items-center justify-between mt-6">
+                    <div className="text-sm text-neutral-600">Page {page} of {Math.max(1, Math.ceil(total / limit))}</div>
+                    <div className="space-x-2">
+                      <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Prev</Button>
+                      <Button variant="outline" size="sm" disabled={page * limit >= total} onClick={() => setPage(p => p + 1)}>Next</Button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -1478,89 +1526,7 @@ export default function ClientsPage() {
         </div>
         )}
 
-        {/* Active Clients */}
-        {activeSection === 'clients' && (
-        <div className="bg-white rounded-2xl border border-neutral-200 overflow-hidden shadow-soft mb-8">
-          <div className="px-6 py-5 border-b border-neutral-200 bg-gradient-to-r from-neutral-50 to-neutral-100">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-lg font-bold text-neutral-900">Active Clients</h3>
-                <p className="text-sm text-neutral-600">Current engagements and relationship status</p>
-              </div>
-              <div className="flex items-center space-x-2">
-                <Button variant="outline" onClick={() => fetchClients(query, page)}>
-                  <Settings className="h-4 w-4 mr-2" />
-                  Manage
-                </Button>
-                <Button onClick={() => { setEditingClient(null); setOpenCreate(true); }}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  New Client
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          <div className="p-6">
-            {error && (
-              <div className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
-                {error}
-              </div>
-            )}
-            <div className="space-y-4">
-              {loading && <div className="text-sm text-neutral-600">Loading...</div>}
-              {!loading && displayItems.length === 0 && (
-                <div className="text-sm text-neutral-600">No clients found</div>
-              )}
-              {displayItems.map((client) => {
-                const initials = (client.name || '').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase();
-                return (
-                  <div key={client.id} className="flex items-center justify-between p-4 rounded-xl hover:bg-neutral-50 transition-colors border border-neutral-100 cursor-pointer" onClick={() => { setDrawerClientId(client.id); setOpenDrawer(true); }}>
-                  <div className="flex items-center space-x-4">
-                    <div className="w-12 h-12 bg-gradient-to-br from-primary-500 to-accent-500 rounded-full flex items-center justify-center text-white font-bold text-lg">
-                        {initials}
-                    </div>
-                    <div className="flex-1">
-                        <h4 className="font-semibold text-neutral-900">{client.name}</h4>
-                      <div className="flex flex-wrap gap-2 mb-2">
-                          {client.industry && (
-                            <span className="inline-flex items-center px-3 py-1 bg-neutral-100 text-neutral-700 text-sm rounded-full border border-neutral-200">{client.industry}</span>
-                          )}
-                          {client.contactPerson && (
-                            <span className="inline-flex items-center px-3 py-1 bg-neutral-100 text-neutral-700 text-sm rounded-full border border-neutral-200">{client.contactPerson}</span>
-                          )}
-                          {client.email && (
-                            <span className="inline-flex items-center px-3 py-1 bg-neutral-100 text-neutral-700 text-sm rounded-full border border-neutral-200"><Mail className="h-3 w-3 mr-1" /> {client.email}</span>
-                          )}
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                          <span className="inline-flex items-center px-3 py-1 bg-success-100 text-success-700 text-sm rounded-full border border-success-200"><Briefcase className="h-3 w-3 mr-1" />{client._count?.jobs || 0} positions</span>
-                          <span className="inline-flex items-center px-3 py-1 bg-neutral-100 text-neutral-700 text-sm rounded-full border border-neutral-200">Projects: {client._count?.projects || 0}</span>
-                          <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm border ${client.isActive ? 'bg-green-50 text-green-700 border-green-200' : 'bg-neutral-50 text-neutral-700 border-neutral-200'}`}>{client.isActive ? 'Active' : 'Inactive'}</span>
-                      </div>
-                    </div>
-                  </div>
-                    <div className="flex items-center space-x-2">
-                      <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); setEditingClient(client); setOpenCreate(true); }}>Edit</Button>
-                      <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); setDrawerClientId(client.id); setOpenDrawer(true); }}>View</Button>
-                      <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); handleToggleActive(client); }}>{client.isActive ? 'Deactivate' : 'Activate'}</Button>
-                      <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); handleDelete(client.id); }}>Delete</Button>
-                    </div>
-                    </div>
-                );
-              })}
-                  </div>
-            {total > limit && (
-              <div className="flex items-center justify-between mt-6">
-                <div className="text-sm text-neutral-600">Page {page} of {Math.max(1, Math.ceil(total / limit))}</div>
-                <div className="space-x-2">
-                  <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Prev</Button>
-                  <Button variant="outline" size="sm" disabled={page * limit >= total} onClick={() => setPage(p => p + 1)}>Next</Button>
-                </div>
-            </div>
-            )}
-          </div>
-        </div>
-        )}
+        
 
         {/* Quick Actions */}
         {activeSection === 'clients' && (

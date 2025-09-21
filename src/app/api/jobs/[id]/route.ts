@@ -53,7 +53,115 @@ export async function GET(
         candidateId: c.id,
         status: c.application_status,
         stage: c.stage,
-        createdAt: c.applied_at
+        createdAt: c.applied_at,
+        candidate: {
+          // Basic Information
+          id: c.id,
+          firstName: c.first_name,
+          lastName: c.last_name,
+          email: c.email,
+          phone: c.phone,
+          address: c.address,
+          dateOfBirth: c.date_of_birth,
+          nationality: c.nationality,
+          spokenLanguages: c.spoken_languages,
+          timezone: c.timezone,
+          
+          // Professional Profile
+          currentTitle: c.current_title,
+          professionalHeadline: c.professional_headline,
+          currentLocation: c.current_location,
+          summary: c.summary,
+          experienceYears: c.experience_years,
+          seniorityLevel: c.seniority_level,
+          
+          // Skills & Expertise
+          technicalSkills: c.technical_skills,
+          softSkills: c.soft_skills,
+          programmingLanguages: c.programming_languages,
+          frameworks: c.frameworks,
+          toolsAndPlatforms: c.tools_and_platforms,
+          methodologies: c.methodologies,
+          
+          // Education
+          educationLevel: c.education_level,
+          universities: c.universities,
+          degrees: c.degrees,
+          graduationYear: c.graduation_year,
+          certifications: c.certifications,
+          
+          // Work Preferences
+          expectedSalary: c.expected_salary,
+          preferredContractType: c.preferred_contract_type,
+          freelancer: c.freelancer,
+          remotePreference: c.remote_preference,
+          relocationWillingness: c.relocation_willingness,
+          mobilityCountries: c.mobility_countries,
+          mobilityCities: c.mobility_cities,
+          workPermitType: c.work_permit_type,
+          availableFrom: c.available_from,
+          noticePeriod: c.notice_period,
+          
+          // Industry & Experience
+          primaryIndustry: c.primary_industry,
+          functionalDomain: c.functional_domain,
+          companies: c.companies,
+          notableProjects: c.notable_projects,
+          
+          // Online Presence
+          linkedinUrl: c.linkedin_url,
+          githubUrl: c.github_url,
+          portfolioUrl: c.portfolio_url,
+          videoInterviewUrl: c.video_interview_url,
+          personalWebsite: c.personal_website,
+          
+          // Notes & Metadata
+          recruiterNotes: c.recruiter_notes,
+          motivationalFitNotes: c.motivational_fit_notes,
+          culturalFitScore: c.cultural_fit_score,
+          matchingScore: c.matching_score,
+          interviewScores: c.interview_scores,
+          
+          // Additional metadata
+          tags: c.tags,
+          source: c.source,
+          sourceDetails: c.source_details,
+          conversionStatus: c.conversion_status,
+          referees: c.referees,
+          referencesChecked: c.references_checked,
+          backgroundCheckStatus: c.background_check_status,
+          backgroundCheckDate: c.background_check_date,
+          
+          // Document fields
+          originalCvUrl: c.original_cv_url,
+          originalCvFileName: c.original_cv_file_name,
+          originalCvUploadedAt: c.original_cv_uploaded_at,
+          competenceFileUrl: c.competence_file_url,
+          competenceFileUploadedAt: c.competence_file_uploaded_at,
+          
+          // Video fields
+          videoTitle: c.video_title,
+          videoDescription: c.video_description,
+          videoUrl: c.video_url,
+          videoThumbnailUrl: c.video_thumbnail_url,
+          videoDuration: c.video_duration,
+          videoUploadedAt: c.video_uploaded_at,
+          videoStatus: c.video_status,
+          
+          // Client visibility
+          clientVisible: c.client_visible,
+          shareWithClient: c.share_with_client,
+          clientRating: c.client_rating,
+          
+          // System fields
+          status: c.status,
+          archived: c.archived,
+          gdprConsent: c.gdpr_consent,
+          gdprConsentDate: c.gdpr_consent_date,
+          createdBy: c.created_by,
+          createdAt: c.created_at,
+          updatedAt: c.updated_at
+        }
       })),
       _count: { applications: candidates.length }
     };

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { mockAuthentication, waitForApp } from '../helpers/auth';
-import { seedTestCandidates } from '../helpers/test-user';
+import { seedTestCandidates } from '../helpers/test-user-pg';
 
 test.describe('Candidates Management', () => {
   test.beforeEach(async ({ page }) => {

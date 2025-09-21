@@ -46,12 +46,14 @@ export async function GET(request: NextRequest) {
         name: `${candidate.first_name || 'Unknown'} ${candidate.last_name || 'User'}`,
         firstName: candidate.first_name || 'Unknown',
         lastName: candidate.last_name || 'User',
+        avatar: `${(candidate.first_name || 'U').charAt(0)}${(candidate.last_name || '').charAt(0)}`,
         
         // Professional info
         currentRole: candidate.current_title || 'Not specified',
         currentTitle: candidate.current_title,
         title: candidate.current_title,
         professionalHeadline: candidate.professional_headline,
+        company: candidate.companies?.[0] || 'Not specified',
         
         // Location and experience
         location: candidate.current_location || 'Not specified',
@@ -68,15 +70,32 @@ export async function GET(request: NextRequest) {
         
         // Scoring
         rating: Math.round((candidate._score || 0) * 5 * 100) / 100,
-        score: candidate._score,
+        score: candidate._score ? 'Strong' : 'Good',
         
         // Other fields
         email: candidate.email || 'no-email@example.com',
         phone: candidate.phone || '',
         summary: candidate.summary || '',
-        expectedSalary: candidate.expected_salary || '',
-        source: candidate.source || 'manual',
-        status: candidate.status || 'active',
+        expectedSalary: candidate.expected_salary || 'Negotiable',
+        source: candidate.source || 'Manual',
+        status: candidate.status || 'Active',
+        
+        // Required fields that were missing
+        education: candidate.education_level || candidate.degrees?.join(', ') || 'Not specified',
+        languages: candidate.spoken_languages || [],
+        availability: candidate.available_from ? new Date(candidate.available_from).toLocaleDateString() : 'Immediate',
+        lastInteraction: candidate.updated_at ? new Date(candidate.updated_at).toLocaleDateString() : 'N/A',
+        
+        // Complex fields - provide empty arrays/objects if not available
+        workExperience: candidate.work_experience || [],
+        timeline: candidate.timeline || [],
+        
+        // Optional fields
+        linkedinUrl: candidate.linkedin_url,
+        portfolioUrl: candidate.portfolio_url,
+        originalCvUrl: candidate.original_cv_url,
+        originalCvFileName: candidate.original_cv_file_name,
+        originalCvUploadedAt: candidate.original_cv_uploaded_at,
       }));
       
       return NextResponse.json({

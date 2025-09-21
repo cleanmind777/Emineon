@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
     let hybridResults: any[] = [];
     let jobs: any[] = [];
     if (searchTerms.includes('mongo') || searchTerms.includes('find') || searchTerms.includes('search') || searchTerms.includes('candidate')) {
-      hybridResults = await hybridSearch(message, ['CANDIDATE','JOB','PROJECT'], 8);
+      hybridResults = await hybridSearch(message, ['CANDIDATE','JOB','PROJECT','CLIENT'], 8);
     }
     if (searchTerms.includes('latest jobs') || searchTerms.includes('list') || searchTerms.includes('jobs')) {
       jobs = await listLatestJobs(3);

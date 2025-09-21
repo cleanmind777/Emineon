@@ -74,6 +74,7 @@ async function setupCompleteDatabase() {
       DROP TABLE IF EXISTS candidates CASCADE;
       DROP TABLE IF EXISTS projects CASCADE;
       DROP TABLE IF EXISTS clients CASCADE;
+      DROP TABLE IF EXISTS client_contacts CASCADE;
       DROP TABLE IF EXISTS users CASCADE;
     `);
     
@@ -106,6 +107,32 @@ async function setupCompleteDatabase() {
       )
     `);
     console.log('✅ Created clients table');
+    
+    // Create client_contacts table (org chart contacts)
+    await client.query(`
+      CREATE TABLE client_contacts (
+        id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+        client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        manager_id TEXT REFERENCES client_contacts(id) ON DELETE SET NULL,
+        name TEXT NOT NULL,
+        email TEXT,
+        phone TEXT,
+        title TEXT,
+        role TEXT,
+        department TEXT,
+        location TEXT,
+        linkedin_url TEXT,
+        notes TEXT,
+        tags TEXT[],
+        is_decision_maker BOOLEAN DEFAULT FALSE,
+        influence_level TEXT,
+        relationship_strength INTEGER,
+        created_at TIMESTAMP DEFAULT NOW() NOT NULL,
+        updated_at TIMESTAMP DEFAULT NOW() NOT NULL,
+        embedding vector(1536)
+      )
+    `);
+    console.log('✅ Created client_contacts table');
     
     // Create projects table
     await client.query(`
@@ -364,6 +391,10 @@ async function setupCompleteDatabase() {
     await client.query('CREATE INDEX idx_candidates_embedding ON candidates USING hnsw (embedding vector_cosine_ops)');
     
     // Job indexes
+    // Client contacts indexes
+    await client.query('CREATE INDEX idx_client_contacts_client ON client_contacts(client_id)');
+    await client.query('CREATE INDEX idx_client_contacts_manager ON client_contacts(manager_id)');
+    await client.query('CREATE INDEX idx_client_contacts_embedding ON client_contacts USING hnsw (embedding vector_cosine_ops)');
     await client.query('CREATE INDEX idx_jobs_status ON jobs(status)');
     await client.query('CREATE INDEX idx_jobs_client ON jobs(client_id)');
     await client.query('CREATE INDEX idx_jobs_created ON jobs(created_at DESC)');

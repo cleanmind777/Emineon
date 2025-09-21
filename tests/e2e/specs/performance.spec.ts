@@ -1,8 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
-import { seedTestCandidates, seedTestJobs } from '../helpers/test-user';
+import { Pool } from 'pg';
+import { seedTestCandidates, seedTestJobs } from '../helpers/test-user-pg';
 
-const prisma = new PrismaClient();
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false },
+  max: 5,
+});
 
 test.describe('Performance and Optimization Tests', () => {
   let testProjectId: string;
