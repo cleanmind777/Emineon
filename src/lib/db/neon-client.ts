@@ -22,9 +22,10 @@ const resolvedConnectionString = process.env.DATABASE_URL || process.env.DATABAS
 // Create pool configuration
 const poolConfig: PoolConfig = {
   connectionString: resolvedConnectionString,
-  max: 20, // Maximum number of clients in the pool
-  idleTimeoutMillis: 30000, // Close idle clients after 30 seconds
-  connectionTimeoutMillis: 2000, // Return an error after 2 seconds if connection could not be established
+  // In serverless environments, keep pools small to avoid exhausting Neon connections
+  max: Number(process.env.PG_POOL_MAX || 5),
+  idleTimeoutMillis: Number(process.env.PG_IDLE_TIMEOUT_MS || 10000),
+  connectionTimeoutMillis: Number(process.env.PG_CONNECTION_TIMEOUT_MS || 2000),
 };
 
 // Only add SSL if needed
