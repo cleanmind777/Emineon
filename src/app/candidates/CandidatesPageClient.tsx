@@ -999,7 +999,7 @@ export default function CandidatesPageClient() {
                   const isDetailed = detailedCards.has(candidate.id);
                   return !isDetailed ? (
                     // Compact View
-                    <div data-test="candidate-card" key={candidate.id} className={`bg-white border border-gray-200 rounded-lg p-3 hover:shadow-md hover:shadow-[0_0_24px_rgba(37,99,235,0.35)] hover:ring-1 hover:ring-primary-200 transition-all duration-200 group cursor-pointer border-l-4 ${
+                    <div data-test="candidate-card" key={candidate.id} className={`bg-white border border-gray-200 rounded-lg p-3 glow-card transition-all duration-200 group cursor-pointer border-l-4 ${
                       selectedCandidates.includes(candidate.id) ? 'border-l-blue-500 bg-blue-50' : 'border-l-primary-500 hover:border-gray-300'
                     }`} onClick={() => handleViewProfile(candidate, false)}>
                       <div className="flex items-center justify-between">
