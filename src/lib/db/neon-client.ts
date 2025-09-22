@@ -16,16 +16,19 @@ function shouldUseSSL(connectionString?: string): boolean {
   return !isLocalhost || isNeon;
 }
 
+// Prefer pooled connection string; fallback to unpooled if necessary (e.g., misconfigured envs)
+const resolvedConnectionString = process.env.DATABASE_URL || process.env.DATABASE_URL_UNPOOLED;
+
 // Create pool configuration
 const poolConfig: PoolConfig = {
-  connectionString: process.env.DATABASE_URL,
+  connectionString: resolvedConnectionString,
   max: 20, // Maximum number of clients in the pool
   idleTimeoutMillis: 30000, // Close idle clients after 30 seconds
   connectionTimeoutMillis: 2000, // Return an error after 2 seconds if connection could not be established
 };
 
 // Only add SSL if needed
-if (shouldUseSSL(process.env.DATABASE_URL)) {
+if (shouldUseSSL(resolvedConnectionString)) {
   poolConfig.ssl = { rejectUnauthorized: false };
 }
 
