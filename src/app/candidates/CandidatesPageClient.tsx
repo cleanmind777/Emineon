@@ -1062,7 +1062,7 @@ export default function CandidatesPageClient() {
                           </div>
                         </div>
                         
-                        <div className="flex items-center gap-2 ml-4">
+                        <div className="relative flex items-center gap-2 ml-4">
                           <button
                             onClick={(e) => { e.stopPropagation(); handleViewProfile(candidate, true); }}
                             className="p-1.5 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
@@ -1099,6 +1099,30 @@ export default function CandidatesPageClient() {
                           >
                             <ChevronDown className={`h-4 w-4 ${isDetailed ? 'rotate-180' : ''}`} />
                           </button>
+                          <button
+                            onClick={(e) => toggleDropdown(candidate.id, e)}
+                            className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded transition-colors"
+                            title="More"
+                            aria-label="More options"
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </button>
+                          {openDropdown === candidate.id && (
+                            <div className="absolute right-0 top-8 z-50 bg-white border border-gray-200 rounded shadow-lg w-36">
+                              <button
+                                onClick={(e) => { e.stopPropagation(); handleEditCandidate(candidate); }}
+                                className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={(e) => { e.stopPropagation(); handleDeleteCandidate(candidate.id); }}
+                                className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1300,6 +1324,32 @@ export default function CandidatesPageClient() {
                           >
                             <ChevronDown className="h-5 w-5 rotate-180" />
                           </button>
+                        </div>
+                        <div className="relative ml-2">
+                          <button
+                            onClick={(e) => toggleDropdown(candidate.id, e)}
+                            className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded transition-colors"
+                            title="More"
+                            aria-label="More options"
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </button>
+                          {openDropdown === candidate.id && (
+                            <div className="absolute right-0 top-8 z-50 bg-white border border-gray-200 rounded shadow-lg w-36">
+                              <button
+                                onClick={(e) => { e.stopPropagation(); handleEditCandidate(candidate); }}
+                                className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={(e) => { e.stopPropagation(); handleDeleteCandidate(candidate.id); }}
+                                className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>

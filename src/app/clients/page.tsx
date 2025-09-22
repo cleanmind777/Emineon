@@ -652,7 +652,7 @@ function ProjectsPanel() {
       {!loading && (
         <div className="p-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           {items.map((p:any) => (
-            <div key={p.id} className="border border-neutral-200 rounded-2xl p-5 hover:shadow-medium transition-all">
+            <div key={p.id} className="border border-neutral-200 rounded-2xl p-5 hover:shadow-medium glow-card transition-all">
               <div className="flex items-center justify-between mb-2">
                 <div className="font-semibold text-neutral-900 truncate">{p.name}</div>
                 <span className={`text-xs px-2 py-0.5 rounded-full border border-neutral-200 ${riskColor(p)}`}>{p.status}</span>
@@ -1288,7 +1288,7 @@ export default function ClientsPage() {
                         <div
                           data-test="client-card"
                           key={client.id}
-                          className={`bg-white border border-gray-200 border-l-4 border-l-primary-500 rounded-lg p-3 hover:shadow-md hover:shadow-[0_0_24px_rgba(37,99,235,0.35)] hover:ring-1 hover:ring-primary-200 transition-all duration-200 group cursor-pointer`}
+                          className={`bg-white border border-gray-200 border-l-4 border-l-primary-500 rounded-lg p-3 glow-card transition-all duration-200 group cursor-pointer`}
                           onClick={() => { setDrawerClientId(client.id); setOpenDrawer(true); }}
                         >
                           <div className="flex items-center justify-between">

@@ -510,7 +510,7 @@ export default function ProjectsPage() {
             </Card>
           ) : (
             filteredProjects.map((project) => (
-              <Card key={project.id} className="p-6 hover:shadow-lg transition-shadow">
+              <Card key={project.id} className="p-6 hover:shadow-lg glow-card transition-shadow">
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-2">
