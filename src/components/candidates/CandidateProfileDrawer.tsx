@@ -412,12 +412,12 @@ export function CandidateProfileDrawer({
                   </button>
                 </>
               )}
-              <button
-                onClick={onClose}
-                className="p-2 text-gray-600 hover:text-gray-800 transition-colors rounded-lg hover:bg-gray-100"
-              >
-                <X className="h-6 w-6" />
-              </button>
+            <button
+              onClick={onClose}
+              className="p-2 text-gray-600 hover:text-gray-800 transition-colors rounded-lg hover:bg-gray-100"
+            >
+              <X className="h-6 w-6" />
+            </button>
             </div>
           </div>
 

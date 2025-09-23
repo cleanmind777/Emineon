@@ -476,6 +476,46 @@ export default function AICopilotPage() {
   const handleSendMessage = async (content: string) => {
     if (!content.trim() && uploadedDocuments.length === 0) return;
 
+    // Special: show canned roadmap questions as clickable pills
+    if (content.trim().toLowerCase() === 'show roadmap faqs') {
+      const faqs = [
+        'Emineon summary',
+        'Target market and expansion',
+        'Customer segments / ICP',
+        'Pricing and plans',
+        'Market size numbers and penetration',
+        'Roadmap overview (Year 1 / Year 2 / Year 3)',
+        'Year 1 focus',
+        'Year 2 focus',
+        'Year 3 focus',
+        'Team roadmap and hiring plan',
+        'Business development strategy',
+        'Financial plan overview',
+        'Differentiation / moat / why now',
+        'Onboarding and first value',
+        'Retention and expansion',
+        'Core metrics and governance'
+      ];
+      const id = Date.now().toString() + 'assistant-faqs';
+      setMessages(prev => [...prev, { id, type: 'assistant', content: '[[FAQ_RENDER]]', timestamp: new Date() }]);
+      setTimeout(() => {
+        const container = document.getElementById(id);
+        if (!container) return;
+        const wrapper = document.createElement('div');
+        wrapper.className = 'flex flex-wrap gap-2';
+        faqs.forEach((q) => {
+          const btn = document.createElement('button');
+          btn.textContent = q;
+          btn.className = 'px-3 py-1.5 text-sm rounded-full bg-primary-50 text-primary-800 border border-primary-200 hover:bg-primary-100 transition';
+          btn.onclick = () => handleSendMessage(q);
+          wrapper.appendChild(btn);
+        });
+        container.innerHTML = '';
+        container.appendChild(wrapper);
+      }, 0);
+      return;
+    }
+
     if (!hasStarted) setHasStarted(true);
 
     const userMessage: Message = {
@@ -868,7 +908,11 @@ export default function AICopilotPage() {
                     >
                       <div className="prose prose-sm max-w-none text-sm leading-relaxed">
                         {message.type === 'assistant' || message.type === 'system' ? (
-                          <div dangerouslySetInnerHTML={{ __html: mdToHtml(message.content) }} />
+                          message.content === '[[FAQ_RENDER]]' ? (
+                            <div id={message.id}></div>
+                          ) : (
+                            <div dangerouslySetInnerHTML={{ __html: mdToHtml(message.content) }} />
+                          )
                         ) : (
                           <div className="whitespace-pre-wrap">{message.content}</div>
                         )}
