@@ -458,12 +458,15 @@ export class EnhancedCVParserService {
     try {
       // Feature-flagged Google Document AI path
       if (this.useDocAI && DocumentAI && process.env.GOOGLE_PROJECT_ID && process.env.GOOGLE_LOCATION && process.env.GOOGLE_DOCAI_PROCESSOR_ID) {
+        console.log('Attempting CV parse using Google Document AI processor...');
         const text = await this.extractTextWithDocAI(fileBuffer);
         if (text && text.trim().length > 0) {
+          console.log('Successfully extracted text with Document AI. Now parsing with LLM.');
           return await this.parseFromText(text);
         }
       }
 
+      console.log('Attempting CV parse using OpenAI directly...');
       const client = this.getOpenAI();
       const base64File = fileBuffer.toString('base64');
       const dataUrl = `data:${mimeType || 'application/octet-stream'};base64,${base64File}`;
