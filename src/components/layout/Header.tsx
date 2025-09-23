@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { UserButton } from '@clerk/nextjs';
-import { Bell, Search, ChevronRight, Command } from 'lucide-react';
+import { Bell, Search, ChevronRight, Command, Brain } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface Breadcrumb {
@@ -53,6 +53,42 @@ export function Header() {
   const pathname = usePathname();
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
+  const [cfPill, setCfPill] = useState<any | null>(null);
+  const [ccPill, setCcPill] = useState<any | null>(null);
+
+  // Competence-file minimized pill state (persisted via localStorage by the modal)
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('cfPill');
+      setCfPill(raw ? JSON.parse(raw) : null);
+    } catch {}
+    try {
+      const raw2 = localStorage.getItem('ccPill');
+      setCcPill(raw2 ? JSON.parse(raw2) : null);
+    } catch {}
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'cfPill') {
+        try { setCfPill(e.newValue ? JSON.parse(e.newValue) : null); } catch { setCfPill(null); }
+      }
+      if (e.key === 'ccPill') {
+        try { setCcPill(e.newValue ? JSON.parse(e.newValue) : null); } catch { setCcPill(null); }
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  const handleCfPillClick = () => {
+    try { localStorage.removeItem('cfPill'); } catch {}
+    // Navigate back to competence files page; a future enhancement can auto-open the modal
+    window.location.href = '/competence-files';
+  };
+
+  const handleCcPillClick = () => {
+    try { localStorage.removeItem('ccPill'); } catch {}
+    // Navigate back to candidates page and request opening the modal
+    window.location.href = '/candidates?openCreate=1';
+  };
 
   // Generate breadcrumbs
   const generateBreadcrumbs = (): Breadcrumb[] => {
@@ -180,6 +216,37 @@ export function Header() {
           </div>
         </div>
       </div>
+      {cfPill?.active && (
+        <button
+          onClick={handleCfPillClick}
+          className={`fixed bottom-4 right-4 z-[70] px-4 py-2 rounded-full shadow-emineon flex items-center space-x-2 transition-colors ${cfPill?.status==='ready' ? 'bg-green-600 hover:bg-green-700 text-white' : 'bg-[#0A2F5A] hover:bg-[#083248] text-white'}`}
+          title={cfPill?.status==='ready' ? 'Ready - open' : 'Working - view progress'}
+        >
+          <div className={`w-6 h-6 rounded-full flex items-center justify-center ${cfPill?.status==='ready' ? 'bg-white/20' : 'bg-white/10'}`}>
+            <Brain className={`h-4 w-4 ${cfPill?.status==='ready' ? 'text-white' : 'text-white animate-pulse'}`} />
+          </div>
+          <span className="text-sm font-medium">
+            {cfPill?.status==='extracting' && 'Extracting…'}
+            {cfPill?.status==='generating' && `Generating ${cfPill?.progress ?? 0}%`}
+            {cfPill?.status==='ready' && 'Ready'}
+          </span>
+        </button>
+      )}
+      {ccPill?.active && (
+        <button
+          onClick={handleCcPillClick}
+          className={`fixed bottom-4 right-4 z-[70] mr-[10.5rem] px-4 py-2 rounded-full shadow-emineon flex items-center space-x-2 transition-colors ${ccPill?.status==='ready' ? 'bg-green-600 hover:bg-green-700 text-white' : 'bg-[#0A2F5A] hover:bg-[#083248] text-white'}`}
+          title={ccPill?.status==='ready' ? 'Ready - open' : 'Working - view progress'}
+        >
+          <div className={`w-6 h-6 rounded-full flex items-center justify-center ${ccPill?.status==='ready' ? 'bg-white/20' : 'bg-white/10'}`}>
+            <Brain className={`h-4 w-4 ${ccPill?.status==='ready' ? 'text-white' : 'text-white animate-pulse'}`} />
+          </div>
+          <span className="text-sm font-medium">
+            {ccPill?.status==='extracting' && 'Extracting…'}
+            {ccPill?.status==='ready' && 'Ready'}
+          </span>
+        </button>
+      )}
     </header>
   );
 } 

@@ -28,6 +28,21 @@ export const mapEducationLevel = (level?: string): string | undefined => {
   return mappings[level] || level;
 };
 
+// Helper to map UI/parsed contract types to DB enum
+// UI can send: PERMANENT | FIXED_TERM | CONTRACT | FREELANCE | INTERNSHIP
+// DB expects: FULL_TIME | PART_TIME | CONTRACT | FREELANCE | INTERNSHIP
+export const mapContractType = (val?: string): string | undefined => {
+  if (!val) return undefined;
+  const v = String(val).toUpperCase();
+  const direct = ['FULL_TIME','PART_TIME','CONTRACT','FREELANCE','INTERNSHIP'] as const;
+  if ((direct as readonly string[]).includes(v)) return v;
+  const map: Record<string,string> = {
+    PERMANENT: 'FULL_TIME',
+    FIXED_TERM: 'CONTRACT',
+  };
+  return map[v] || undefined;
+};
+
 // Base candidate schema with comprehensive field structure
 export const candidateSchema = z.object({
   // 🧱 1. Identification & Contact (9 fields)

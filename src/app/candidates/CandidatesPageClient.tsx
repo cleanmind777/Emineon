@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { Layout } from '@/components/layout/Layout';
 import { Card, CardHeader, CardContent } from '@/components/ui/Card';
 import { CreateCandidateModal } from '@/components/candidates/CreateCandidateModal';
@@ -95,6 +96,8 @@ interface Candidate {
 }
 
 export default function CandidatesPageClient() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
   const { getToken } = useAuth();
   const [token, setToken] = useState<string | null>(null);
   const { candidates: dbCandidates, isLoading: dbLoading, error: dbError, mutate } = useCandidates();
@@ -191,6 +194,16 @@ export default function CandidatesPageClient() {
     }
   }, [allCandidates]);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  // Open create modal if returning from header pill
+  useEffect(() => {
+    if (searchParams?.get('openCreate') === '1') {
+      setShowCreateModal(true);
+      // clean the param to avoid reopening on next navigation
+      const url = new URL(window.location.href);
+      url.searchParams.delete('openCreate');
+      router.replace(url.pathname + (url.search ? '?' + url.searchParams.toString() : '') + url.hash);
+    }
+  }, [searchParams, router]);
   const [selectedCandidates, setSelectedCandidates] = useState<number[]>([]);
   const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null);
   const [showFilters, setShowFilters] = useState(false);

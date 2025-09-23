@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import PdfSinglePageViewer from './PdfSinglePageViewer';
+import { CandidateFieldDisplay } from './CandidateFieldDisplay';
 import { 
   X, 
   Mail, 
@@ -34,7 +35,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Trash2,
-  Search
+  Search,
+  Settings
 } from 'lucide-react';
 
 interface Candidate {
@@ -313,8 +315,7 @@ export function CandidateProfileModal({
   const tabs = [
     { id: 'overview', label: 'Overview', icon: FileText },
     { id: 'profile', label: 'Profile', icon: UserPlus },
-    { id: 'skills', label: 'Skills', icon: Award },
-    { id: 'preferences', label: 'Preferences', icon: Briefcase },
+    { id: 'preferences', label: 'Preferences', icon: Settings },
     { id: 'communications', label: 'Communications', icon: MessageSquare },
     { id: 'assign', label: 'Assign', icon: Building },
     { id: 'timeline', label: 'Timeline', icon: Clock },
@@ -327,7 +328,7 @@ export function CandidateProfileModal({
       <div className="absolute inset-0 flex">
         <div className="w-full h-full bg-white shadow-xl rounded-none overflow-hidden text-left align-middle transition-all transform flex flex-col">
           {/* Header */}
-          <div className="flex items-center justify-between p-4 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50">
+          <div className="flex items-center justify-between p-4 border-b border-gray-200 bg-gray-50">
             <div className="flex items-center space-x-3">
               <div className="w-16 h-16 bg-[#0A2F5A]/10 rounded-full flex items-center justify-center text-[#0A2F5A] font-bold text-2xl shadow-lg">
                 {candidate.avatar}
@@ -486,11 +487,8 @@ export function CandidateProfileModal({
                   <div className="bg-gray-50 rounded-lg p-4">
                     <div className="flex items-center justify-between mb-2">
                       <h3 className="text-base font-semibold text-gray-900">Professional Summary</h3>
-                      <button onClick={() => setEditingSection(s=>({...s, summary: !s.summary}))} className="p-1.5 rounded hover:bg-gray-100" title={editingSection.summary ? 'Cancel' : 'Edit'}>
-                        {editingSection.summary ? <X className="h-4 w-4 text-gray-600" /> : <Edit3 className="h-4 w-4 text-gray-600" />}
-                      </button>
                     </div>
-                    {editingSection.summary ? (
+                    {isEditMode ? (
                       <div className="space-y-2">
                         <textarea defaultValue={candidate.summary} className="w-full border border-gray-300 rounded p-2 text-sm" rows={4} onChange={(e)=>setEditedCandidate({...editedCandidate, summary: e.target.value})} />
                         <div className="flex justify-end">
@@ -498,18 +496,15 @@ export function CandidateProfileModal({
                         </div>
                       </div>
                     ) : (
-                      <p className={`text-gray-700 ${summaryExpanded ? '' : 'line-clamp-4'}`}>{candidate.summary}</p>
+                      <p className="text-gray-700">{candidate.summary}</p>
                     )}
                   </div>
                   <div className="bg-white rounded-lg border border-gray-200 p-4">
                     <div className="flex items-center justify-between mb-3">
                       <h3 className="text-base font-semibold text-gray-900">Personal Information</h3>
-                      <button onClick={() => setEditingSection(s=>({...s, personal: !s.personal}))} className="p-1.5 rounded hover:bg-gray-100" title={editingSection.personal ? 'Cancel' : 'Edit'}>
-                        {editingSection.personal ? <X className="h-4 w-4 text-gray-600" /> : <Edit3 className="h-4 w-4 text-gray-600" />}
-                      </button>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-                      {editingSection.personal ? (
+                      {isEditMode ? (
                         <>
                           <div>
                             <span className="text-gray-500">Email</span>
@@ -562,12 +557,9 @@ export function CandidateProfileModal({
                   <div className="bg-white rounded-lg border border-gray-200 p-4">
                     <div className="flex items-center justify-between mb-3">
                       <h3 className="text-base font-semibold text-gray-900">Address & Mobility</h3>
-                      <button onClick={() => setEditingSection(s=>({...s, address: !s.address}))} className="p-1.5 rounded hover:bg-gray-100" title={editingSection.address ? 'Cancel' : 'Edit'}>
-                        {editingSection.address ? <X className="h-4 w-4 text-gray-600" /> : <Edit3 className="h-4 w-4 text-gray-600" />}
-                      </button>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {editingSection.address ? (
+                      {isEditMode ? (
                         <>
                           <div className="text-sm">
                             <label className="text-gray-500">Location</label>
@@ -608,13 +600,13 @@ export function CandidateProfileModal({
                             {candidate.mobilityCountries && candidate.mobilityCountries.length>0 && (
                               <div>
                                 <div className="text-sm text-gray-500 mb-1">Mobility Countries</div>
-                                <div className="flex flex-wrap gap-2">{candidate.mobilityCountries.map((c,i)=>(<span key={i} className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs">{c}</span>))}</div>
+                                <div className="flex flex-wrap gap-2">{candidate.mobilityCountries.map((c,i)=>(<span key={i} className="px-2 py-1 bg-teal-100 text-teal-800 rounded text-xs">{c}</span>))}</div>
                               </div>
                             )}
                             {candidate.mobilityCities && candidate.mobilityCities.length>0 && (
                               <div>
                                 <div className="text-sm text-gray-500 mb-1">Mobility Cities</div>
-                                <div className="flex flex-wrap gap-2">{candidate.mobilityCities.map((c,i)=>(<span key={i} className="px-2 py-1 bg-gray-100 text-gray-800 rounded text-xs">{c}</span>))}</div>
+                                <div className="flex flex-wrap gap-2">{candidate.mobilityCities.map((c,i)=>(<span key={i} className="px-2 py-1 bg-teal-100 text-teal-800 rounded text-xs">{c}</span>))}</div>
                               </div>
                             )}
                           </div>
@@ -625,12 +617,9 @@ export function CandidateProfileModal({
                   <div className="bg-white rounded-lg border border-gray-200 p-4">
                     <div className="flex items-center justify-between mb-3">
                       <h3 className="text-base font-semibold text-gray-900">Professional Details</h3>
-                      <button onClick={() => setEditingSection(s=>({...s, professional: !s.professional}))} className="p-1.5 rounded hover:bg-gray-100" title={editingSection.professional ? 'Cancel' : 'Edit'}>
-                        {editingSection.professional ? <X className="h-4 w-4 text-gray-600" /> : <Edit3 className="h-4 w-4 text-gray-600" />}
-                      </button>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-                      {editingSection.professional ? (
+                      {isEditMode ? (
                         <>
                           <div>
                             <span className="text-gray-500">Headline</span>
@@ -687,7 +676,7 @@ export function CandidateProfileModal({
                   </div>
                   <div className="bg-white rounded-lg border border-gray-200 p-4">
                     <h3 className="text-base font-semibold text-gray-900 mb-3">Key Skills</h3>
-                    <div className="flex flex-wrap gap-2">{(candidate.skills || []).slice(0, 20).map((s,i)=>(<span key={i} className="px-2 py-1 bg-gray-100 text-gray-800 rounded text-xs">{s}</span>))}</div>
+                    <div className="flex flex-wrap gap-2">{(candidate.skills || []).slice(0, 20).map((s,i)=>(<span key={i} className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs">{s}</span>))}</div>
                   </div>
                   <div className="bg-white rounded-lg border border-gray-200 p-4">
                     <h3 className="text-base font-semibold text-gray-900 mb-3">Education & Certifications</h3>
@@ -728,35 +717,6 @@ export function CandidateProfileModal({
                 <div id="preview-col" className="space-y-4 xl:col-span-1">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => {
-                          const preview = document.getElementById('preview-col');
-                          const details = document.getElementById('details-col');
-                          const wrapper = document.querySelector('#candidate-modal-root');
-                          if (!preview || !details) return;
-                          const expanded = preview.classList.contains('xl:col-span-2');
-                          if (expanded) {
-                            preview.classList.remove('xl:col-span-2');
-                            preview.classList.add('xl:col-span-1');
-                            details.classList.remove('hidden');
-                            setPreviewExpanded(false);
-                            (wrapper as HTMLElement)?.classList.remove('!p-0');
-                          } else {
-                            preview.classList.remove('xl:col-span-1');
-                            preview.classList.add('xl:col-span-2');
-                            details.classList.add('hidden');
-                            setPreviewExpanded(true);
-                            (wrapper as HTMLElement)?.classList.add('!p-0');
-                          }
-                        }}
-                        className="group relative p-1.5 rounded-full border border-gray-300 bg-white hover:bg-gray-50"
-                      >
-                        {previewExpanded ? (
-                          <ChevronRight className="h-4 w-4 text-gray-700" />
-                        ) : (
-                          <ChevronLeft className="h-4 w-4 text-gray-700" />
-                        )}
-                      </button>
                       <h3 className="text-base font-semibold text-gray-900">Preview</h3>
                     </div>
                   </div>
@@ -779,14 +739,14 @@ export function CandidateProfileModal({
                       <div>
                         {previewTab === 'cv' && (
                           candidate.originalCvUrl ? (
-                            <PdfSinglePageViewer url={candidate.originalCvUrl} heightClass={previewExpanded ? 'h-[calc(100vh-140px)]' : undefined} />
+                            <PdfSinglePageViewer url={candidate.originalCvUrl} />
                           ) : (
                             <div className="p-6 text-sm text-gray-500">Original CV is not available.</div>
                           )
                         )}
                         {previewTab === 'competence' && (
                           candidate.competenceFileUrl ? (
-                            <PdfSinglePageViewer url={candidate.competenceFileUrl} heightClass={previewExpanded ? 'h-[calc(100vh-140px)]' : undefined} />
+                            <PdfSinglePageViewer url={candidate.competenceFileUrl} />
                           ) : (
                             <div className="p-6 text-sm text-gray-500">Competence File is not available.</div>
                           )
@@ -802,312 +762,30 @@ export function CandidateProfileModal({
             )}
 
             {activeTab === 'profile' && (
-              <div className="space-y-6">
-                {/* Personal Information */}
-                <div className="bg-gray-50 rounded-lg p-6">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Personal Information</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                    <div><span className="text-gray-500">Email</span><div className="text-gray-900">{candidate.email}</div></div>
-                    <div><span className="text-gray-500">Phone</span><div className="text-gray-900">{candidate.phone}</div></div>
-                    {candidate.dateOfBirth && (<div><span className="text-gray-500">Date of Birth</span><div className="text-gray-900">{candidate.dateOfBirth}</div></div>)}
-                    {typeof candidate.age === 'number' && (<div><span className="text-gray-500">Age</span><div className="text-gray-900">{candidate.age}</div></div>)}
-                    {candidate.nationality && (<div><span className="text-gray-500">Nationality</span><div className="text-gray-900">{candidate.nationality}</div></div>)}
-                    {candidate.timezone && (<div><span className="text-gray-500">Timezone</span><div className="text-gray-900">{candidate.timezone}</div></div>)}
-                    {candidate.workPermitType && (<div><span className="text-gray-500">Work Permit</span><div className="text-gray-900">{candidate.workPermitType}</div></div>)}
-                  </div>
-                </div>
+              <div className="p-6">
+                <CandidateFieldDisplay 
+                  candidate={candidate} 
+                  isEditMode={isEditMode}
+                  onFieldChange={(field, value) => {
+                    if (isEditMode) {
+                      setEditedCandidate({...editedCandidate, [field]: value});
+                    }
+                  }}
+                />
+              </div>
+            )}
 
-                {/* Address & Mobility */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className="bg-gray-50 rounded-lg p-6">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-4">Address & Contact</h3>
-                    <div className="space-y-3 text-sm">
-                      <div className="flex items-center text-sm">
-                        <Mail className="h-4 w-4 mr-3 text-gray-400" />
-                        <a href={`mailto:${candidate.email}`} className="text-primary-600 hover:text-primary-700 font-medium">{candidate.email}</a>
-                      </div>
-                      <div className="flex items-center text-sm">
-                        <Phone className="h-4 w-4 mr-3 text-gray-400" />
-                        <a href={`tel:${candidate.phone}`} className="text-primary-600 hover:text-primary-700 font-medium">{candidate.phone}</a>
-                      </div>
-                      <div className="flex items-start text-sm text-gray-600">
-                        <MapPin className="h-4 w-4 mr-3 text-gray-400 mt-0.5" />
-                        <div>
-                          <div>{candidate.location}</div>
-                          <div className="text-xs text-gray-500">{[candidate.address?.street, candidate.address?.postalCode, candidate.address?.city, candidate.address?.country].filter(Boolean).join(', ')}</div>
-                        </div>
-                      </div>
-                      {candidate.linkedinUrl && (
-                        <div className="flex items-center text-sm">
-                          <LinkIcon className="h-4 w-4 mr-3 text-gray-400" />
-                          <a href={candidate.linkedinUrl} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:text-primary-700 flex items-center font-medium">
-                            LinkedIn Profile
-                            <ExternalLink className="h-3 w-3 ml-1" />
-                          </a>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div className="bg-gray-50 rounded-lg p-6">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-4">Mobility</h3>
-                    <div className="space-y-3 text-sm">
-                      {(candidate.mobilityCountries?.length || 0) > 0 && (
-                        <div>
-                          <label className="text-sm font-medium text-gray-700">Countries</label>
-                          <div className="flex flex-wrap gap-2 mt-1">{candidate.mobilityCountries!.map((c)=>(<span key={c} className="px-2 py-0.5 bg-gray-100 rounded text-xs text-gray-800">{c}</span>))}</div>
-                        </div>
-                      )}
-                      {(candidate.mobilityCities?.length || 0) > 0 && (
-                        <div>
-                          <label className="text-sm font-medium text-gray-700">Cities</label>
-                          <div className="flex flex-wrap gap-2 mt-1">{candidate.mobilityCities!.map((c)=>(<span key={c} className="px-2 py-0.5 bg-gray-100 rounded text-xs text-gray-800">{c}</span>))}</div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Key Information Grid */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* Contact & Location */}
-                  <div className="bg-gray-50 rounded-lg p-6">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                      <Mail className="h-5 w-5 mr-2 text-gray-400" />
-                      Contact Information
-                    </h3>
-                    <div className="space-y-3">
-                      <div className="flex items-center text-sm">
-                        <Mail className="h-4 w-4 mr-3 text-gray-400" />
-                        {isEditMode ? (
-                          <input
-                            type="email"
-                            value={editedCandidate.email}
-                            onChange={(e) => setEditedCandidate({...editedCandidate, email: e.target.value})}
-                            className="flex-1 px-2 py-1 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
-                          />
-                        ) : (
-                          <a href={`mailto:${candidate.email}`} className="text-primary-600 hover:text-primary-700 font-medium">
-                            {candidate.email}
-                          </a>
-                        )}
-                      </div>
-                      <div className="flex items-center text-sm">
-                        <Phone className="h-4 w-4 mr-3 text-gray-400" />
-                        {isEditMode ? (
-                          <input
-                            type="tel"
-                            value={editedCandidate.phone}
-                            onChange={(e) => setEditedCandidate({...editedCandidate, phone: e.target.value})}
-                            className="flex-1 px-2 py-1 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
-                            placeholder="Phone number"
-                          />
-                        ) : (
-                          <a href={`tel:${candidate.phone}`} className="text-primary-600 hover:text-primary-700 font-medium">
-                            {candidate.phone}
-                          </a>
-                        )}
-                      </div>
-                      <div className="flex items-center text-sm text-gray-600">
-                        <MapPin className="h-4 w-4 mr-3 text-gray-400" />
-                        {isEditMode ? (
-                          <input
-                            type="text"
-                            value={editedCandidate.location}
-                            onChange={(e) => setEditedCandidate({...editedCandidate, location: e.target.value})}
-                            className="flex-1 px-2 py-1 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
-                            placeholder="Location"
-                          />
-                        ) : (
-                          <span>{candidate.location}</span>
-                        )}
-                      </div>
-                      <div className="flex items-center text-sm text-gray-600">
-                        <Building className="h-4 w-4 mr-3 text-gray-400" />
-                        {candidate.company}
-                      </div>
-                      {candidate.linkedinUrl && (
-                        <div className="flex items-center text-sm">
-                          <LinkIcon className="h-4 w-4 mr-3 text-gray-400" />
-                          <a href={candidate.linkedinUrl} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:text-primary-700 flex items-center font-medium">
-                            LinkedIn Profile
-                            <ExternalLink className="h-3 w-3 ml-1" />
-                          </a>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                {/* Professional Details */
-                }
-                  <div className="bg-gray-50 rounded-lg p-6">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                      <Briefcase className="h-5 w-5 mr-2 text-gray-400" />
-                      Professional Details
-                    </h3>
-                    <div className="space-y-3">
-                      {candidate.professionalHeadline && (
-                        <div>
-                          <label className="text-sm font-medium text-gray-700">Professional Headline</label>
-                          <p className="text-sm text-gray-600">{candidate.professionalHeadline}</p>
-                        </div>
-                      )}
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Availability</label>
-                        {isEditMode ? (
-                          <input
-                            type="text"
-                            value={editedCandidate.availability}
-                            onChange={(e) => setEditedCandidate({...editedCandidate, availability: e.target.value})}
-                            className="w-full px-2 py-1 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm mt-1"
-                            placeholder="Availability"
-                          />
-                        ) : (
-                          <p className="text-sm text-gray-600">{candidate.availability}</p>
-                        )}
-                      </div>
-                      {candidate.seniorityLevel && (
-                        <div>
-                          <label className="text-sm font-medium text-gray-700">Seniority Level</label>
-                          <p className="text-sm text-gray-600">{candidate.seniorityLevel}</p>
-                        </div>
-                      )}
-                      {candidate.functionalDomain && (
-                        <div>
-                          <label className="text-sm font-medium text-gray-700">Functional Domain</label>
-                          <p className="text-sm text-gray-600">{candidate.functionalDomain}</p>
-                        </div>
-                      )}
-                      {candidate.primaryIndustry && (
-                        <div>
-                          <label className="text-sm font-medium text-gray-700">Primary Industry</label>
-                          <p className="text-sm text-gray-600">{candidate.primaryIndustry}</p>
-                        </div>
-                      )}
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Expected Salary</label>
-                        {isEditMode ? (
-                          <input
-                            type="text"
-                            value={editedCandidate.expectedSalary}
-                            onChange={(e) => setEditedCandidate({...editedCandidate, expectedSalary: e.target.value})}
-                            className="w-full px-2 py-1 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm mt-1"
-                            placeholder="Expected salary"
-                          />
-                        ) : (
-                          <p className="text-sm text-gray-600">{candidate.expectedSalary}</p>
-                        )}
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Source</label>
-                        <p className="text-sm text-gray-600">{candidate.source}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Last Interaction</label>
-                        <p className="text-sm text-gray-600">{candidate.lastInteraction}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Education</label>
-                        <p className="text-sm text-gray-600">{candidate.education}</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Professional Summary */}
-                <div className="bg-gray-50 rounded-lg p-6">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <FileText className="h-5 w-5 mr-2 text-gray-400" />
-                    Professional Summary
-                  </h3>
-                  <p className="text-gray-700 leading-relaxed">{candidate.summary}</p>
-                </div>
-
-                {/* Skills & Languages */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className="bg-gray-50 rounded-lg p-6">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                      <Award className="h-5 w-5 mr-2 text-gray-400" />
-                      Technical Skills
-                    </h3>
-                    <div className="flex flex-wrap gap-2">
-                      {candidate.skills.map((skill, index) => (
-                        <span
-                          key={index}
-                          className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-primary-100 text-primary-800"
-                        >
-                          {skill}
-                        </span>
-                      ))}
-                    </div>
-                    {/* Extended categories */}
-                    {candidate.programmingLanguages && candidate.programmingLanguages.length>0 && (
-                      <div className="mt-4">
-                        <label className="text-sm font-medium text-gray-700 mb-2 block">Programming Languages</label>
-                        <div className="flex flex-wrap gap-2">{candidate.programmingLanguages.map((s,i)=>(<span key={i} className="px-2 py-1 bg-purple-100 text-purple-800 rounded text-xs">{s}</span>))}</div>
-                      </div>
-                    )}
-                    {candidate.frameworks && candidate.frameworks.length>0 && (
-                      <div className="mt-3">
-                        <label className="text-sm font-medium text-gray-700 mb-2 block">Frameworks & Libraries</label>
-                        <div className="flex flex-wrap gap-2">{candidate.frameworks.map((s,i)=>(<span key={i} className="px-2 py-1 bg-[#0A2F5A]/10 text-[#0A2F5A] rounded text-xs">{s}</span>))}</div>
-                      </div>
-                    )}
-                    {candidate.toolsAndPlatforms && candidate.toolsAndPlatforms.length>0 && (
-                      <div className="mt-3">
-                        <label className="text-sm font-medium text-gray-700 mb-2 block">Tools & Platforms</label>
-                        <div className="flex flex-wrap gap-2">{candidate.toolsAndPlatforms.map((s,i)=>(<span key={i} className="px-2 py-1 bg-orange-100 text-orange-800 rounded text-xs">{s}</span>))}</div>
-                      </div>
-                    )}
-                    {candidate.databases && candidate.databases.length>0 && (<div className="mt-3"><label className="text-sm font-medium text-gray-700 mb-2 block">Databases</label><div className="flex flex-wrap gap-2">{candidate.databases.map((s,i)=>(<span key={i} className="px-2 py-1 bg-gray-100 text-gray-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.cloudPlatforms && candidate.cloudPlatforms.length>0 && (<div className="mt-3"><label className="text-sm font-medium text-gray-700 mb-2 block">Cloud Platforms</label><div className="flex flex-wrap gap-2">{candidate.cloudPlatforms.map((s,i)=>(<span key={i} className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.devOpsTools && candidate.devOpsTools.length>0 && (<div className="mt-3"><label className="text-sm font-medium text-gray-700 mb-2 block">DevOps Tools</label><div className="flex flex-wrap gap-2">{candidate.devOpsTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-amber-100 text-amber-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.testingTools && candidate.testingTools.length>0 && (<div className="mt-3"><label className="text-sm font-medium text-gray-700 mb-2 block">Testing Tools</label><div className="flex flex-wrap gap-2">{candidate.testingTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-purple-100 text-purple-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.dataEngineeringTools && candidate.dataEngineeringTools.length>0 && (<div className="mt-3"><label className="text-sm font-medium text-gray-700 mb-2 block">Data Engineering</label><div className="flex flex-wrap gap-2">{candidate.dataEngineeringTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-teal-100 text-teal-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.mlFrameworks && candidate.mlFrameworks.length>0 && (<div className="mt-3"><label className="text-sm font-medium text-gray-700 mb-2 block">ML / AI Frameworks</label><div className="flex flex-wrap gap-2">{candidate.mlFrameworks.map((s,i)=>(<span key={i} className="px-2 py-1 bg-rose-100 text-rose-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.analyticsTools && candidate.analyticsTools.length>0 && (<div className="mt-3"><label className="text-sm font-medium text-gray-700 mb-2 block">Analytics Tools</label><div className="flex flex-wrap gap-2">{candidate.analyticsTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-indigo-100 text-indigo-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.mobileTechnologies && candidate.mobileTechnologies.length>0 && (<div className="mt-3"><label className="text-sm font-medium text-gray-700 mb-2 block">Mobile Tech</label><div className="flex flex-wrap gap-2">{candidate.mobileTechnologies.map((s,i)=>(<span key={i} className="px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.webTechnologies && candidate.webTechnologies.length>0 && (<div className="mt-3"><label className="text-sm font-medium text-gray-700 mb-2 block">Web</label><div className="flex flex-wrap gap-2">{candidate.webTechnologies.map((s,i)=>(<span key={i} className="px-2 py-1 bg-cyan-100 text-cyan-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.securityTools && candidate.securityTools.length>0 && (<div className="mt-3"><label className="text-sm font-medium text-gray-700 mb-2 block">Security</label><div className="flex flex-wrap gap-2">{candidate.securityTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-red-100 text-red-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.monitoringTools && candidate.monitoringTools.length>0 && (<div className="mt-3"><label className="text-sm font-medium text-gray-700 mb-2 block">Monitoring & Observability</label><div className="flex flex-wrap gap-2">{candidate.monitoringTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-lime-100 text-lime-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.messagingSystems && candidate.messagingSystems.length>0 && (<div className="mt-3"><label className="text-sm font-medium text-gray-700 mb-2 block">Messaging / Streaming</label><div className="flex flex-wrap gap-2">{candidate.messagingSystems.map((s,i)=>(<span key={i} className="px-2 py-1 bg-fuchsia-100 text-fuchsia-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {(candidate.cmsPlatforms && candidate.cmsPlatforms.length>0) && (<div className="mt-3"><label className="text-sm font-medium text-gray-700 mb-2 block">Enterprise Solutions — CMS</label><div className="flex flex-wrap gap-2">{candidate.cmsPlatforms.map((s,i)=>(<span key={i} className="px-2 py-1 bg-slate-100 text-slate-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {(candidate.crmErp && candidate.crmErp.length>0) && (<div className="mt-3"><label className="text-sm font-medium text-gray-700 mb-2 block">Enterprise Solutions — CRM / ERP</label><div className="flex flex-wrap gap-2">{candidate.crmErp.map((s,i)=>(<span key={i} className="px-2 py-1 bg-stone-100 text-stone-800 rounded text-xs">{s}</span>))}</div></div>)}
-                  </div>
-
-                  <div className="bg-gray-50 rounded-lg p-6">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                      <Languages className="h-5 w-5 mr-2 text-gray-400" />
-                      Languages
-                    </h3>
-                    <div className="flex flex-wrap gap-2">
-                      {candidate.languages.map((language, index) => (
-                        <span
-                          key={index}
-                          className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800"
-                        >
-                          {language}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Work Experience */}
-                <div className="bg-gray-50 rounded-lg p-6">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <Briefcase className="h-5 w-5 mr-2 text-gray-400" />
-                    Work Experience
-                  </h3>
-                  <div className="space-y-6">
-                    {candidate.workExperience.map((job, index) => (
-                      <div key={index} className="border-l-4 border-primary-200 pl-6">
-                        <h4 className="font-semibold text-gray-900 text-lg">{job.role}</h4>
-                        <p className="text-primary-600 font-medium">{job.company} • {job.duration}</p>
-                        <p className="text-gray-600 mt-2 leading-relaxed">{job.description}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+            {activeTab === 'preferences' && (
+              <div className="p-6">
+                <CandidateFieldDisplay 
+                  candidate={candidate} 
+                  isEditMode={isEditMode}
+                  onFieldChange={(field, value) => {
+                    if (isEditMode) {
+                      setEditedCandidate({...editedCandidate, [field]: value});
+                    }
+                  }}
+                />
               </div>
             )}
 
@@ -1192,374 +870,68 @@ export function CandidateProfileModal({
                             <FileText className="h-5 w-5 text-red-600" />
                           </div>
                           <div>
-                            <h4 className="font-medium text-gray-900">
-                              {candidate.originalCvFileName || 'CV Document'}
-                            </h4>
-                            <p className="text-sm text-gray-500">
-                              Uploaded {candidate.originalCvUploadedAt ? new Date(candidate.originalCvUploadedAt).toLocaleDateString() : 'recently'}
-                            </p>
+                            <h4 className="font-medium text-gray-900">Original CV</h4>
+                            <p className="text-sm text-gray-500">{candidate.originalCvFileName || 'CV Document'}</p>
+                            {candidate.originalCvUploadedAt && (
+                              <p className="text-xs text-gray-400">
+                                Uploaded {new Date(candidate.originalCvUploadedAt).toLocaleDateString()}
+                              </p>
+                            )}
                           </div>
                         </div>
                         <div className="flex items-center space-x-2">
                           <button
                             onClick={() => window.open(candidate.originalCvUrl, '_blank')}
-                            className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                            title="View CV"
+                            className="px-3 py-1.5 text-sm font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors"
                           >
-                            <Eye className="h-4 w-4" />
+                            View
                           </button>
                           <button
                             onClick={() => {
+                              if (!candidate.originalCvUrl) return;
                               const link = document.createElement('a');
-                              link.href = candidate.originalCvUrl!;
+                              link.href = candidate.originalCvUrl;
                               link.download = candidate.originalCvFileName || 'cv.pdf';
-                              link.target = '_blank';
-                              document.body.appendChild(link);
                               link.click();
-                              document.body.removeChild(link);
                             }}
-                            className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors"
-                            title="Download CV"
+                            className="px-3 py-1.5 text-sm font-medium text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded-lg transition-colors"
                           >
-                            <Download className="h-4 w-4" />
+                            Download
                           </button>
                         </div>
                       </div>
                     </div>
-                    
-                    {/* Upload More Documents */}
-                    <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-gray-400 transition-colors">
-                      <FileText className="h-8 w-8 mx-auto mb-2 text-gray-400" />
-                      <p className="text-sm text-gray-600 mb-2">Upload additional documents</p>
-                      <button className="px-4 py-2 bg-primary-600 text-white text-sm rounded-lg hover:bg-primary-700 transition-colors">
-                        Choose Files
-                      </button>
-                    </div>
                   </div>
                 ) : (
-                  <div className="text-center py-12 text-gray-500">
-                    <FileText className="h-16 w-16 mx-auto mb-4 text-gray-300" />
-                    <p className="text-lg font-medium">No documents uploaded yet</p>
-                    <p className="text-sm text-gray-400 mt-1">Documents will appear here when uploaded</p>
-                    <button className="mt-4 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors">
-                      Upload Document
-                    </button>
+                  <div className="text-center py-8">
+                    <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">No documents uploaded</h3>
+                    <p className="text-gray-500">This candidate doesn't have any documents uploaded yet.</p>
                   </div>
                 )}
               </div>
             )}
-          </div>
 
-          {/* Footer removed per request */}
+            {activeTab === 'assign' && (
+              <div className="p-6">
+                <div className="bg-gray-50 rounded-lg p-6">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-6 flex items-center">
+                    <Building className="h-5 w-5 mr-2 text-gray-400" />
+                    Assign to Jobs
+                  </h3>
+                  <div className="text-center py-8">
+                    <Building className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">Job Assignment</h3>
+                    <p className="text-gray-500">Assign this candidate to specific jobs or talent pools.</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* End of tab content */}
+          </div>
         </div>
       </div>
-      {/* Add to Job Modal */}
-      {showAddToJobModal && (
-        <div className="fixed inset-0 z-60 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen px-4">
-            <div className="absolute inset-0 bg-black bg-opacity-50" onClick={() => setShowAddToJobModal(false)} />
-            <div className="relative bg-white rounded-lg max-w-md w-full p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold text-gray-900">Add to Job</h3>
-                <button onClick={() => setShowAddToJobModal(false)} className="text-gray-400 hover:text-gray-600">
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Select Job Position</label>
-                  <select className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
-                    <option value="">Choose a job...</option>
-                    <option value="1">Senior Frontend Developer - Zurich</option>
-                    <option value="2">UX Designer - Geneva</option>
-                    <option value="3">Product Manager - Basel</option>
-                    <option value="4">DevOps Engineer - Bern</option>
-                    <option value="5">Data Scientist - Lugano</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Notes (optional)</label>
-                  <textarea 
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg resize-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                    rows={3}
-                    placeholder="Add any notes about why this candidate is a good fit..."
-                  />
-                </div>
-                <div className="flex justify-end space-x-3">
-                  <button 
-                    onClick={() => setShowAddToJobModal(false)}
-                    className="px-4 py-2 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
-                  >
-                    Cancel
-                  </button>
-                  <button 
-                    onClick={() => {
-                      setShowAddToJobModal(false);
-                      // Add success notification logic here
-                    }}
-                    className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
-                  >
-                    Add to Job
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Create Competence File Modal */}
-      {showCreateCompetenceModal && (
-        <div className="fixed inset-0 z-60 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen px-4">
-            <div className="absolute inset-0 bg-black bg-opacity-50" onClick={() => setShowCreateCompetenceModal(false)} />
-            <div className="relative bg-white rounded-lg max-w-md w-full p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold text-gray-900">Create Competence File</h3>
-                <button onClick={() => setShowCreateCompetenceModal(false)} className="text-gray-400 hover:text-gray-600">
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Document Type</label>
-                  <select className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
-                    <option value="cv">CV/Resume</option>
-                    <option value="cover-letter">Cover Letter</option>
-                    <option value="portfolio">Portfolio Summary</option>
-                    <option value="competence-profile">Competence Profile</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Template</label>
-                  <select className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
-                    <option value="modern">Modern Professional</option>
-                    <option value="classic">Classic Corporate</option>
-                    <option value="creative">Creative Design</option>
-                    <option value="swiss">Swiss Style</option>
-                  </select>
-                </div>
-                <div className="flex justify-end space-x-3">
-                  <button 
-                    onClick={() => setShowCreateCompetenceModal(false)}
-                    className="px-4 py-2 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
-                  >
-                    Cancel
-                  </button>
-                  <button 
-                    onClick={() => {
-                      setShowCreateCompetenceModal(false);
-                      // Navigate to competence file creation with candidate data
-                      window.open('/competence-files?candidate=' + candidate.id, '_blank');
-                    }}
-                    className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700"
-                  >
-                    Create Document
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Schedule Interview Modal */}
-      {showScheduleModal && (
-        <div className="fixed inset-0 z-60 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen px-4">
-            <div className="absolute inset-0 bg-black bg-opacity-50" onClick={() => setShowScheduleModal(false)} />
-            <div className="relative bg-white rounded-lg max-w-md w-full p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold text-gray-900">Schedule Interview</h3>
-                <button onClick={() => setShowScheduleModal(false)} className="text-gray-400 hover:text-gray-600">
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Interview Type</label>
-                  <select className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
-                    <option value="phone">Phone Screening</option>
-                    <option value="video">Video Interview</option>
-                    <option value="in-person">In-Person Interview</option>
-                    <option value="technical">Technical Assessment</option>
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Date</label>
-                    <input 
-                      type="date" 
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Time</label>
-                    <input 
-                      type="time" 
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Duration (minutes)</label>
-                  <select className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
-                    <option value="30">30 minutes</option>
-                    <option value="45">45 minutes</option>
-                    <option value="60">1 hour</option>
-                    <option value="90">1.5 hours</option>
-                    <option value="120">2 hours</option>
-                  </select>
-                </div>
-                <div className="flex justify-end space-x-3">
-                  <button 
-                    onClick={() => setShowScheduleModal(false)}
-                    className="px-4 py-2 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
-                  >
-                    Cancel
-                  </button>
-                  <button 
-                    onClick={() => {
-                      setShowScheduleModal(false);
-                      // Add calendar integration logic here
-                    }}
-                    className="px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700"
-                  >
-                    Schedule
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Send Email Modal */}
-      {showEmailModal && (
-        <div className="fixed inset-0 z-60 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen px-4">
-            <div className="absolute inset-0 bg-black bg-opacity-50" onClick={() => setShowEmailModal(false)} />
-            <div className="relative bg-white rounded-lg max-w-lg w-full p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold text-gray-900">Send Email</h3>
-                <button onClick={() => setShowEmailModal(false)} className="text-gray-400 hover:text-gray-600">
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">To</label>
-                  <input 
-                    type="email" 
-                    value={candidate.email}
-                    readOnly
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Template</label>
-                  <select className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
-                    <option value="">Select a template...</option>
-                    <option value="interview-invitation">Interview Invitation</option>
-                    <option value="follow-up">Follow-up</option>
-                    <option value="rejection">Rejection (Kind)</option>
-                    <option value="offer">Job Offer</option>
-                    <option value="custom">Custom Email</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Subject</label>
-                  <input 
-                    type="text" 
-                    placeholder="Email subject"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Message</label>
-                  <textarea 
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg resize-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                    rows={6}
-                    placeholder="Type your message here..."
-                  />
-                </div>
-                <div className="flex justify-end space-x-3">
-                  <button 
-                    onClick={() => setShowEmailModal(false)}
-                    className="px-4 py-2 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
-                  >
-                    Cancel
-                  </button>
-                  <button 
-                    onClick={() => {
-                      setShowEmailModal(false);
-                      // Add email sending logic here
-                    }}
-                    className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
-                  >
-                    Send Email
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {showDeleteConfirm && (
-        <div className="fixed inset-0 z-70 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen px-4">
-            <div className="absolute inset-0 bg-black bg-opacity-50" onClick={() => setShowDeleteConfirm(false)} />
-            <div className="relative bg-white rounded-lg max-w-md w-full p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold text-gray-900">Delete Candidate</h3>
-                <button onClick={() => setShowDeleteConfirm(false)} className="text-gray-400 hover:text-gray-600">
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              
-              <div className="mb-6">
-                <div className="flex items-center mb-4">
-                  <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center mr-4">
-                    <AlertCircle className="h-6 w-6 text-red-600" />
-                  </div>
-                  <div>
-                    <h4 className="text-lg font-semibold text-gray-900">Are you sure?</h4>
-                    <p className="text-sm text-gray-600">This action cannot be undone.</p>
-                  </div>
-                </div>
-                <p className="text-gray-700">
-                  You are about to delete <strong>{candidate.name}</strong>. This will archive the candidate and remove them from the active candidates list.
-                </p>
-              </div>
-              
-              <div className="flex space-x-3">
-                <button
-                  onClick={() => setShowDeleteConfirm(false)}
-                  className="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleDelete}
-                  disabled={isDeleting}
-                  className="flex-1 px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 flex items-center justify-center space-x-2"
-                >
-                  {isDeleting ? (
-                    <>
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                      <span>Deleting...</span>
-                    </>
-                  ) : (
-                    <span>Delete Candidate</span>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
-} 
+}

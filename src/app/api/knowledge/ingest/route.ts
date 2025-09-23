@@ -6,8 +6,11 @@ import { z } from 'zod';
 import { embedTextSmall1536, toVectorLiteral } from '@/lib/embeddings';
 
 export async function POST(req: NextRequest) {
+  // Allow either Clerk user or internal token for automation
   const { userId } = auth();
-  if (!userId) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  const token = req.headers.get('x-ingest-token');
+  const internalOk = token && process.env.KNOWLEDGE_INGEST_TOKEN && token === process.env.KNOWLEDGE_INGEST_TOKEN;
+  if (!userId && !internalOk) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
 
   const schema = z.object({
     title: z.string().min(2),

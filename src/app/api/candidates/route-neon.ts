@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db/queries';
+import { mapContractType } from '@/lib/validation';
 import { handleAuth } from '@/lib/auth-utils';
 import { logger } from '@/lib/logger';
 import { updateCandidateEmbedding } from '@/lib/embeddings/neon-embeddings';
@@ -206,7 +207,7 @@ export async function POST(request: NextRequest) {
       video_interview_url: body.videoInterviewUrl,
       notable_projects: body.notableProjects || [],
       functional_domain: body.functionalDomain,
-      preferred_contract_type: body.preferredContractType,
+      preferred_contract_type: mapContractType(body.preferredContractType) || body.preferredContractType,
       relocation_willingness: body.relocationWillingness || false,
       work_permit_type: body.workPermitType,
       available_from: body.availableFrom,

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { CandidateFieldDisplay } from './CandidateFieldDisplay';
 import { 
   X, 
   Mail, 
@@ -143,22 +144,41 @@ interface CandidateProfileDrawerProps {
   candidate: SwissCandidate;
   isOpen: boolean;
   onClose: () => void;
+  initialEditMode?: boolean;
+  onCandidateUpdate?: (updatedCandidate: SwissCandidate) => void;
 }
 
 export function CandidateProfileDrawer({ 
   candidate, 
   isOpen, 
-  onClose 
+  onClose,
+  initialEditMode = false,
+  onCandidateUpdate
 }: CandidateProfileDrawerProps) {
   const [activeTab, setActiveTab] = useState('overview');
   const [newNote, setNewNote] = useState('');
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [showAddToJobModal, setShowAddToJobModal] = useState(false);
   const [showCreateCompetenceModal, setShowCreateCompetenceModal] = useState(false);
+  
+  // Editing state management
+  const [isEditMode, setIsEditMode] = useState(initialEditMode);
+  const [editedCandidate, setEditedCandidate] = useState<SwissCandidate>(candidate);
+  const [editingSection, setEditingSection] = useState<Record<string, boolean>>({
+    summary: false,
+    personal: false,
+    address: false,
+    professional: false,
+  });
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [communicationFilter, setCommunicationFilter] = useState<'all' | 'email' | 'linkedin' | 'whatsapp'>('all');
   const [communicationSearch, setCommunicationSearch] = useState('');
+
+  // Sync editedCandidate when candidate prop changes
+  useEffect(() => {
+    setEditedCandidate(candidate);
+  }, [candidate]);
 
   if (!isOpen) return null;
 
@@ -313,6 +333,8 @@ export function CandidateProfileDrawer({
 
   const tabs = [
     { id: 'overview', label: 'Overview', icon: FileText },
+    { id: 'profile', label: 'Profile', icon: UserPlus },
+    { id: 'preferences', label: 'Preferences', icon: Briefcase },
     { id: 'communications', label: 'Communications', icon: MessageCircle },
     { id: 'timeline', label: 'Timeline', icon: Clock },
     { id: 'documents', label: 'Documents', icon: Download },
@@ -325,7 +347,7 @@ export function CandidateProfileDrawer({
       <div className="absolute right-0 top-0 h-full w-full max-w-4xl bg-white shadow-large transform transition-transform duration-300 ease-in-out rounded-l-2xl">
         <div className="flex flex-col h-full">
           {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50 rounded-tl-2xl">
+          <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gray-50 rounded-tl-2xl">
             <div className="flex items-center space-x-4">
               <div className="w-16 h-16 bg-[#0A2F5A]/10 rounded-full flex items-center justify-center text-[#0A2F5A] font-bold text-xl shadow-medium">
                 {candidate.avatar}
@@ -355,27 +377,63 @@ export function CandidateProfileDrawer({
                 </div>
               </div>
             </div>
-            <button
-              onClick={onClose}
-              className="p-2 text-gray-600 hover:text-gray-800 transition-colors rounded-lg hover:bg-gray-100"
-            >
-              <X className="h-6 w-6" />
-            </button>
+            <div className="flex items-center space-x-2">
+              {!isEditMode ? (
+                <button
+                  onClick={() => setIsEditMode(true)}
+                  className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+                >
+                  <Edit3 className="h-4 w-4 mr-2" />
+                  Edit
+                </button>
+              ) : (
+                <>
+                  <button
+                    onClick={() => {
+                      if (onCandidateUpdate) {
+                        onCandidateUpdate(editedCandidate);
+                      }
+                      setIsEditMode(false);
+                    }}
+                    className="flex items-center px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm font-medium"
+                  >
+                    <CheckCircle2 className="h-4 w-4 mr-2" />
+                    Save
+                  </button>
+                  <button
+                    onClick={() => {
+                      setEditedCandidate(candidate);
+                      setIsEditMode(false);
+                    }}
+                    className="flex items-center px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors text-sm font-medium"
+                  >
+                    <X className="h-4 w-4 mr-2" />
+                    Cancel
+                  </button>
+                </>
+              )}
+              <button
+                onClick={onClose}
+                className="p-2 text-gray-600 hover:text-gray-800 transition-colors rounded-lg hover:bg-gray-100"
+              >
+                <X className="h-6 w-6" />
+              </button>
+            </div>
           </div>
 
           {/* Quick Actions */}
-          <div className="px-6 py-4 border-b border-gray-200 bg-gradient-to-r from-neutral-50 to-neutral-100">
+          <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
             <div className="flex items-center space-x-3 flex-wrap gap-y-2">
               <button 
                 onClick={() => setShowCreateCompetenceModal(true)}
-                className="flex items-center px-4 py-2 bg-gradient-to-r from-primary-600 to-primary-700 text-white rounded-xl hover:from-primary-700 hover:to-primary-800 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                className="flex items-center px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
               >
                 <Send className="h-4 w-4 mr-2" />
                 Create Competence File
               </button>
               <button 
                 onClick={() => setShowAddToJobModal(true)}
-                className="flex items-center px-4 py-2 bg-gradient-to-r from-teal-600 to-teal-700 text-white rounded-xl hover:from-teal-700 hover:to-teal-800 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                className="flex items-center px-4 py-2 bg-primary-600 text-white rounded-xl hover:bg-primary-700 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
               >
                 <UserPlus className="h-4 w-4 mr-2" />
                 Add to Job
@@ -426,297 +484,18 @@ export function CandidateProfileDrawer({
           </div>
 
           {/* Content */}
-          <div className="flex-1 overflow-y-auto bg-gradient-to-br from-neutral-50 to-neutral-100">
+          <div className="flex-1 overflow-y-auto bg-gray-50">
             {activeTab === 'overview' && (
-              <div className="p-6 space-y-6">
-                {/* Contact Information */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <Mail className="h-5 w-5 mr-2 text-primary-600" />
-                    Contact Information
-                  </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-3">
-                      <div className="flex items-center text-sm">
-                        <Mail className="h-4 w-4 mr-3 text-gray-400" />
-                        <a href={`mailto:${candidate.email}`} className="text-primary-600 hover:text-primary-700 font-medium">
-                          {candidate.email}
-                        </a>
-                      </div>
-                      <div className="flex items-center text-sm">
-                        <Phone className="h-4 w-4 mr-3 text-gray-400" />
-                        <a href={`tel:${candidate.phone}`} className="text-primary-600 hover:text-primary-700 font-medium">
-                          {candidate.phone}
-                        </a>
-                      </div>
-                      <div className="flex items-center text-sm text-gray-600">
-                        <MapPin className="h-4 w-4 mr-3 text-gray-400" />
-                        {candidate.location}
-                      </div>
-                    </div>
-
-                    <div className="space-y-3">
-                      {candidate.linkedinUrl && (
-                        <div className="flex items-center text-sm">
-                          <LinkIcon className="h-4 w-4 mr-3 text-gray-400" />
-                          <a href={candidate.linkedinUrl} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:text-primary-700 flex items-center font-medium">
-                            LinkedIn Profile
-                            <ExternalLink className="h-3 w-3 ml-1" />
-                          </a>
-                        </div>
-                      )}
-                      {candidate.portfolioUrl && (
-                        <div className="flex items-center text-sm">
-                          <Globe className="h-4 w-4 mr-3 text-gray-400" />
-                          <a href={candidate.portfolioUrl} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:text-primary-700 flex items-center font-medium">
-                            Portfolio
-                            <ExternalLink className="h-3 w-3 ml-1" />
-                          </a>
-                        </div>
-                      )}
-                      <div className="flex items-center text-sm text-gray-600">
-                        <Building className="h-4 w-4 mr-3 text-gray-400" />
-                        {candidate.company}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Professional Summary */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <Briefcase className="h-5 w-5 mr-2 text-primary-600" />
-                    Professional Summary
-                  </h3>
-                  <p className="text-gray-700 leading-relaxed">{candidate.summary}</p>
-                </div>
-
-                {/* Professional Details */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <Briefcase className="h-5 w-5 mr-2 text-primary-600" />
-                    Professional Details
-                  </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-3">
-                      {candidate.professionalHeadline && (
-                        <div>
-                          <label className="text-sm font-medium text-gray-700">Professional Headline</label>
-                          <p className="text-sm text-gray-600">{candidate.professionalHeadline}</p>
-                        </div>
-                      )}
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Current Role</label>
-                        <p className="text-sm text-gray-600">{candidate.currentRole}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Availability</label>
-                        <p className="text-sm text-gray-600">{candidate.availability}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Expected Salary</label>
-                        <p className="text-sm text-gray-600">{candidate.expectedSalary}</p>
-                      </div>
-                      {candidate.primaryIndustry && (
-                        <div>
-                          <label className="text-sm font-medium text-gray-700">Primary Industry</label>
-                          <p className="text-sm text-gray-600">{candidate.primaryIndustry}</p>
-                        </div>
-                      )}
-                    </div>
-                    <div className="space-y-3">
-                      {candidate.seniorityLevel && (
-                        <div>
-                          <label className="text-sm font-medium text-gray-700">Seniority Level</label>
-                          <p className="text-sm text-gray-600">{candidate.seniorityLevel}</p>
-                        </div>
-                      )}
-                      {candidate.functionalDomain && (
-                        <div>
-                          <label className="text-sm font-medium text-gray-700">Functional Domain</label>
-                          <p className="text-sm text-gray-600">{candidate.functionalDomain}</p>
-                        </div>
-                      )}
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Source</label>
-                        <p className="text-sm text-gray-600">{candidate.source}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Last Interaction</label>
-                        <p className="text-sm text-gray-600">{candidate.lastInteraction}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Education</label>
-                        <p className="text-sm text-gray-600">{candidate.education}</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Personal Information */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Personal Information</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                    {candidate.dateOfBirth && (<div><span className="text-gray-500">Date of Birth</span><div className="text-gray-900">{candidate.dateOfBirth}</div></div>)}
-                    {typeof candidate.age === 'number' && (<div><span className="text-gray-500">Age</span><div className="text-gray-900">{candidate.age}</div></div>)}
-                    {candidate.nationality && (<div><span className="text-gray-500">Nationality</span><div className="text-gray-900">{candidate.nationality}</div></div>)}
-                    {candidate.timezone && (<div><span className="text-gray-500">Timezone</span><div className="text-gray-900">{candidate.timezone}</div></div>)}
-                    {candidate.workPermitType && (<div><span className="text-gray-500">Work Permit</span><div className="text-gray-900">{candidate.workPermitType}</div></div>)}
-                  </div>
-                </div>
-
-                {/* Address & Mobility */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Address & Mobility</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-2 text-sm">
-                      <div className="text-gray-900">{candidate.location}</div>
-                      <div className="text-xs text-gray-500">{[candidate.address?.street, candidate.address?.postalCode, candidate.address?.city, candidate.address?.country].filter(Boolean).join(', ')}</div>
-                    </div>
-                    <div className="space-y-2">
-                      {candidate.mobilityCountries && candidate.mobilityCountries.length>0 && (
-                        <div>
-                          <div className="text-sm text-gray-500 mb-1">Mobility Countries</div>
-                          <div className="flex flex-wrap gap-2">{candidate.mobilityCountries.map((c,i)=>(<span key={i} className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs">{c}</span>))}</div>
-                        </div>
-                      )}
-                      {candidate.mobilityCities && candidate.mobilityCities.length>0 && (
-                        <div>
-                          <div className="text-sm text-gray-500 mb-1">Mobility Cities</div>
-                          <div className="flex flex-wrap gap-2">{candidate.mobilityCities.map((c,i)=>(<span key={i} className="px-2 py-1 bg-gray-100 text-gray-800 rounded text-xs">{c}</span>))}</div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Work Preferences */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Work Preferences</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-                    {candidate.remotePreference && (<div><span className="text-gray-500">Remote Preference</span><div className="text-gray-900">{candidate.remotePreference}</div></div>)}
-                    {candidate.preferredContractType && (<div><span className="text-gray-500">Contract Type</span><div className="text-gray-900">{candidate.preferredContractType}</div></div>)}
-                    {typeof candidate.relocationWillingness === 'boolean' && (<div><span className="text-gray-500">Open to relocation</span><div className="text-gray-900">{candidate.relocationWillingness ? 'Yes' : 'No'}</div></div>)}
-                  </div>
-                </div>
-
-                {/* Expanded Skills & Technologies */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Skills & Technologies</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {candidate.programmingLanguages && candidate.programmingLanguages.length>0 && (
-                      <div><div className="text-sm text-gray-500 mb-1">Programming Languages</div><div className="flex flex-wrap gap-2">{candidate.programmingLanguages.map((s,i)=>(<span key={i} className="px-2 py-1 bg-purple-100 text-purple-800 rounded text-xs">{s}</span>))}</div></div>
-                    )}
-                    {candidate.frameworks && candidate.frameworks.length>0 && (
-                      <div><div className="text-sm text-gray-500 mb-1">Frameworks & Libraries</div><div className="flex flex-wrap gap-2">{candidate.frameworks.map((s,i)=>(<span key={i} className="px-2 py-1 bg-[#0A2F5A]/10 text-[#0A2F5A] rounded text-xs">{s}</span>))}</div></div>
-                    )}
-                    {candidate.toolsAndPlatforms && candidate.toolsAndPlatforms.length>0 && (
-                      <div><div className="text-sm text-gray-500 mb-1">Tools & Platforms</div><div className="flex flex-wrap gap-2">{candidate.toolsAndPlatforms.map((s,i)=>(<span key={i} className="px-2 py-1 bg-orange-100 text-orange-800 rounded text-xs">{s}</span>))}</div></div>
-                    )}
-                    {candidate.databases && candidate.databases.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Databases</div><div className="flex flex-wrap gap-2">{candidate.databases.map((s,i)=>(<span key={i} className="px-2 py-1 bg-gray-100 text-gray-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.cloudPlatforms && candidate.cloudPlatforms.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Cloud Platforms</div><div className="flex flex-wrap gap-2">{candidate.cloudPlatforms.map((s,i)=>(<span key={i} className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.devOpsTools && candidate.devOpsTools.length>0 && (<div><div className="text-sm text-gray-500 mb-1">DevOps Tools</div><div className="flex flex-wrap gap-2">{candidate.devOpsTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-amber-100 text-amber-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.testingTools && candidate.testingTools.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Testing Tools</div><div className="flex flex-wrap gap-2">{candidate.testingTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-green-100 text-green-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.dataEngineeringTools && candidate.dataEngineeringTools.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Data Engineering</div><div className="flex flex-wrap gap-2">{candidate.dataEngineeringTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-teal-100 text-teal-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.mlFrameworks && candidate.mlFrameworks.length>0 && (<div><div className="text-sm text-gray-500 mb-1">ML / AI Frameworks</div><div className="flex flex-wrap gap-2">{candidate.mlFrameworks.map((s,i)=>(<span key={i} className="px-2 py-1 bg-rose-100 text-rose-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.analyticsTools && candidate.analyticsTools.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Analytics Tools</div><div className="flex flex-wrap gap-2">{candidate.analyticsTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-indigo-100 text-indigo-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.mobileTechnologies && candidate.mobileTechnologies.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Mobile Tech</div><div className="flex flex-wrap gap-2">{candidate.mobileTechnologies.map((s,i)=>(<span key={i} className="px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.webTechnologies && candidate.webTechnologies.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Web</div><div className="flex flex-wrap gap-2">{candidate.webTechnologies.map((s,i)=>(<span key={i} className="px-2 py-1 bg-cyan-100 text-cyan-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.securityTools && candidate.securityTools.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Security</div><div className="flex flex-wrap gap-2">{candidate.securityTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-red-100 text-red-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.monitoringTools && candidate.monitoringTools.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Monitoring & Observability</div><div className="flex flex-wrap gap-2">{candidate.monitoringTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-lime-100 text-lime-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.messagingSystems && candidate.messagingSystems.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Messaging / Streaming</div><div className="flex flex-wrap gap-2">{candidate.messagingSystems.map((s,i)=>(<span key={i} className="px-2 py-1 bg-fuchsia-100 text-fuchsia-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.cmsPlatforms && candidate.cmsPlatforms.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Enterprise Solutions — CMS</div><div className="flex flex-wrap gap-2">{candidate.cmsPlatforms.map((s,i)=>(<span key={i} className="px-2 py-1 bg-slate-100 text-slate-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.crmErp && candidate.crmErp.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Enterprise Solutions — CRM / ERP</div><div className="flex flex-wrap gap-2">{candidate.crmErp.map((s,i)=>(<span key={i} className="px-2 py-1 bg-stone-100 text-stone-800 rounded text-xs">{s}</span>))}</div></div>)}
-                    {candidate.methodologies && candidate.methodologies.length>0 && (<div><div className="text-sm text-gray-500 mb-1">Methodologies</div><div className="flex flex-wrap gap-2">{candidate.methodologies.map((s,i)=>(<span key={i} className="px-2 py-1 bg-sky-100 text-sky-800 rounded text-xs">{s}</span>))}</div></div>)}
-                  </div>
-                </div>
-
-                {/* Education & Certifications */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Education & Certifications</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                    {candidate.degrees && candidate.degrees.length>0 && (
-                      <div>
-                        <div className="text-sm text-gray-500 mb-1">Degrees</div>
-                        <ul className="list-disc list-inside text-gray-900 space-y-1">{candidate.degrees.map((d,i)=>(<li key={i}>{d}</li>))}</ul>
-                      </div>
-                    )}
-                    {candidate.certifications && candidate.certifications.length>0 && (
-                      <div>
-                        <div className="text-sm text-gray-500 mb-1">Certifications</div>
-                        <ul className="list-disc list-inside text-gray-900 space-y-1">{candidate.certifications.map((c,i)=>(<li key={i}>{c}</li>))}</ul>
-                      </div>
-                    )}
-                    {candidate.universities && candidate.universities.length>0 && (
-                      <div>
-                        <div className="text-sm text-gray-500 mb-1">Universities</div>
-                        <ul className="list-disc list-inside text-gray-900 space-y-1">{candidate.universities.map((u,i)=>(<li key={i}>{u}</li>))}</ul>
-                      </div>
-                    )}
-                    {candidate.graduationYear && (
-                      <div>
-                        <div className="text-sm text-gray-500 mb-1">Graduation Year</div>
-                        <div className="text-gray-900">{candidate.graduationYear}</div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Skills & Languages */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <Award className="h-5 w-5 mr-2 text-primary-600" />
-                    Skills & Languages
-                  </h3>
-                  <div className="space-y-4">
-                    <div>
-                      <label className="text-sm font-medium text-gray-700 mb-2 block">Technical Skills</label>
-                      <div className="flex flex-wrap gap-2">
-                        {(candidate.skills || []).map((skill, index) => (
-                          <span
-                            key={index}
-                            className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gradient-to-r from-primary-100 to-primary-200 text-primary-800 shadow-soft"
-                          >
-                            {skill}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-700 mb-2 block flex items-center">
-                        <Languages className="h-4 w-4 mr-1" />
-                        Languages
-                      </label>
-                      <div className="flex flex-wrap gap-2">
-                        {(candidate.languages || []).map((language, index) => (
-                          <span
-                            key={index}
-                            className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gradient-to-r from-teal-100 to-teal-200 text-teal-800 shadow-soft"
-                          >
-                            {language}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Work Experience */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <Briefcase className="h-5 w-5 mr-2 text-primary-600" />
-                    Work Experience
-                  </h3>
-                  <div className="space-y-4">
-                    {(candidate.workExperience || []).map((job, index) => (
-                      <div key={index} className="border-l-2 border-primary-200 pl-4 hover:border-l-primary-400 transition-colors duration-200">
-                        <h4 className="font-medium text-gray-900">{job.role}</h4>
-                        <p className="text-sm text-gray-600">{job.company} • {job.duration}</p>
-                        <p className="text-sm text-gray-500 mt-1">{job.description}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+              <div className="p-6">
+                <CandidateFieldDisplay 
+                  candidate={isEditMode ? editedCandidate : candidate} 
+                  isEditMode={isEditMode}
+                  onFieldChange={(field, value) => {
+                    if (isEditMode) {
+                      setEditedCandidate({ ...editedCandidate, [field]: value });
+                    }
+                  }}
+                />
               </div>
             )}
 
@@ -867,7 +646,7 @@ export function CandidateProfileDrawer({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <button 
                       onClick={() => setShowEmailModal(true)}
-                      className="flex items-center justify-center px-3 py-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-lg hover:from-blue-600 hover:to-blue-700 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                      className="flex items-center justify-center px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
                     >
                       <Mail className="h-3 w-3 mr-2" />
                       Send Email
@@ -875,7 +654,7 @@ export function CandidateProfileDrawer({
                     
                     <button 
                       onClick={() => window.open(candidate.linkedinUrl, '_blank')}
-                      className="flex items-center justify-center px-3 py-2 bg-gradient-to-r from-blue-700 to-blue-800 text-white rounded-lg hover:from-blue-800 hover:to-blue-900 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                      className="flex items-center justify-center px-3 py-2 bg-blue-700 text-white rounded-lg hover:bg-blue-800 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
                     >
                       <LinkIcon className="h-3 w-3 mr-2" />
                       LinkedIn
@@ -883,7 +662,7 @@ export function CandidateProfileDrawer({
                     
                     <button 
                       onClick={() => window.open(`https://wa.me/${candidate.phone.replace(/\D/g, '')}`, '_blank')}
-                      className="flex items-center justify-center px-3 py-2 bg-gradient-to-r from-green-500 to-green-600 text-white rounded-lg hover:from-green-600 hover:to-green-700 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                      className="flex items-center justify-center px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
                     >
                       <MessageSquare className="h-3 w-3 mr-2" />
                       WhatsApp
@@ -906,7 +685,7 @@ export function CandidateProfileDrawer({
                       const colorClass = getTimelineColor(event.type);
                       
                       return (
-                        <div key={index} className="flex items-start space-x-3 p-4 bg-gradient-to-r from-neutral-50 to-neutral-100 rounded-xl hover:from-neutral-100 hover:to-neutral-200 transition-all duration-200">
+                        <div key={index} className="flex items-start space-x-3 p-4 bg-gray-50 rounded-xl hover:bg-gray-100 transition-all duration-200">
                           <div className={`p-2 rounded-lg ${colorClass} shadow-soft`}>
                             <IconComponent className="h-4 w-4 text-white" />
                           </div>
@@ -976,16 +755,44 @@ export function CandidateProfileDrawer({
                     </div>
                   ) : (
                     <div className="text-center py-12">
-                      <div className="bg-gradient-to-br from-neutral-100 to-neutral-200 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-4 shadow-soft">
+                      <div className="bg-gray-200 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-4 shadow-soft">
                         <FileText className="h-10 w-10 text-gray-400" />
                       </div>
                       <p className="text-gray-500 mb-4">No documents uploaded yet</p>
-                      <button className="bg-gradient-to-r from-primary-600 to-primary-700 text-white px-6 py-2 rounded-xl hover:from-primary-700 hover:to-primary-800 transition-all duration-200 shadow-soft hover:shadow-medium transform hover:-translate-y-0.5">
+                      <button className="bg-teal-600 text-white px-6 py-2 rounded-xl hover:bg-teal-700 transition-all duration-200 shadow-soft hover:shadow-medium transform hover:-translate-y-0.5">
                         Upload Document
                       </button>
                     </div>
                   )}
                 </div>
+              </div>
+            )}
+
+            {activeTab === 'profile' && (
+              <div className="p-6">
+                <CandidateFieldDisplay 
+                  candidate={isEditMode ? editedCandidate : candidate} 
+                  isEditMode={isEditMode}
+                  onFieldChange={(field, value) => {
+                    if (isEditMode) {
+                      setEditedCandidate({...editedCandidate, [field]: value});
+                    }
+                  }}
+                />
+              </div>
+            )}
+
+            {activeTab === 'preferences' && (
+              <div className="p-6">
+                <CandidateFieldDisplay 
+                  candidate={isEditMode ? editedCandidate : candidate} 
+                  isEditMode={isEditMode}
+                  onFieldChange={(field, value) => {
+                    if (isEditMode) {
+                      setEditedCandidate({...editedCandidate, [field]: value});
+                    }
+                  }}
+                />
               </div>
             )}
 
@@ -998,9 +805,9 @@ export function CandidateProfileDrawer({
                   </h3>
                   
                   {/* Add New Note */}
-                  <div className="mb-6 p-4 bg-gradient-to-r from-neutral-50 to-neutral-100 rounded-xl">
+                  <div className="mb-6 p-4 bg-gray-50 rounded-xl">
                     <div className="flex items-start space-x-3">
-                      <div className="w-8 h-8 bg-gradient-to-br from-primary-500 to-primary-600 rounded-full flex items-center justify-center text-white text-sm font-bold">
+                      <div className="w-8 h-8 bg-gray-600 rounded-full flex items-center justify-center text-white text-sm font-bold">
                         AD
                       </div>
                       <div className="flex-1">
@@ -1032,7 +839,7 @@ export function CandidateProfileDrawer({
                                 // Add note logic here
                                 setNewNote('');
                               }}
-                              className="px-4 py-1 bg-gradient-to-r from-primary-600 to-primary-700 text-white text-sm rounded-lg hover:from-primary-700 hover:to-primary-800 transition-all duration-200 shadow-soft"
+                              className="px-4 py-1 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-all duration-200 shadow-soft"
                             >
                               Add Note
                             </button>
@@ -1046,7 +853,7 @@ export function CandidateProfileDrawer({
                   <div className="space-y-4">
                     <div className="p-4 bg-white border border-gray-200 rounded-xl shadow-soft">
                       <div className="flex items-start space-x-3">
-                        <div className="w-8 h-8 bg-gradient-to-br from-teal-500 to-teal-600 rounded-full flex items-center justify-center text-white text-sm font-bold">
+                        <div className="w-8 h-8 bg-gray-600 rounded-full flex items-center justify-center text-white text-sm font-bold">
                           JD
                         </div>
                         <div className="flex-1">
@@ -1061,7 +868,7 @@ export function CandidateProfileDrawer({
 
                     <div className="p-4 bg-white border border-gray-200 rounded-xl shadow-soft">
                       <div className="flex items-start space-x-3">
-                        <div className="w-8 h-8 bg-gradient-to-br from-accent-500 to-accent-600 rounded-full flex items-center justify-center text-white text-sm font-bold">
+                        <div className="w-8 h-8 bg-gray-600 rounded-full flex items-center justify-center text-white text-sm font-bold">
                           MS
                         </div>
                         <div className="flex-1">
@@ -1125,7 +932,7 @@ export function CandidateProfileDrawer({
                       setShowAddToJobModal(false);
                       // Add success notification logic here
                     }}
-                    className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                    className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700"
                   >
                     Add to Job
                   </button>

@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { useAuth } from '@clerk/nextjs';
 import { useRouter } from 'next/navigation';
-import { X, Upload, FileText, Linkedin, User, Brain, CheckCircle, UserPlus, Loader2, Paperclip, Mic, MicOff, Eye, EyeOff, Plus, Trash2, Tag, Briefcase, Users, Star, Save, AlertCircle, Building } from 'lucide-react';
+import { X, Upload, FileText, Linkedin, User, Brain, CheckCircle, UserPlus, Loader2, Paperclip, Mic, MicOff, Eye, EyeOff, Plus, Trash2, Tag, Briefcase, Users, Star, Save, AlertCircle, Building, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
 interface Job {
@@ -57,6 +57,7 @@ interface ParsedCandidate {
   // Professional Profile
   currentTitle: string;
   professionalHeadline?: string;
+  currentCompany?: string;
   currentLocation: string;
   summary: string;
   experienceYears: number;
@@ -150,6 +151,7 @@ interface ParsedCandidate {
   }>;
   hobbies?: string[];
   volunteerWork?: string[];
+  projects?: any[];
 }
 
 interface ParsedData {
@@ -283,6 +285,8 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
   const [manualInput, setManualInput] = useState('');
   const [isRecording, setIsRecording] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
+  const [showMinimizeHint, setShowMinimizeHint] = useState(false);
   const [parsedCandidate, setParsedCandidate] = useState<ParsedCandidate | null>(null);
   const [selectedJobs, setSelectedJobs] = useState<string[]>([]);
   const [selectedTalentPools, setSelectedTalentPools] = useState<string[]>([]);
@@ -301,6 +305,23 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
   const ensureSession = () => {
     if (!placesSession) setPlacesSession(crypto.randomUUID());
   };
+  // Glow the minimize button only while parsing
+  useEffect(() => {
+    if (isParsing) {
+      setShowMinimizeHint(true);
+      const t = setTimeout(() => setShowMinimizeHint(false), 2200);
+      try {
+        localStorage.setItem('ccPill', JSON.stringify({ active: true, status: 'extracting' }));
+      } catch {}
+      return () => clearTimeout(t);
+    } else {
+      // parsing finished -> mark ready, keep pill visible if minimized
+      try {
+        localStorage.setItem('ccPill', JSON.stringify({ active: true, status: 'ready' }));
+      } catch {}
+    }
+  }, [isParsing]);
+
   const [dateOfBirth, setDateOfBirth] = useState<string>('');
   const calcAge = (dob?: string) => {
     if (!dob) return '';
@@ -647,7 +668,7 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
         const formData = new FormData();
         formData.append('file', uploadedFile);
         const token = await getToken();
-        const response = await fetch('/api/candidates/upload-cv', {
+        const response = await fetch('/api/candidates/parse-cv', {
           method: 'POST',
           headers: token ? { 'Authorization': `Bearer ${token}` } : undefined,
           body: formData,
@@ -727,12 +748,21 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
           lastName: sanitizeText(parsedData.lastName || ''),
           email: sanitizeText(parsedData.email || ''),
           phone: sanitizeText(parsedData.phone || ''),
+          address: sanitizeText(parsedData.address || ''),
+          dateOfBirth: sanitizeText(parsedData.dateOfBirth || ''),
+          nationality: sanitizeText(parsedData.nationality || ''),
+          gender: parsedData.gender || '',
+          timezone: parsedData.timezone || '',
+          
+          // Professional Profile
           currentTitle: sanitizeText(parsedData.currentTitle || ''),
+          currentCompany: sanitizeText(parsedData.currentCompany || ''),
           currentLocation: sanitizeText(parsedData.currentLocation || ''),
           summary: sanitizeText(parsedData.summary || ''),
           experienceYears: parsedData.experienceYears || 0,
           
-          // Skills - properly categorized by the parser
+          
+          // Skills - all 6 main categories plus additional ones
           technicalSkills: sanitizeArray(parsedData.technicalSkills),
           softSkills: sanitizeArray(parsedData.softSkills),
           programmingLanguages: sanitizeArray(parsedData.programmingLanguages),
@@ -740,13 +770,17 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
           toolsAndPlatforms: sanitizeArray(parsedData.toolsAndPlatforms),
           methodologies: sanitizeArray(parsedData.methodologies),
           
+          
           // Languages
           spokenLanguages: sanitizeArray(parsedData.languages),
+          nativeLanguage: sanitizeText(parsedData.nativeLanguage || ''),
           
           // Online presence
           linkedinUrl: sanitizeText(parsedData.linkedinUrl || linkedinUrl || ''),
           githubUrl: sanitizeText(parsedData.githubUrl || ''),
           portfolioUrl: sanitizeText(parsedData.portfolioUrl || ''),
+          personalWebsite: sanitizeText(parsedData.personalWebsite || ''),
+          videoUrl: sanitizeText(parsedData.videoUrl || ''),
           
           // Professional profile
           seniorityLevel: parsedData.seniorityLevel || 
@@ -768,10 +802,11 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
           freelancer: parsedData.freelancer || false,
           workPermitType: sanitizeText(parsedData.workPermitType || ''),
           availableFrom: sanitizeText(parsedData.availableFrom || ''),
+          noticePeriod: sanitizeText(parsedData.noticePeriod || ''),
+          mobilityCountries: parsedData.mobilityCountries || [],
+          mobilityCities: parsedData.mobilityCities || [],
           
-          // Additional parsed fields
-          nationality: sanitizeText(parsedData.nationality || ''),
-          timezone: sanitizeText(parsedData.timezone || ''),
+          
           
           // Education - use parsed educationLevel or determine from education array
           educationLevel: parsedData.educationLevel || (() => {
@@ -793,6 +828,9 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
           degrees: parsedData.degrees || parsedData.education?.map(e => e.degree).filter(Boolean) || [],
           universities: parsedData.universities || parsedData.education?.map(e => e.institution).filter(Boolean) || [],
           notableProjects: parsedData.projects?.map(p => p.name) || [],
+          publications: sanitizeArray(parsedData.publications),
+          awards: parsedData.awards || [],
+          hobbies: sanitizeArray(parsedData.hobbies),
           
           // Work experience - enhanced with achievements and technologies
           workExperience: (parsedData.workHistory || []).map((exp: any) => ({
@@ -811,6 +849,15 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
             year: String(edu.year || new Date().getFullYear()),
             gpa: edu.gpa || ''
           })),
+          
+          // Projects - complete structure
+          projects: parsedData.projects || [],
+          
+          // References
+          references: parsedData.references || [],
+          
+          // Volunteer work
+          volunteerWork: parsedData.volunteerWork || [],
           
           // Extended skill categories (fallback to intelligent filtering if not parsed)
           databases: parsedData.databases || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
@@ -1312,8 +1359,38 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
 
   const currentStepIndex = steps.findIndex(step => step.id === currentStep);
 
+  const isReady = isMinimized && !isParsing;
+
+  const Pill = (
+    <button
+      onClick={() => setIsMinimized(false)}
+      className={`fixed bottom-4 right-4 z-[60] px-4 py-2 rounded-full shadow-emineon flex items-center space-x-2 transition-colors ${isReady ? 'bg-green-600 hover:bg-green-700 text-white' : 'bg-[#0A2F5A] hover:bg-[#083248] text-white'}`}
+      title={isReady ? 'Ready - open editor' : 'Working - view progress'}
+    >
+      <div className={`w-6 h-6 rounded-full flex items-center justify-center ${isReady ? 'bg-white/20' : 'bg-white/10'}`}>
+        <Brain className={`h-4 w-4 ${isReady ? 'text-white' : 'text-white animate-pulse'}`} />
+      </div>
+      <span className="text-sm font-medium">
+        {isParsing ? 'Extracting…' : 'Ready'}
+      </span>
+    </button>
+  );
+
+  if (isMinimized) {
+    return <>{Pill}</>;
+  }
+
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+    <div
+      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          if (isParsing) {
+            setIsMinimized(true);
+          }
+        }
+      }}
+    >
       <div data-test="create-candidate-modal" className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[95vh] overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50">
@@ -1331,12 +1408,26 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
               </p>
             </div>
           </div>
-          <button
-            onClick={handleClose}
-            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-          >
-            <X className="h-6 w-6" />
-          </button>
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={() => setIsMinimized(true)}
+              disabled={!isParsing}
+              className={`px-3 py-2 rounded-lg text-sm font-medium transition-all ${isParsing ? 'bg-[#0A2F5A] text-white hover:bg-[#083248]' : 'bg-gray-100 text-gray-500 cursor-not-allowed'} ${showMinimizeHint && isParsing ? 'ring-2 ring-primary-300 animate-pulse' : ''}`}
+              title={isParsing ? 'Minimize while extracting' : 'Available during extraction'}
+            >
+              <div className="flex items-center space-x-2">
+                <Brain className={`h-4 w-4 ${isParsing ? 'animate-pulse' : ''}`} />
+                <span>Minimize</span>
+              </div>
+            </button>
+            <button
+              onClick={handleClose}
+              className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+              title="Close"
+            >
+              <X className="h-6 w-6" />
+            </button>
+          </div>
         </div>
 
         {/* Progress Steps */}

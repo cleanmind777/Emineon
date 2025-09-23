@@ -5,9 +5,10 @@ import { handleAuth } from '@/lib/auth-utils';
 import { logger } from '@/lib/logger';
 import { reindexCandidate } from '@/lib/embeddings/reindex-service';
 import { uploadFileToVercelBlob } from '@/lib/vercel-blob';
+import { FileTypeUtils } from '@/lib/universal-storage';
 import { v4 as uuidv4 } from 'uuid';
 import { CandidatesRepo } from '@/lib/data/repos/candidates.repo';
-import { mapEducationLevel } from '@/lib/validation';
+import { mapContractType, mapEducationLevel } from '@/lib/validation';
 
 // Helper function to generate candidate rating
 async function generateCandidateRating(candidate: any): Promise<number> {
@@ -191,7 +192,7 @@ export async function POST(request: NextRequest) {
       
       // 💰 Work Preferences
       expected_salary: body.expectedSalary,
-      preferred_contract_type: body.preferredContractType,
+      preferred_contract_type: mapContractType(body.preferredContractType) || body.preferredContractType,
       freelancer: body.freelancer === true || body.freelancer === 'true',
       remote_preference: body.remotePreference,
       relocation_willingness: body.relocationWillingness === true || body.relocationWillingness === 'true',
@@ -275,6 +276,21 @@ export async function POST(request: NextRequest) {
 
     // Create candidate
     const newCandidate = await candidateQueries.create(cleanedData);
+
+    // If a CV file was uploaded with the form, store it in blob and attach to candidate
+    if (cvFile) {
+      try {
+        const buffer = Buffer.from(await cvFile.arrayBuffer());
+        const uploadRes = await FileTypeUtils.uploadCV(buffer, cvFile.name || 'cv.pdf', newCandidate.id, authResult.userId || 'system');
+        await candidateQueries.update(newCandidate.id, {
+          original_cv_url: uploadRes.url,
+          original_cv_file_name: cvFile.name || 'cv.pdf',
+          original_cv_uploaded_at: new Date(),
+        });
+      } catch (e) {
+        console.error('Failed to upload and attach CV file:', e);
+      }
+    }
 
     // Reindex candidate asynchronously
     if (process.env.OPENAI_API_KEY) {
