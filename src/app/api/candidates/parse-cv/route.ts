@@ -1,78 +1,59 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { cvParserService } from '@/lib/services/cv-parser';
-
-export const runtime = 'nodejs';
-export const maxDuration = 30;
+import { handleAuth } from '@/lib/auth-utils';
+import { enhancedCVParser } from '@/lib/services/cv-parser-enhanced';
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('CV parsing request received');
+    // Handle authentication
+    const authResult = await handleAuth();
+    if (!authResult.isAuthenticated && authResult.response) {
+      return authResult.response;
+    }
 
+    // Get form data
     const formData = await request.formData();
-    const file = formData.get('cv') as File;
+    const file = formData.get('file') as File;
     
     if (!file) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'No CV file provided',
-        },
-        { status: 400 }
-      );
+      return NextResponse.json({ success: false, error: 'No file provided' }, { status: 400 });
     }
 
-    // Validate file size (10MB limit)
-    if (file.size > 10 * 1024 * 1024) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'File size too large. Maximum 10MB allowed.',
-        },
-        { status: 400 }
-      );
-    }
-
-    // Validate file type
-    const allowedTypes = [
+    // Accept images and documents; Responses API handles all via input_file
+    const validTypes = [
       'application/pdf',
-      'application/msword',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'text/plain'
+      'text/plain',
+      'text/html',
+      'text/markdown',
+      'image/png',
+      'image/jpeg',
+      'image/webp'
     ];
-    
-    if (!allowedTypes.includes(file.type) && 
-        !file.name.endsWith('.doc') && 
-        !file.name.endsWith('.docx') && 
-        !file.name.endsWith('.pdf') &&
-        !file.name.endsWith('.txt')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Invalid file type. Please upload PDF, DOC, DOCX, or TXT files.',
-        },
-        { status: 400 }
-      );
+
+    if (file.type && !validTypes.includes(file.type)) {
+      return NextResponse.json({ 
+        success: false, 
+        error: 'Invalid file type. Please upload PDF, DOCX, TXT, HTML, MD, or image files (PNG/JPEG/WEBP).' 
+      }, { status: 400 });
     }
 
-    // Extract file content as text
-    const fileContent = await file.text();
-    const fileName = file.name;
+    // Read file buffer and parse using enhanced CV parser
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const parsedData = await enhancedCVParser.parseFromFile(buffer, file.name, file.type);
 
-    const parsedData = await cvParserService.parseCV(fileContent, fileName);
-
-    return NextResponse.json({
-      success: true,
+    // Return the parsed data
+    return NextResponse.json({ 
+      success: true, 
       data: parsedData,
-      message: 'CV parsed successfully',
+      message: 'CV parsed successfully' 
     });
-  } catch (error) {
+
+  } catch (error: any) {
     console.error('CV parsing error:', error);
-    return NextResponse.json(
-      {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to parse CV',
-      },
-      { status: 500 }
-    );
+    return NextResponse.json({ 
+      success: false, 
+      error: error.message || 'Failed to parse CV',
+      details: process.env.NODE_ENV === 'development' ? error.stack : undefined
+    }, { status: 500 });
   }
-} 
+}

@@ -17,6 +17,7 @@ import {
   Settings,
   Plus,
   BarChart3,
+  Search,
   Banknote,
   CreditCard,
   Watch,
@@ -288,14 +289,16 @@ export default function PortalManagerPage() {
     );
   }
 
+  const [showHeaderMetrics, setShowHeaderMetrics] = useState(false);
+
   return (
-    <Layout>
-      <div className="space-y-6">
+    <Layout fullWidth>
+      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8 space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">Portal Management</h1>
-            <p className="text-gray-600">Manage client portals, invitations, and access controls</p>
+            <h1 className="text-3xl font-bold text-neutral-900">Portal Management</h1>
+            <p className="text-neutral-600">Manage client portals, invitations, and access controls</p>
           </div>
           
           <div className="flex items-center space-x-3">
@@ -311,11 +314,24 @@ export default function PortalManagerPage() {
               <Plus className="h-4 w-4 mr-2" />
               Create Portal
             </Button>
+            <button
+              type="button"
+              onClick={() => setShowHeaderMetrics(v => !v)}
+              className="inline-flex items-center gap-2 text-neutral-600 hover:text-neutral-800"
+              aria-expanded={showHeaderMetrics}
+            >
+              {showHeaderMetrics ? (
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M11.47 8.47a.75.75 0 011.06 0l7 7a.75.75 0 11-1.06 1.06L12 9.56l-6.47 6.97a.75.75 0 11-1.06-1.06l7-7z" clipRule="evenodd" /></svg>
+              ) : (
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M12.53 15.53a.75.75 0 01-1.06 0l-7-7a.75.75 0 111.06-1.06L12 13.44l6.47-6.97a.75.75 0 111.06 1.06l-7 7z" clipRule="evenodd" /></svg>
+              )}
+              <span>{showHeaderMetrics ? 'Hide header overview' : 'Show header overview'}</span>
+            </button>
           </div>
         </div>
 
-        {/* Stats Overview */}
-        {stats && (
+        {/* Header Metrics (conditionally rendered) */}
+        {showHeaderMetrics && stats && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
             <Card>
               <CardContent className="p-4">
@@ -390,6 +406,25 @@ export default function PortalManagerPage() {
             </Card>
           </div>
         )}
+
+        {/* Search Row */}
+        <div className="flex flex-col md:flex-row gap-3 items-center">
+          <div className="relative flex-1 w-full min-w-0">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400" />
+            <input
+              type="text"
+              placeholder="Search portals by client, status, or user..."
+              className="w-full pl-10 pr-8 py-2 border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button variant="outline">Advanced Filters</Button>
+            <Button className="btn-primary" onClick={() => setShowCreateModal(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Create Portal
+            </Button>
+          </div>
+        </div>
 
         {/* Portal Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

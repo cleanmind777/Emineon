@@ -1,5 +1,6 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import { handleAuth } from '@/lib/auth-utils';
 import { FileTypeUtils } from '@/lib/universal-storage';
 
@@ -62,7 +63,7 @@ export async function POST(request: NextRequest) {
     // Extract text for draft prefill
     const { text } = await extractTextFromFile(file);
 
-    const created = await prisma.clientReference.create({
+    const created = await db.clientReference.create({
       data: {
         clientName: clientName || file.name.replace(/\.[^.]+$/, ''),
         anonymizedLabel: null,

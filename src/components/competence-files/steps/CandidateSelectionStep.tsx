@@ -74,11 +74,12 @@ export function CandidateSelectionStep({
   const { getRootProps, getInputProps, isDragActive, isDragReject } = useDropzone({
     accept: {
       'application/pdf': ['.pdf'],
-      'application/msword': ['.doc'],
+      // Remove legacy .doc which we do not support in extraction API
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
       'text/plain': ['.txt'],
       'text/html': ['.html'],
-      'text/markdown': ['.md']
+      'text/markdown': ['.md'],
+      'text/x-markdown': ['.md']
     },
     maxSize: 25 * 1024 * 1024, // 25MB
     onDrop: (acceptedFiles) => {
@@ -160,7 +161,7 @@ export function CandidateSelectionStep({
   return (
     <div className="h-full overflow-y-auto">
       <div className="p-8">
-        <div className="max-w-2xl mx-auto space-y-6">
+        <div className="max-w-2xl mx-auto space-y-6 bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
           <div className="text-center">
             <h3 className="text-lg font-semibold text-gray-900 mb-2">Select Candidate Information</h3>
             <p className="text-gray-600">Choose how you'd like to add candidate information</p>
@@ -219,7 +220,7 @@ export function CandidateSelectionStep({
                 type="file"
                 ref={fileInputRef}
                 onChange={handleFileSelect}
-                accept=".pdf,.doc,.docx,.txt,.html,.md"
+                accept=".pdf,.docx,.txt,.html,.md"
                 className="hidden"
                 disabled={isParsing}
               />
@@ -236,7 +237,7 @@ export function CandidateSelectionStep({
               }`}>
                 {isDragReject 
                   ? 'File type not supported' 
-                  : 'Drag & drop or click to browse • PDF, DOC, DOCX, TXT, HTML, MD files • Max 25MB'
+                  : 'Drag & drop or click to browse • PDF, DOCX, TXT, HTML, MD files • Max 25MB'
                 }
               </p>
               {!isDragActive && !isParsing && (

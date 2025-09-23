@@ -1,108 +1,113 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs';
-import { prisma } from '@/lib/prisma';
-import { indexCandidateById, removeFromIndex } from '@/lib/ai/search-index';
+import { handleAuth } from '@/lib/auth-utils';
+import { candidateQueries } from '@/lib/db/queries';
+import { reindexCandidate } from '@/lib/embeddings/reindex-service';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
-    const { userId } = auth();
+    // Handle authentication
+    const authResult = await handleAuth();
+    if (!authResult.isAuthenticated && authResult.response) {
+      return authResult.response;
+    }
+
     const { id } = params;
-    
-    // For now, return mock data
-    const mockCandidate = {
-      id,
-      name: 'John Smith',
-      email: 'john.smith@example.com',
-      skills: ['JavaScript', 'React', 'Node.js'],
-      experience: 5,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+
+    // Fetch candidate
+    const candidate = await candidateQueries.findById(id);
+
+    if (!candidate) {
+      return NextResponse.json({
+        success: false,
+        error: 'Candidate not found',
+      }, { status: 404 });
+    }
 
     return NextResponse.json({
       success: true,
-      data: mockCandidate,
-      authenticated: !!userId,
+      data: candidate,
     });
-  } catch (error) {
+
+  } catch (error: any) {
     console.error('Error fetching candidate:', error);
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Failed to fetch candidate',
-      },
-      { status: 500 }
-    );
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'Internal server error',
+    }, { status: 500 });
   }
 }
 
-// PATCH /api/candidates/[id] - Update candidate
-export async function PATCH(
+export async function PUT(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
-    const { userId } = auth();
-    
-    if (!userId) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
+    // Handle authentication
+    const authResult = await handleAuth();
+    if (!authResult.isAuthenticated && authResult.response) {
+      return authResult.response;
     }
 
     const { id } = params;
     const body = await request.json();
 
-    console.log(`🔄 Updating candidate ${id} with data:`, body);
+    // Map frontend fields to database fields
+    const updateData: any = {};
+    
+    // Basic fields
+    if (body.firstName !== undefined) updateData.first_name = body.firstName;
+    if (body.lastName !== undefined) updateData.last_name = body.lastName;
+    if (body.email !== undefined) updateData.email = body.email;
+    if (body.phone !== undefined) updateData.phone = body.phone;
+    
+    // Professional fields
+    if (body.currentTitle !== undefined) updateData.current_title = body.currentTitle;
+    if (body.currentLocation !== undefined) updateData.current_location = body.currentLocation;
+    if (body.experienceYears !== undefined) updateData.experience_years = body.experienceYears;
+    if (body.seniorityLevel !== undefined) updateData.seniority_level = body.seniorityLevel;
+    
+    // Skills arrays
+    if (body.technicalSkills !== undefined) updateData.technical_skills = body.technicalSkills;
+    if (body.programmingLanguages !== undefined) updateData.programming_languages = body.programmingLanguages;
+    if (body.frameworks !== undefined) updateData.frameworks = body.frameworks;
+    
+    // Other fields
+    if (body.expectedSalary !== undefined) updateData.expected_salary = body.expectedSalary;
+    if (body.remotePreference !== undefined) updateData.remote_preference = body.remotePreference;
+    if (body.tags !== undefined) updateData.tags = body.tags;
+    if (body.status !== undefined) updateData.status = body.status;
+    if (body.archived !== undefined) updateData.archived = body.archived;
 
-    // Update candidate in database
-    const updatedCandidate = await prisma.candidate.update({
-      where: { id },
-      data: {
-        ...body,
-        lastUpdated: new Date(),
-      },
+    // Update candidate
+    const updatedCandidate = await candidateQueries.update(id, updateData);
+
+    if (!updatedCandidate) {
+      return NextResponse.json({
+        success: false,
+        error: 'Candidate not found',
+      }, { status: 404 });
+    }
+
+    // Trigger reindexing in the background
+    const changedFields = Object.keys(updateData);
+    reindexCandidate(id, 'update', changedFields).catch(err => {
+      console.error('Failed to reindex candidate:', err);
     });
 
-    console.log(`✅ Candidate ${id} updated successfully`);
-
-    // Incremental indexing (non-blocking)
-    indexCandidateById(id).catch(err => console.error('Index candidate failed:', err));
-
-    try { const { revalidateTag } = await import('next/cache'); revalidateTag('candidates:list'); revalidateTag(`candidate:${id}`); } catch {}
     return NextResponse.json({
       success: true,
       data: updatedCandidate,
-      message: 'Candidate updated successfully',
     });
-  } catch (error) {
+
+  } catch (error: any) {
     console.error('Error updating candidate:', error);
-    
-    if (error instanceof Error && error.message.includes('Record to update not found')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Candidate not found',
-        },
-        { status: 404 }
-      );
-    }
-    
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Failed to update candidate',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      { status: 500 }
-    );
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'Internal server error',
+    }, { status: 500 });
   }
 }
 
@@ -111,50 +116,32 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
-    const { userId } = auth();
-    
-    if (!userId) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Authentication required',
-        },
-        { status: 401 }
-      );
+    // Handle authentication
+    const authResult = await handleAuth();
+    if (!authResult.isAuthenticated && authResult.response) {
+      return authResult.response;
     }
 
     const { id } = params;
-    
-    console.log(`🗑️ Deleting candidate ${id}...`);
-    
-    // Archive the candidate instead of hard delete (soft delete)
-    const deletedCandidate = await prisma.candidate.update({
-      where: { id },
-      data: {
-        archived: true,
-        lastUpdated: new Date(),
-      },
+
+    // Delete candidate
+    await candidateQueries.delete(id);
+
+    // Trigger reindexing to remove from search
+    reindexCandidate(id, 'delete').catch(err => {
+      console.error('Failed to remove candidate from index:', err);
     });
-    
-    console.log(`✅ Candidate ${id} archived successfully`);
-    
-    // Remove from proprietary index (non-blocking)
-    removeFromIndex('CANDIDATE', id).catch(err => console.error('Remove from index failed:', err));
-    
-    try { const { revalidateTag } = await import('next/cache'); revalidateTag('candidates:list'); revalidateTag(`candidate:${id}`); } catch {}
+
     return NextResponse.json({
       success: true,
       message: 'Candidate deleted successfully',
-      data: deletedCandidate,
     });
-  } catch (error) {
+
+  } catch (error: any) {
     console.error('Error deleting candidate:', error);
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Failed to delete candidate',
-      },
-      { status: 500 }
-    );
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'Internal server error',
+    }, { status: 500 });
   }
-} 
+}

@@ -1,9 +1,7 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
-
 // Schema for creating/updating job templates
 const JobTemplateSchema = z.object({
   name: z.string().min(1, 'Template name is required'),
@@ -90,7 +88,7 @@ export async function GET(request: NextRequest) {
       where.isActive = true;
     }
 
-    const templates = await prisma.jobTemplate.findMany({
+    const templates = await db.jobTemplate.findMany({
       where,
       orderBy: [
         { isDefault: 'desc' },
@@ -123,13 +121,13 @@ export async function POST(request: NextRequest) {
 
     // If this is set as default, unset other defaults
     if (validatedData.isDefault) {
-      await prisma.jobTemplate.updateMany({
+      await db.jobTemplate.updateMany({
         where: { isDefault: true },
         data: { isDefault: false }
       });
     }
 
-    const template = await prisma.jobTemplate.create({
+    const template = await db.jobTemplate.create({
       data: {
         ...validatedData,
         colorScheme: validatedData.colorScheme as any,
@@ -185,7 +183,7 @@ export async function PUT(request: NextRequest) {
 
     // If this is set as default, unset other defaults
     if (validatedData.isDefault) {
-      await prisma.jobTemplate.updateMany({
+      await db.jobTemplate.updateMany({
         where: { 
           isDefault: true,
           id: { not: templateId }
@@ -194,7 +192,7 @@ export async function PUT(request: NextRequest) {
       });
     }
 
-    const template = await prisma.jobTemplate.update({
+    const template = await db.jobTemplate.update({
       where: { id: templateId },
       data: {
         ...validatedData,
@@ -243,7 +241,7 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    await prisma.jobTemplate.delete({
+    await db.jobTemplate.delete({
       where: { id: templateId }
     });
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { 
   Search, 
   Filter, 
@@ -12,14 +12,14 @@ import {
   Mail, 
   Calendar, 
   MessageSquare,
-  MoreHorizontal,
   User,
   Phone,
   Award,
   TrendingUp,
   AlertCircle,
   CheckCircle2,
-  Trash2
+  Trash2,
+  ChevronDown
 } from 'lucide-react';
 
 interface Candidate {
@@ -66,6 +66,9 @@ interface PipelineKanbanProps {
   onAddCandidate: () => void;
   onCandidateRemove?: (candidateId: string) => void;
   AddCandidateComponent?: () => React.ReactElement;
+  onStageEdit?: (stageId: string) => void;
+  onStageDelete?: (stageId: string) => void;
+  onFileDrop?: (stageId: string, file: File) => void;
 }
 
 /**
@@ -92,12 +95,44 @@ export function PipelineKanban({
   onCandidateSelect, 
   onAddCandidate,
   onCandidateRemove,
-  AddCandidateComponent
+  AddCandidateComponent,
+  onStageEdit,
+  onStageDelete,
+  onFileDrop
 }: PipelineKanbanProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStage, setSelectedStage] = useState('all');
   const [draggedCandidate, setDraggedCandidate] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<string | null>(null);
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
+
+  // Ensure newly added candidates are collapsed by default
+  useEffect(() => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      candidates.forEach((c) => {
+        if (!next.has(c.id)) next.add(c.id);
+      });
+      // Optionally prune removed candidates
+      for (const id of Array.from(next)) {
+        if (!candidates.find((c) => c.id === id)) next.delete(id);
+      }
+      return next;
+    });
+  }, [candidates]);
+
+  // No stage menu; deletion handled via inline X button
+
+  const isCollapsed = (id: string) => collapsedIds.has(id);
+  const toggleCollapsed = (id: string) => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+  const expandAll = () => setCollapsedIds(new Set());
+  const collapseAll = () => setCollapsedIds(new Set(candidates.map((c) => c.id)));
 
   const filteredCandidates = candidates.filter(candidate => {
     const matchesSearch = candidate.firstName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -172,7 +207,18 @@ export function PipelineKanban({
 
   const handleDrop = (e: React.DragEvent, stageId: string) => {
     e.preventDefault();
-    
+    // If a file is dropped, forward to onFileDrop
+    const dt = e.dataTransfer;
+    if (dt && dt.files && dt.files.length > 0) {
+      const file = dt.files[0];
+      if (file && onFileDrop) {
+        onFileDrop(stageId, file);
+        setDraggedCandidate(null);
+        setDragOverStage(null);
+        return;
+      }
+    }
+
     if (draggedCandidate) {
       // Find the candidate to check if they're already in this stage
       const candidate = candidates.find(c => c.id === draggedCandidate);
@@ -300,43 +346,34 @@ export function PipelineKanban({
               </select>
             </div>
           </div>
-          {AddCandidateComponent ? (
-            <AddCandidateComponent />
-          ) : (
-            <button 
-              onClick={onAddCandidate}
-              className="flex items-center px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors text-sm font-medium"
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                // If any collapsed, expand all; otherwise collapse all
+                const anyCollapsed = candidates.some((c) => collapsedIds.has(c.id));
+                if (anyCollapsed) expandAll(); else collapseAll();
+              }}
+              className="px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50"
+              title="Expand/Collapse All"
             >
-              <Plus className="h-4 w-4 mr-2" />
-              Add Candidate
+              {candidates.some((c) => collapsedIds.has(c.id)) ? 'Expand All' : 'Collapse All'}
             </button>
-          )}
+            {AddCandidateComponent ? (
+              <AddCandidateComponent />
+            ) : (
+              <button 
+                onClick={onAddCandidate}
+                className="flex items-center px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors text-sm font-medium"
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Add Candidate
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Pipeline Summary */}
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
-        {stages.map((stage) => {
-          const stageCount = getCandidatesByStage(stage.id).length;
-          const StageIcon = getStageIcon(stage.id);
-          return (
-            <div key={stage.id} className={`${stage.color} rounded-lg p-4 border-2 border-transparent transition-all`}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <StageIcon className="h-5 w-5 text-gray-600" />
-                  <span className="font-medium text-gray-900">{stage.name}</span>
-                </div>
-                <span className="bg-white px-2 py-1 rounded-full text-sm font-semibold text-gray-700">
-                  {stageCount}
-                </span>
-              </div>
-              {stage.description && (
-                <p className="text-xs text-gray-600 mt-1">{stage.description}</p>
-              )}
-            </div>
-          );
-        })}
-      </div>
+      {/* Pipeline Summary removed per request */}
 
       {/* Kanban Board */}
       <div className="flex space-x-6 overflow-x-auto pb-6">
@@ -346,25 +383,44 @@ export function PipelineKanban({
           const isDropTarget = dragOverStage === stage.id;
           
           return (
-            <div key={stage.id} className="flex-shrink-0 w-80">
+            <div data-test="pipeline-stage" key={stage.id} className="flex-shrink-0 w-80">
               {/* Stage Header */}
               <div 
-                className={`${stage.color} rounded-lg p-4 mb-4 border-2 transition-all ${
+                className={`${stage.color} rounded-lg p-2 mb-2 border-2 transition-all relative ${
                   isDropTarget ? 'border-primary-400 border-dashed bg-primary-50' : 'border-transparent'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <StageIcon className="h-5 w-5 text-gray-700" />
-                    <h3 className="font-semibold text-gray-900">{stage.name}</h3>
+                  <div className="flex items-center space-x-1.5">
+                    <StageIcon className="h-4 w-4 text-gray-700" />
+                    <h3 className="font-semibold text-gray-900 text-sm">{stage.name}</h3>
                   </div>
-                  <span className="bg-white px-2 py-1 rounded-full text-xs font-medium text-gray-600">
-                    {stageCandidates.length}
-                  </span>
+                  <div className="flex items-center gap-1">
+                    <span className="bg-white px-1.5 py-0.5 rounded-full text-xs font-medium text-gray-600">
+                      {stageCandidates.length}
+                    </span>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const count = stageCandidates.length;
+                        const warning = count > 0
+                          ? `This stage contains ${count} candidate${count === 1 ? '' : 's'}. Deleting the stage will also delete these candidates from this job. Continue?`
+                          : 'Delete this stage?';
+                        const ok = typeof window !== 'undefined' ? window.confirm(warning) : true;
+                        if (ok && onStageDelete) onStageDelete(stage.id);
+                      }}
+                      className="p-1 text-gray-500 hover:text-red-600 hover:bg-white/60 rounded"
+                      title="Delete stage"
+                      aria-label="Delete stage"
+                    >
+                      {/* Minimalist Emineon-styled X */}
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
+                        <path fillRule="evenodd" d="M4.293 4.293a1 1 0 0 1 1.414 0L10 8.586l4.293-4.293a1 1 0 1 1 1.414 1.414L11.414 10l4.293 4.293a1 1 0 0 1-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 0 1-1.414-1.414L8.586 10 4.293 5.707a1 1 0 0 1 0-1.414z" clipRule="evenodd" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
-                {stage.description && (
-                  <p className="text-xs text-gray-600 mt-1">{stage.description}</p>
-                )}
+                {/* Remove stage description to save vertical space */}
               </div>
 
               {/* Drop Zone */}
@@ -382,17 +438,27 @@ export function PipelineKanban({
                 <div className="space-y-3 p-2">
                   {stageCandidates.map((candidate) => (
                     <div
+                      data-test="candidate-card"
                       key={candidate.id}
                       draggable
                       onDragStart={(e) => handleDragStart(e, candidate.id)}
                       onDragEnd={handleDragEnd}
                       onClick={() => onCandidateSelect(candidate)}
-                      className={`bg-white rounded-lg p-4 shadow-sm border border-gray-200 hover:shadow-md transition-all duration-200 cursor-move group ${
+                      className={`bg-white rounded-lg p-4 shadow-sm border border-gray-200 hover:shadow-md transition-all duration-200 cursor-move group relative border-l-4 border-l-primary-500 ${
                         draggedCandidate === candidate.id ? 'opacity-50 transform scale-95 shadow-lg border-primary-300' : ''
                       }`}
                     >
+                      {/* Expand/Collapse Icon */}
+                      <button
+                        onClick={(e) => { e.stopPropagation(); toggleCollapsed(candidate.id); }}
+                        className="absolute top-2 right-2 p-1.5 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-50 transition"
+                        aria-label={isCollapsed(candidate.id) ? 'Expand card' : 'Collapse card'}
+                        title={isCollapsed(candidate.id) ? 'Expand' : 'Collapse'}
+                      >
+                        <ChevronDown className={`h-4 w-4 transition-transform ${!isCollapsed(candidate.id) ? 'rotate-180' : ''}`} />
+                      </button>
                       {/* Candidate Header */}
-                      <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-start justify-between mb-3 pr-8">
                         <div className="flex items-center space-x-3 flex-1 min-w-0">
                           <div className="w-10 h-10 bg-gradient-to-br from-primary-500 to-primary-600 rounded-full flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
                             {candidate.firstName[0]}{candidate.lastName[0]}
@@ -402,20 +468,21 @@ export function PipelineKanban({
                               {candidate.firstName} {candidate.lastName}
                             </h4>
                             <p className="text-sm text-gray-500 truncate">{candidate.currentRole}</p>
+                            {/* Stars under role */}
+                            <div className="mt-1 flex items-center">
+                              {[...Array(5)].map((_, i) => (
+                                <Star
+                                  key={i}
+                                  className={`h-3 w-3 ${
+                                    i < candidate.rating ? 'text-yellow-400 fill-current' : 'text-gray-300'
+                                  }`}
+                                />
+                              ))}
+                            </div>
                           </div>
                         </div>
                         <div className="flex items-center space-x-1 flex-shrink-0">
-                          <div className="flex items-center">
-                            {[...Array(5)].map((_, i) => (
-                              <Star
-                                key={i}
-                                className={`h-3 w-3 ${
-                                  i < candidate.rating ? 'text-yellow-400 fill-current' : 'text-gray-300'
-                                }`}
-                              />
-                            ))}
-                          </div>
-                          <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
                             {onCandidateRemove && (
                               <button 
                                 onClick={(e) => {
@@ -430,14 +497,13 @@ export function PipelineKanban({
                                 <Trash2 className="h-3 w-3" />
                               </button>
                             )}
-                            <button className="p-1 text-gray-400 hover:text-gray-600 transition-opacity">
-                            <MoreHorizontal className="h-3 w-3" />
-                          </button>
                           </div>
                         </div>
                       </div>
+                      {/* Removed 3-dots menu per request */}
 
                       {/* Candidate Details */}
+                      {!isCollapsed(candidate.id) && (
                       <div className="space-y-2 mb-3">
                         <div className="flex items-center text-xs text-gray-500">
                           <MapPin className="h-3 w-3 mr-1 flex-shrink-0" />
@@ -457,8 +523,10 @@ export function PipelineKanban({
                           </div>
                         )}
                       </div>
+                      )}
 
                       {/* Skills */}
+                      {!isCollapsed(candidate.id) && (
                       <div className="flex flex-wrap gap-1 mb-3">
                         {candidate.skills.slice(0, 3).map((skill, index) => (
                           <span
@@ -474,9 +542,10 @@ export function PipelineKanban({
                           </span>
                         )}
                       </div>
+                      )}
 
                       {/* Tags */}
-                      {candidate.tags.length > 0 && (
+                      {!isCollapsed(candidate.id) && candidate.tags.length > 0 && (
                         <div className="flex flex-wrap gap-1 mb-3">
                           {candidate.tags.slice(0, 2).map((tag, index) => (
                             <span
@@ -490,6 +559,7 @@ export function PipelineKanban({
                       )}
 
                       {/* Footer */}
+                      {!isCollapsed(candidate.id) && (
                       <div className="flex items-center justify-between pt-2 border-t border-gray-100">
                         <span className="text-xs text-gray-500">
                           Last: {candidate.lastInteraction}
@@ -524,9 +594,10 @@ export function PipelineKanban({
                           </button>
                         </div>
                       </div>
+                      )}
 
                       {/* Progress Indicator */}
-                      {candidate.notes && (
+                      {!isCollapsed(candidate.id) && candidate.notes && (
                         <div className="mt-2 p-2 bg-yellow-50 rounded text-xs text-yellow-800 border-l-2 border-yellow-400">
                           <div className="flex items-center">
                             <AlertCircle className="h-3 w-3 mr-1" />

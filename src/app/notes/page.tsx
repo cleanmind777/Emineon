@@ -5,6 +5,8 @@ import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { MessageSquare, Clock, Plus, FileText, Users, BarChart3, Zap, Search, Filter, User, Tag, Eye, Edit, Trash2 } from 'lucide-react';
 
+import { useState } from 'react';
+
 export default function NotesPage() {
   const noteCategories = [
     { name: 'Interview', count: 18, color: 'primary' },
@@ -83,78 +85,42 @@ export default function NotesPage() {
     }
   };
 
+  const [showHeaderMetrics, setShowHeaderMetrics] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+
   return (
-    <Layout>
-      <div className="space-y-8">
-        {/* Hero Section */}
-        <div className="relative overflow-hidden bg-gradient-to-r from-teal-600 via-primary-600 to-primary-800 rounded-3xl">
-          <div className="absolute inset-0 bg-black opacity-5"></div>
-          
-          {/* Background Pattern */}
-          <div className="absolute inset-0 opacity-10">
-            <div className="absolute top-8 right-20 w-24 h-24 border border-white rounded-full"></div>
-            <div className="absolute bottom-8 right-40 w-16 h-16 border border-white rounded-full"></div>
+    <Layout fullWidth>
+      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8 space-y-6">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold text-neutral-900">Notes</h1>
+            <p className="text-neutral-600 mt-1">Track candidate interactions and recruitment notes</p>
           </div>
-          
-          <div className="relative px-8 py-12">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <div className="mb-6">
-                  <h1 className="text-4xl font-bold text-white leading-tight mb-2">
-                    Communication Hub
-                  </h1>
-                  <p className="text-xl text-blue-100">
-                    Track candidate interactions and recruitment notes with intelligent organization
-                  </p>
-                </div>
-                
-                {/* Features Badges */}
-                <div className="flex flex-wrap gap-3 mb-6">
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <FileText className="h-4 w-4 mr-2" />
-                    Smart Note Taking
-                  </div>
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <Users className="h-4 w-4 mr-2" />
-                    Team Collaboration
-                  </div>
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <Zap className="h-4 w-4 mr-2" />
-                    Quick Actions
-                  </div>
-                </div>
-                
-                {/* Key Metrics */}
-                <div className="grid grid-cols-4 gap-6 text-white">
-                  <div>
-                    <p className="text-2xl font-bold">47</p>
-                    <p className="text-blue-200 text-sm">Total Notes</p>
-                  </div>
-                  <div>
-                    <p className="text-2xl font-bold">12</p>
-                    <p className="text-blue-200 text-sm">This Week</p>
-                  </div>
-                  <div>
-                    <p className="text-2xl font-bold">8</p>
-                    <p className="text-blue-200 text-sm">Follow-ups</p>
-                  </div>
-                  <div>
-                    <p className="text-2xl font-bold">23</p>
-                    <p className="text-blue-200 text-sm">Active Threads</p>
-                  </div>
-                </div>
-              </div>
-              
-              {/* Right Side - Large Icon */}
-              <div className="hidden lg:block ml-8">
-                <div className="relative w-32 h-32 bg-white/10 backdrop-blur-sm rounded-full flex items-center justify-center">
-                  <MessageSquare className="w-16 h-16 text-white opacity-80" />
-                  <div className="absolute inset-0 rounded-full border-2 border-white/20 animate-pulse"></div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowHeaderMetrics(v => !v)}
+            className="inline-flex items-center gap-2 text-neutral-600 hover:text-neutral-800"
+            aria-expanded={showHeaderMetrics}
+          >
+            {showHeaderMetrics ? (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M11.47 8.47a.75.75 0 011.06 0l7 7a.75.75 0 11-1.06 1.06L12 9.56l-6.47 6.97a.75.75 0 11-1.06-1.06l7-7z" clipRule="evenodd" /></svg>
+            ) : (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M12.53 15.53a.75.75 0 01-1.06 0l-7-7a.75.75 0 111.06-1.06L12 13.44l6.47-6.97a.75.75 0 111.06 1.06l-7 7z" clipRule="evenodd" /></svg>
+            )}
+            <span>{showHeaderMetrics ? 'Hide header overview' : 'Show header overview'}</span>
+          </button>
         </div>
+
+        {/* Header Metrics (collapsed by default) */}
+        {showHeaderMetrics && (
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <Card><CardContent className="p-6"><div className="flex items-center justify-between"><div><p className="text-sm font-medium text-neutral-600">Total Notes</p><p className="text-2xl font-bold text-neutral-900">47</p></div><FileText className="h-8 w-8 text-blue-600" /></div></CardContent></Card>
+            <Card><CardContent className="p-6"><div className="flex items-center justify-between"><div><p className="text-sm font-medium text-neutral-600">This Week</p><p className="text-2xl font-bold text-neutral-900">12</p></div><Clock className="h-8 w-8 text-yellow-600" /></div></CardContent></Card>
+            <Card><CardContent className="p-6"><div className="flex items-center justify-between"><div><p className="text-sm font-medium text-neutral-600">Follow-ups</p><p className="text-2xl font-bold text-neutral-900">8</p></div><Users className="h-8 w-8 text-emerald-600" /></div></CardContent></Card>
+            <Card><CardContent className="p-6"><div className="flex items-center justify-between"><div><p className="text-sm font-medium text-neutral-600">Active Threads</p><p className="text-2xl font-bold text-neutral-900">23</p></div><MessageSquare className="h-8 w-8 text-purple-600" /></div></CardContent></Card>
+          </div>
+        )}
 
         {/* Note Categories */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -176,29 +142,27 @@ export default function NotesPage() {
           ))}
         </div>
 
-        {/* Search and Filters */}
-        <div className="bg-white rounded-2xl border border-neutral-200 p-6 shadow-soft">
-          <div className="flex flex-col lg:flex-row gap-4">
-            <div className="flex-1">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-neutral-400 h-5 w-5" />
-                <input
-                  type="text"
-                  placeholder="Search notes by candidate, content, or tags..."
-                  className="w-full pl-10 pr-4 py-3 border border-neutral-200 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none transition-colors"
-                />
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline">
-                <Filter className="h-4 w-4 mr-2" />
-                Filters
-              </Button>
-              <Button>
-                <Plus className="h-4 w-4 mr-2" />
-                Add Note
-              </Button>
-            </div>
+        {/* Search Row - Clients-like */}
+        <div className="flex flex-col md:flex-row gap-3 items-center">
+          <div className="relative flex-1 w-full min-w-0">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search notes by candidate, content, or tags..."
+              className="w-full pl-10 pr-8 py-2 border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button variant="outline">
+              <Filter className="h-4 w-4 mr-2" />
+              Advanced Filters
+            </Button>
+            <Button className="btn-primary">
+              <Plus className="h-4 w-4 mr-2" />
+              Add Note
+            </Button>
           </div>
         </div>
         

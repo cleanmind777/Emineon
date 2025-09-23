@@ -4,11 +4,13 @@ import React, { useState } from 'react';
 import { Layout } from '@/components/layout/Layout';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { AnimatedPageTitle } from '@/components/ui/AnimatedPageTitle';
 import { 
   VideoIcon, Calendar, Users, Settings, BarChart3, 
   UserCheck, Clock, Globe, Brain, Star, Award, 
   MessageSquare, Shield, Plus, CheckCircle, Filter,
-  Eye, Download, Sparkles, Target, Play, Search, MoreVertical, User, Badge
+  Eye, Download, Sparkles, Target, Play, Search, MoreVertical, User, Badge,
+  ChevronDown, ChevronUp, Grid, List
 } from 'lucide-react';
 
 interface Interview {
@@ -31,7 +33,9 @@ interface Interview {
 
 export default function VideoInterviewsPage() {
   const [isLoading] = useState(false);
-  const [searchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [showHeaderMetrics, setShowHeaderMetrics] = useState(false);
   const [interviews] = useState([]);
 
   const interviewMetrics = [
@@ -77,92 +81,81 @@ export default function VideoInterviewsPage() {
   ];
 
   return (
-    <Layout>
-      <div className="min-h-screen bg-gradient-to-br from-neutral-50 to-neutral-100">
-        {/* Hero Section */}
-        <div className="relative overflow-hidden bg-gradient-to-r from-teal-600 via-primary-600 to-primary-800 rounded-3xl mb-8">
-          <div className="absolute inset-0 bg-black opacity-5"></div>
-          
-          {/* Background Pattern */}
-          <div className="absolute inset-0 opacity-10">
-            <div className="absolute top-8 right-20 w-24 h-24 border border-white rounded-full"></div>
-            <div className="absolute bottom-8 right-40 w-16 h-16 border border-white rounded-full"></div>
+    <Layout fullWidth>
+      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8">
+        {/* Header */}
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <AnimatedPageTitle title="Video Interviews" Icon={VideoIcon} />
+            <p className="text-neutral-600 mt-1">Conduct intelligent interviews with real-time AI insights and automated analysis</p>
           </div>
-          
-          <div className="relative px-8 py-12">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <div className="flex flex-wrap gap-3 mb-6">
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <Shield className="h-4 w-4 mr-2" />
-                    GDPR Compliant
-                  </div>
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <Globe className="h-4 w-4 mr-2" />
-                    Global Accessibility
-                  </div>
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <Brain className="h-4 w-4 mr-2" />
-                    Real-time Analysis
-                  </div>
-                </div>
-                
-                <h1 className="text-4xl font-bold text-white leading-tight mb-4">
-                  AI-Enhanced Video Interviews
-                </h1>
-                <p className="text-xl text-blue-100 mb-6">
-                  Conduct intelligent interviews with real-time AI insights and automated analysis
-                </p>
-                
-                <div className="grid grid-cols-4 gap-6 pt-4">
-                  {interviewMetrics.map((metric, index) => (
-                    <div key={index} className="text-center">
-                      <div className="text-2xl font-bold text-white">{metric.value}</div>
-                      <div className="text-sm text-blue-200">{metric.label}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              
-              <div className="hidden lg:block ml-8">
-                <div className="relative w-32 h-32 bg-white/10 backdrop-blur-sm rounded-full flex items-center justify-center">
-                  <div className="relative w-20 h-20">
-                    <VideoIcon className="h-20 w-20 text-white opacity-80" />
-                  </div>
-                  <div className="absolute inset-0 rounded-full border-2 border-white/20 animate-pulse"></div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowHeaderMetrics(v => !v)}
+            className="inline-flex items-center gap-2 text-neutral-600 hover:text-neutral-800"
+            aria-expanded={showHeaderMetrics}
+          >
+            {showHeaderMetrics ? <ChevronUp className="w-4 h-4"/> : <ChevronDown className="w-4 h-4"/>}
+            <span>{showHeaderMetrics ? 'Hide header overview' : 'Show header overview'}</span>
+          </button>
         </div>
 
-        {/* Performance Metrics */}
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-8">
-          {interviewMetrics.map((metric, index) => (
-            <div key={index} className="bg-white rounded-2xl p-6 shadow-soft border border-neutral-200 hover:shadow-medium transition-all duration-300">
-              <div className="flex items-center justify-between mb-4">
-                <div className={`p-3 rounded-xl bg-${metric.color}-50`}>
-                  <metric.icon className={`h-6 w-6 text-${metric.color}-600`} />
-                </div>
-                <div className="text-right">
-                  <p className="text-2xl font-bold text-neutral-900">{metric.value}</p>
-                  <p className="text-sm text-neutral-600">{metric.label}</p>
+        {/* Header Metrics (collapsed by default) */}
+        {showHeaderMetrics && (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+            {interviewMetrics.map((metric, index) => (
+              <div key={index} className="bg-white rounded-2xl p-6 shadow-soft border border-neutral-200">
+                <div className="flex items-center justify-between">
+                  <div className={`p-3 rounded-xl bg-${metric.color}-50`}>
+                    <metric.icon className={`h-6 w-6 text-${metric.color}-600`} />
+                  </div>
+                  <div className="text-right">
+                    <p className="text-2xl font-bold text-neutral-900">{metric.value}</p>
+                    <p className="text-sm text-neutral-600">{metric.label}</p>
+                  </div>
                 </div>
               </div>
+            ))}
+          </div>
+        )}
+
+        {/* Search and Actions Row */}
+        <div className="flex flex-col md:flex-row gap-3 items-center mb-8">
+          <div className="relative flex-1 w-full min-w-0">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search interviews by candidate, job, or status..."
+              className="w-full pl-10 pr-8 py-2 border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button variant="outline" className="flex items-center">
+              <Filter className="h-4 w-4 mr-2" />
+              Advanced Filters
+            </Button>
+            <div className="flex items-center border border-neutral-300 rounded-md overflow-hidden">
+              <button onClick={() => setViewMode('grid')} className={`p-2 ${viewMode === 'grid' ? 'bg-blue-50 text-blue-600' : 'text-neutral-400'}`}>
+                <Grid className="h-4 w-4" />
+              </button>
+              <button onClick={() => setViewMode('list')} className={`p-2 ${viewMode === 'list' ? 'bg-blue-50 text-blue-600' : 'text-neutral-400'}`}>
+                <List className="h-4 w-4" />
+              </button>
             </div>
-          ))}
+          </div>
         </div>
 
         {/* Interview Templates */}
         <div className="mb-8">
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h2 className="text-2xl font-bold text-neutral-900 mb-2">Interview Templates</h2>
               <p className="text-neutral-600">Structured frameworks for consistent and effective interviews</p>
             </div>
             <Button>
               <Plus className="h-4 w-4 mr-2" />
-              Schedule Interview
+              Create Template
             </Button>
           </div>
 
@@ -170,20 +163,20 @@ export default function VideoInterviewsPage() {
             {interviewTemplates.map((template, index) => (
               <div key={index} className="bg-white rounded-2xl border border-neutral-200 overflow-hidden hover:shadow-medium transition-all duration-300 group">
                 {/* Template Header */}
-                <div className="bg-primary-800 px-6 py-5">
+                <div className="px-6 py-5 bg-gradient-to-r from-blue-50 to-purple-50">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-4">
-                      <div className="p-2 bg-white/20 backdrop-blur-sm rounded-xl">
-                        <template.icon className="h-6 w-6 text-white" />
+                      <div className="p-2 rounded-xl bg-[#0A2F5A]/10">
+                        <template.icon className="h-6 w-6 text-[#0A2F5A]" />
                       </div>
                       <div>
-                        <h3 className="text-xl font-bold text-white">{template.title}</h3>
-                        <p className="text-white/80 text-sm">{template.description}</p>
+                        <h3 className="text-xl font-bold text-neutral-900">{template.title}</h3>
+                        <p className="text-neutral-700 text-sm">{template.description}</p>
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-white/90 text-sm">Duration</div>
-                      <div className="text-white font-bold">{template.duration}</div>
+                      <div className="text-neutral-700 text-sm">Duration</div>
+                      <div className="text-neutral-900 font-bold">{template.duration}</div>
                     </div>
                   </div>
                 </div>

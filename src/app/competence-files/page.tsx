@@ -24,6 +24,7 @@ import {
   Trash2,
   ExternalLink
 } from 'lucide-react';
+import { AnimatedPageTitle } from '@/components/ui/AnimatedPageTitle';
 import dynamic from 'next/dynamic';
 const CreateCompetenceFileModal = dynamic(() => import('@/components/competence-files/CreateCompetenceFileModal').then(m => m.CreateCompetenceFileModal), { ssr: false, loading: () => null });
 import { CreateTemplateModal } from '@/components/competence-files/CreateTemplateModal';
@@ -341,34 +342,11 @@ export default function CompetenceFilesPage() {
   };
 
   return (
-    <Layout>
+    <Layout fullWidth>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Competence Files</h1>
-            <p className="text-gray-600 mt-1">
-              Create and manage polished, client-facing candidate profiles
-            </p>
-          </div>
-          <div className="flex items-center space-x-3">
-            <Button 
-              onClick={() => setIsCreateTemplateModalOpen(true)}
-              variant="outline"
-              className="border-primary-500 text-primary-600 hover:bg-primary-50"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Create Template
-            </Button>
-            <button 
-              onClick={() => setIsCreateModalOpen(true)}
-              className="btn-primary flex items-center space-x-2"
-              data-testid="create-competence-file-btn"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Create Competence File</span>
-            </button>
-          </div>
+        <div className="px-4 sm:px-6 lg:px-8">
+          <AnimatedPageTitle title="Competence Files" Icon={FileText} />
+          <p className="text-sm text-gray-500 mt-1">Create and manage polished, client-facing candidate profiles</p>
         </div>
 
         {/* Tabs */}
@@ -397,69 +375,12 @@ export default function CompetenceFilesPage() {
           </nav>
         </div>
 
-        {/* Stats Cards */}
-        {activeTab === 'files' && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600">Total Files</p>
-                  <p className="text-2xl font-bold text-gray-900">{competenceFiles.length}</p>
-                </div>
-                <FileText className="h-8 w-8 text-blue-600" />
-              </div>
-            </CardContent>
-          </Card>
-          
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600">Generated</p>
-                  <p className="text-2xl font-bold text-gray-900">
-                    {competenceFiles.filter(f => f.status === 'Generated').length}
-                  </p>
-                </div>
-                <Download className="h-8 w-8 text-green-600" />
-              </div>
-            </CardContent>
-          </Card>
-          
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600">Drafts</p>
-                  <p className="text-2xl font-bold text-gray-900">
-                    {competenceFiles.filter(f => f.status === 'Draft').length}
-                  </p>
-                </div>
-                <FileText className="h-8 w-8 text-yellow-600" />
-              </div>
-            </CardContent>
-          </Card>
-          
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-600">Total Downloads</p>
-                  <p className="text-2xl font-bold text-gray-900">
-                    {competenceFiles.reduce((sum, f) => sum + f.downloadCount, 0)}
-                  </p>
-                </div>
-                <Share2 className="h-8 w-8 text-purple-600" />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-        )}
+        {/* Removed summary stats to keep header minimalist and maximize space */}
 
         {/* Search and Filters */}
         <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-4">
-            <div className="relative flex-1 max-w-md">
+          <div className="flex flex-col md:flex-row gap-3 items-center w-full">
+            <div className="relative flex-1 w-full min-w-0">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
               <input
                 type="text"
@@ -480,7 +401,7 @@ export default function CompetenceFilesPage() {
             </div>
             
             {activeTab === 'files' && (
-              <div className="flex items-center space-x-2">
+              <div className="hidden md:flex items-center gap-2">
                 <Filter className="h-4 w-4 text-gray-400" />
                 <select
                   value={selectedFilter}
@@ -497,13 +418,44 @@ export default function CompetenceFilesPage() {
                 </select>
               </div>
             )}
+
+            <div className="flex items-center gap-2 shrink-0">
+              <Button 
+                onClick={() => setIsCreateTemplateModalOpen(true)}
+                variant="outline"
+                className="border-primary-500 text-primary-600 hover:bg-primary-50"
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Create Template
+              </Button>
+              <button 
+                onClick={() => setIsCreateModalOpen(true)}
+                className="btn-primary flex items-center space-x-2"
+                data-testid="create-competence-file-btn"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Create Competence File</span>
+              </button>
+            </div>
           </div>
 
-          {/* Multi-select controls (always visible when files exist) */}
-          {activeTab === 'files' && filteredFiles.length > 0 && (
-            <div className="flex items-center space-x-3">
-              <div className="flex items-center space-x-2 text-sm text-gray-600">
-                <span>{selectedFiles.size} of {filteredFiles.length} selected</span>
+          {/* Multi-select controls moved below as discreet checkbox */}
+        </div>
+
+        {/* Content */}
+        {activeTab === 'files' ? (
+          <div className="space-y-4">
+            {filteredFiles.length > 0 && (
+              <div className="flex items-center justify-between -mb-2">
+                <label className="inline-flex items-center gap-2 text-xs text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={selectedFiles.size === filteredFiles.length && filteredFiles.length > 0}
+                    onChange={selectAllFiles}
+                    className="h-3.5 w-3.5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                  />
+                  <span>Select all</span>
+                </label>
                 {selectedFiles.size > 0 && (
                   <Button
                     onClick={handleBulkDelete}
@@ -512,25 +464,11 @@ export default function CompetenceFilesPage() {
                     className="border-red-300 text-red-600 hover:bg-red-50"
                   >
                     <Trash2 className="h-3 w-3 mr-1" />
-                    Delete Selected ({selectedFiles.size})
+                    Delete selected ({selectedFiles.size})
                   </Button>
                 )}
               </div>
-              <Button
-                onClick={selectAllFiles}
-                variant="outline"
-                size="sm"
-                className="border-gray-300 text-gray-600 hover:bg-gray-50"
-              >
-                {selectedFiles.size === filteredFiles.length ? 'Deselect All' : 'Select All'}
-              </Button>
-            </div>
-          )}
-        </div>
-
-        {/* Content */}
-        {activeTab === 'files' ? (
-          <div className="space-y-4">
+            )}
             {filteredFiles.length === 0 ? (
               <div className="text-center py-12">
                 <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />

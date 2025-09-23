@@ -1,10 +1,10 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { generatePDF } from '@/lib/pdf-service';
 import { auth } from '@clerk/nextjs/server';
-import { prisma } from '@/lib/prisma';
 import { put } from '@vercel/blob';
-import { CompetenceFileStatus } from '@prisma/client';
 import { type EnrichedContent } from '@/lib/ai/competence-enrichment';
 
 // Function to extract client information from job description
@@ -2680,7 +2680,7 @@ export async function POST(request: NextRequest) {
     // Handle draft saving (save only, no file generation)
     if (saveOnly || format === 'draft') {
       // Find or create candidate first
-      let candidate = await prisma.candidate.findFirst({
+      let candidate = await db.candidate.findFirst({
         where: {
           OR: [
             { id: candidateData.id },
@@ -2699,7 +2699,7 @@ export async function POST(request: NextRequest) {
         // Create candidate if not found - use email or generate a unique identifier
         const email = candidateData.email || `${candidateData.fullName.replace(/\s+/g, '').toLowerCase()}@temp.generated`;
         
-        candidate = await prisma.candidate.create({
+        candidate = await db.candidate.create({
           data: {
             firstName: candidateData.fullName.split(' ')[0] || 'Unknown',
             lastName: candidateData.fullName.split(' ').slice(1).join(' ') || '',
@@ -2769,7 +2769,7 @@ export async function POST(request: NextRequest) {
     
     if (!saveOnly) {
       // Find or create candidate first to ensure valid candidateId
-      let candidate = await prisma.candidate.findFirst({
+      let candidate = await db.candidate.findFirst({
         where: {
           OR: [
             { id: candidateData.id },
@@ -2788,7 +2788,7 @@ export async function POST(request: NextRequest) {
         // Create candidate if not found
         const email = candidateData.email || `${candidateData.fullName.replace(/\s+/g, '').toLowerCase()}@temp.generated`;
         
-        candidate = await prisma.candidate.create({
+        candidate = await db.candidate.create({
           data: {
             firstName: candidateData.fullName.split(' ')[0] || 'Unknown',
             lastName: candidateData.fullName.split(' ').slice(1).join(' ') || '',
@@ -2825,7 +2825,7 @@ export async function POST(request: NextRequest) {
     });
     
     // Save to database (if not draft) using the validated candidate ID
-    const databaseResult: DatabaseResult = !saveOnly ? await prisma.competenceFile.create({
+    const databaseResult: DatabaseResult = !saveOnly ? await db.competenceFile.create({
       data: {
         fileName: filename,
         candidateId: candidateData.id, // Now using validated candidate ID
@@ -2833,7 +2833,7 @@ export async function POST(request: NextRequest) {
         filePath: filename,
         downloadUrl: uploadResult.url, // Use upload result directly
         format: fileFormat,
-        status: CompetenceFileStatus.READY,
+        status: 'READY',
         version: 1,
         metadata: {
           client,

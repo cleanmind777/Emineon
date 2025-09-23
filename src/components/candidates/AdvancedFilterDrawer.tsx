@@ -361,17 +361,17 @@ export function AdvancedFilterDrawer({ isOpen, onClose, onApplyFilters }: Filter
       
       <div className="absolute right-0 top-0 h-full w-full max-w-2xl bg-white shadow-large rounded-l-2xl">
         <div className="flex h-full flex-col">
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4 bg-gradient-to-r from-teal-600 via-primary-600 to-primary-800 rounded-tl-2xl">
+          {/* Header (match Candidate Drawer gradient) */}
+          <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4 bg-gradient-to-r from-blue-50 to-purple-50 rounded-tl-2xl">
             <div className="flex items-center space-x-3">
-              <div className="p-2 bg-white/20 backdrop-blur-sm rounded-lg shadow-medium">
-                <Filter className="h-6 w-6 text-white" />
+              <div className="p-2 bg-[#0A2F5A]/10 rounded-lg">
+                <Filter className="h-6 w-6 text-[#0A2F5A]" />
               </div>
-              <h2 className="text-xl font-semibold text-white">Advanced Filters</h2>
+              <h2 className="text-xl font-semibold text-gray-900">Advanced Filters</h2>
             </div>
             <button
               onClick={onClose}
-              className="p-2 text-white/80 hover:text-white hover:bg-white/10 backdrop-blur-sm rounded-lg transition-colors"
+              className="p-2 text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors"
             >
               <X className="h-5 w-5" />
             </button>

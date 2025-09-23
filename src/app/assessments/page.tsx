@@ -11,7 +11,7 @@ import { CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { 
   Send, Grid, List, Code, Brain, Award, 
-  X, ChevronDown, ClipboardList, Edit, Shield, Copy, ArrowRight,
+  X, ChevronDown, ChevronUp, ClipboardList, Edit, Shield, Copy, ArrowRight,
   UserPlus, UserCheck, Calendar, Plus, Settings, Search, Clock, Users, 
   FileText, CheckCircle, AlertCircle, Eye, Download, 
   Filter, Star, Building, Phone, Mail, MapPin, 
@@ -19,6 +19,8 @@ import {
   BarChart3, MoreVertical, Mic, Loader2
 } from 'lucide-react';
 import { Layout } from '@/components/layout/Layout';
+import { AnimatedPageTitle } from '@/components/ui/AnimatedPageTitle';
+import { FileText as FileTextIcon } from 'lucide-react';
 
 interface Assessment {
   id: string;
@@ -79,6 +81,7 @@ export default function AssessmentsPage() {
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [showFilters, setShowFilters] = useState(false);
   const [selectedAssessments, setSelectedAssessments] = useState<string[]>([]);
+  const [showHeaderMetrics, setShowHeaderMetrics] = useState(false);
   
   // Modal states
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -2257,18 +2260,64 @@ export default function AssessmentsPage() {
   }
 
   return (
-    <Layout>
-      <div className="p-6">
+    <Layout fullWidth>
+      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">Assessments</h1>
-            <p className="text-gray-600 mt-1">Create and manage technical assessments for candidates</p>
+            <AnimatedPageTitle title="Assessments" Icon={FileTextIcon} />
+            <p className="text-neutral-600 mt-1">Create and manage technical assessments for candidates</p>
           </div>
-          <div className="flex items-center space-x-3">
+          <button
+            type="button"
+            onClick={() => setShowHeaderMetrics(v => !v)}
+            className="inline-flex items-center gap-2 text-neutral-600 hover:text-neutral-800"
+            aria-expanded={showHeaderMetrics}
+          >
+            {showHeaderMetrics ? <ChevronUp className="w-4 h-4"/> : <ChevronDown className="w-4 h-4"/>}
+            <span>{showHeaderMetrics ? 'Hide header overview' : 'Show header overview'}</span>
+          </button>
+        </div>
+
+        {/* Header Metrics (collapsed by default) */}
+        {showHeaderMetrics && (
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
+            <Card><CardContent className="p-6"><div className="flex items-center justify-between"><div><p className="text-sm font-medium text-neutral-600">Total Tests</p><p className="text-2xl font-bold text-neutral-900">{assessments.length}</p></div><FileText className="h-8 w-8 text-blue-600" /></div></CardContent></Card>
+            <Card><CardContent className="p-6"><div className="flex items-center justify-between"><div><p className="text-sm font-medium text-neutral-600">Active</p><p className="text-2xl font-bold text-neutral-900">{assessments.filter(a=>a.status==='active').length}</p></div><TrendingUp className="h-8 w-8 text-green-600" /></div></CardContent></Card>
+            <Card><CardContent className="p-6"><div className="flex items-center justify-between"><div><p className="text-sm font-medium text-neutral-600">Completed</p><p className="text-2xl font-bold text-neutral-900">{assessments.filter(a=>a.status==='completed').length}</p></div><CheckCircle className="h-8 w-8 text-emerald-600" /></div></CardContent></Card>
+            <Card><CardContent className="p-6"><div className="flex items-center justify-between"><div><p className="text-sm font-medium text-neutral-600">Avg Candidates/Test</p><p className="text-2xl font-bold text-neutral-900">{assessments.length ? Math.round(assessments.reduce((s,a)=>s+(a.candidates||0),0)/assessments.length) : 0}</p></div><Users className="h-8 w-8 text-purple-600" /></div></CardContent></Card>
+          </div>
+        )}
+
+        {/* Search and Filters - Clients-like row */}
+        <div className="flex flex-col md:flex-row gap-3 items-center mb-6">
+          <div className="relative flex-1 w-full min-w-0">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Search by test name, domain, or candidate"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-8 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button variant="outline" className="flex items-center">
+              <Filter className="h-4 w-4 mr-2" />
+              Advanced Filters
+            </Button>
+            <div className="flex items-center border border-gray-300 rounded-md overflow-hidden">
+              <button onClick={() => setViewMode('grid')} className={`p-2 ${viewMode === 'grid' ? 'bg-blue-50 text-blue-600' : 'text-gray-400'}`}>
+                <Grid className="h-4 w-4" />
+              </button>
+              <button onClick={() => setViewMode('list')} className={`p-2 ${viewMode === 'list' ? 'bg-blue-50 text-blue-600' : 'text-gray-400'}`}>
+                <List className="h-4 w-4" />
+              </button>
+            </div>
             <Button 
               variant="outline"
               className="border-primary-500 text-primary-600 hover:bg-primary-50"
+              onClick={() => {/* optional export */}}
             >
               <Download className="h-4 w-4 mr-2" />
               Export
@@ -2280,41 +2329,6 @@ export default function AssessmentsPage() {
               <Plus className="h-4 w-4" />
               <span>Create Assessment</span>
             </button>
-          </div>
-        </div>
-
-        {/* Search and Filters */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex-1 max-w-md relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search by test name, domain, or candidate"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            />
-          </div>
-          
-          <div className="flex items-center space-x-3">
-            <Button variant="outline" className="flex items-center">
-              <Filter className="h-4 w-4 mr-2" />
-              Filters
-            </Button>
-            <div className="flex border border-gray-300 rounded-lg overflow-hidden">
-              <button
-                onClick={() => setViewMode('grid')}
-                className={`p-2 ${viewMode === 'grid' ? 'bg-blue-500 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
-              >
-                <Grid className="h-4 w-4" />
-              </button>
-              <button
-                onClick={() => setViewMode('list')}
-                className={`p-2 ${viewMode === 'list' ? 'bg-blue-500 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
-              >
-                <List className="h-4 w-4" />
-              </button>
-            </div>
           </div>
         </div>
 

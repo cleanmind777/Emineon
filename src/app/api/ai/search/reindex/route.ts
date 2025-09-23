@@ -1,8 +1,8 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleAuth } from '@/lib/auth-utils';
 import { rebuildCoreEntitiesIndex } from '@/lib/ai/search-index';
-import { prisma } from '@/lib/prisma';
-
 export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest) {
@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
     // This is idempotent and will no-op if already present
     // Create table with Prisma-expected camelCase columns
     try {
-      await prisma.$executeRawUnsafe(`
+      await db.$executeRawUnsafe(`
         CREATE TABLE IF NOT EXISTS "search_documents" (
           "id" text PRIMARY KEY,
           "sourceType" text NOT NULL,
@@ -32,18 +32,18 @@ export async function POST(req: NextRequest) {
       `);
     } catch {}
     try {
-      await prisma.$executeRawUnsafe(`
+      await db.$executeRawUnsafe(`
         ALTER TABLE "search_documents"
         ADD CONSTRAINT IF NOT EXISTS "search_documents_source_unique"
         UNIQUE ("sourceType", "sourceId");
       `);
     } catch {}
     // Try enabling vector and adding optional vector column and indexes
-    try { await prisma.$executeRawUnsafe(`CREATE EXTENSION IF NOT EXISTS vector;`); } catch {}
-    try { await prisma.$executeRawUnsafe(`ALTER TABLE "search_documents" ADD COLUMN IF NOT EXISTS "embedding_vec" vector(1536);`); } catch {}
-    try { await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS idx_search_documents_embedding_vec ON "search_documents" USING ivfflat ("embedding_vec" vector_cosine_ops) WITH (lists = 100);`); } catch {}
+    try { await db.$executeRawUnsafe(`CREATE EXTENSION IF NOT EXISTS vector;`); } catch {}
+    try { await db.$executeRawUnsafe(`ALTER TABLE "search_documents" ADD COLUMN IF NOT EXISTS "embedding_vec" vector(1536);`); } catch {}
+    try { await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS idx_search_documents_embedding_vec ON "search_documents" USING ivfflat ("embedding_vec" vector_cosine_ops) WITH (lists = 100);`); } catch {}
     // Optional lexical index (expression) without extra column
-    try { await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS idx_search_documents_tsv ON "search_documents" USING GIN ((to_tsvector('simple', coalesce("title",'') || ' ' || coalesce("text",''))));`); } catch {}
+    try { await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS idx_search_documents_tsv ON "search_documents" USING GIN ((to_tsvector('simple', coalesce("title",'') || ' ' || coalesce("text",''))));`); } catch {}
     await rebuildCoreEntitiesIndex();
     return NextResponse.json({ ok: true });
   } catch (err: any) {

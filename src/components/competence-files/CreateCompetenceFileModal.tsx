@@ -5,7 +5,7 @@ import { useAuth } from '@clerk/nextjs';
 import { Button } from '@/components/ui/Button';
 import { X } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
-import { ChevronUp, ChevronDown } from 'lucide-react';
+import { ChevronDown, Brain } from 'lucide-react';
 
 
 // Import step components
@@ -90,12 +90,11 @@ export function CreateCompetenceFileModal({
     title: '',
     company: ''
   });
-  const [jobInputMethod, setJobInputMethod] = useState<'text' | 'file' | 'voice'>('text');
+  const [jobInputMethod, setJobInputMethod] = useState<'existing' | 'text' | 'file' | 'voice'>('text');
   const [isRecording, setIsRecording] = useState(false);
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
   const [jobDescriptionFiles, setJobDescriptionFiles] = useState<File[]>([]);
   const [isJobDescriptionExpanded, setIsJobDescriptionExpanded] = useState(false);
-  const [headerCollapsed, setHeaderCollapsed] = useState(false);
   
   // Manager contact details
   const [managerName, setManagerName] = useState('');
@@ -105,6 +104,10 @@ export function CreateCompetenceFileModal({
   // Additional state for editor
   const [isGenerating, setIsGenerating] = useState(false);
   const [isAutoSaving, setIsAutoSaving] = useState(false);
+  const [editingFileId, setEditingFileId] = useState<string | undefined>(undefined);
+  const [isMinimized, setIsMinimized] = useState(false);
+  const [showReadyBadge, setShowReadyBadge] = useState(false);
+  const [showMinimizeHint, setShowMinimizeHint] = useState(false);
 
   // Processing feedback states
   const [processingStep, setProcessingStep] = useState('');
@@ -134,8 +137,43 @@ export function CreateCompetenceFileModal({
       });
 
       if (!extractRes.ok) {
-        const errorText = await extractRes.text();
-        throw new Error(errorText || `Extraction failed: ${extractRes.status}`);
+        // Fallback: send the original file directly to the parser API (slower but robust)
+        const primaryErrorText = await extractRes.text().catch(() => '');
+        console.warn('⚠️ Text extraction failed, falling back to direct file parsing. Error:', primaryErrorText);
+
+        const fd = new FormData();
+        fd.append('file', files[0]);
+        const fileParseRes = await fetch('/api/competence-files/parse-resume', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` },
+          // Do not set Content-Type when sending FormData; browser sets boundary
+          body: fd,
+        });
+
+        if (!fileParseRes.ok) {
+          const t = await fileParseRes.text().catch(() => '');
+          throw new Error(t || `Direct file parse failed: ${fileParseRes.status}`);
+        }
+
+        const parsed = await fileParseRes.json();
+        if (!parsed.success || !parsed.data) {
+          throw new Error(parsed.message || 'Invalid response format from direct file parse');
+        }
+
+        const newCandidate = {
+          ...parsed.data,
+          yearsOfExperience: typeof parsed.data?.yearsOfExperience === 'number' && Number.isFinite(parsed.data.yearsOfExperience)
+            ? parsed.data.yearsOfExperience
+            : 0,
+          summary: parsed.data?.summary ?? '',
+        } as CandidateData;
+
+        if (!newCandidate.fullName) {
+          throw new Error('Could not extract candidate name from file. Please ensure the file contains clear candidate information.');
+        }
+
+        setSelectedCandidate(newCandidate);
+        return; // Fallback path succeeded, stop here
       }
 
       const extracted = await extractRes.json();
@@ -362,9 +400,37 @@ export function CreateCompetenceFileModal({
           throw new Error('No text could be extracted from the uploaded files');
         }
       } else {
-        const errorData = await response.json().catch(() => ({}));
-        console.error('❌ Text extraction failed:', { status: response.status, error: errorData });
-        throw new Error(errorData.error || `Failed to extract text from files (${response.status})`);
+        const errorText = await response.text().catch(() => '');
+        console.warn('⚠️ Text extraction failed for job description. Falling back to direct file parsing via OpenAI.', errorText);
+
+        // Fallback: send first file directly to OpenAI job-description parser
+        const fd = new FormData();
+        fd.append('file', files[0]);
+        const fileParseRes = await fetch('/api/ai/job-description/parse', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` },
+          body: fd,
+        });
+        if (!fileParseRes.ok) {
+          const t = await fileParseRes.text().catch(() => '');
+          throw new Error(t || `Direct job file parse failed: ${fileParseRes.status}`);
+        }
+
+        const parsed = await fileParseRes.json();
+        console.log('✅ Job description parsed via OpenAI file path');
+        const composedText = [
+          parsed.title && parsed.company ? `${parsed.title} at ${parsed.company}` : (parsed.title || parsed.company || ''),
+          Array.isArray(parsed.responsibilities) ? parsed.responsibilities.join('\n') : (parsed.responsibilities || '')
+        ].filter(Boolean).join('\n\n');
+        setJobDescription({
+          text: composedText,
+          requirements: parsed.requirements || [],
+          skills: parsed.skills || [],
+          responsibilities: Array.isArray(parsed.responsibilities) ? parsed.responsibilities.join('\n') : (parsed.responsibilities || ''),
+          title: parsed.title || '',
+          company: parsed.company || ''
+        });
+        return;
       }
     } catch (error) {
       console.error('💥 Error processing job description files:', error);
@@ -507,10 +573,42 @@ export function CreateCompetenceFileModal({
   const handleSave = async () => {
     setIsAutoSaving(true);
     try {
-      // Implement save logic here
-      console.log('Saving draft...');
+      // Save a draft competence file server-side
+      const token = await getToken();
+      const payload: any = {
+        candidateId: selectedCandidate?.id,
+        candidateData: selectedCandidate ? {
+          ...selectedCandidate,
+          fullName: selectedCandidate.fullName || [selectedCandidate?.fullName].filter(Boolean).join(' ').trim(),
+        } : undefined,
+        template: selectedTemplate,
+        jobDescription,
+        managerContact: { name: managerName, email: managerEmail, phone: managerPhone },
+        language,
+        segments,
+      };
+
+      const res = await fetch('/api/competence-files/generate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ ...payload, saveOnly: true, format: 'pdf' }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(()=> '');
+        throw new Error(errText || 'Failed to save competence file');
+      }
+
+      const json = await res.json().catch(()=> ({}));
+      // Notify parent to refresh list and close the modal
+      if (typeof onSuccess === 'function') onSuccess(json?.fileUrl || 'saved');
+      if (typeof onClose === 'function') onClose();
     } catch (error) {
       console.error('Error saving draft:', error);
+      alert(`Failed to save competence file. ${error instanceof Error ? error.message : ''}`);
     } finally {
       setIsAutoSaving(false);
     }
@@ -876,6 +974,7 @@ export function CreateCompetenceFileModal({
       
       // Load the segments from existing file data
       loadFromExisting(existingFileData);
+      setEditingFileId(existingFileData.id);
       
       // Skip to editor step for editing
       setCurrentStep(4);
@@ -883,6 +982,37 @@ export function CreateCompetenceFileModal({
       console.log('✅ Existing competence file loaded for editing');
     }
   }, [existingFileData, isOpen]);
+
+  // Ready when no async processing is running (post-extraction or post-generation)
+  const isReady = !isParsing && !isGenerating;
+
+  useEffect(() => {
+    if (isReady) {
+      setShowReadyBadge(true);
+      const t = setTimeout(() => setShowReadyBadge(false), 2500);
+      return () => clearTimeout(t);
+    }
+  }, [isReady]);
+
+  useEffect(() => {
+    if (isParsing || isGenerating) {
+      setShowMinimizeHint(true);
+      const t = setTimeout(() => setShowMinimizeHint(false), 2200);
+      // persist pill state globally so it survives route changes
+      try {
+        localStorage.setItem('cfPill', JSON.stringify({
+          active: true,
+          status: isParsing ? 'extracting' : 'generating',
+          progress: isGenerating ? processingProgress : 0,
+        }));
+      } catch {}
+      return () => clearTimeout(t);
+    }
+    // when idle/ready, update pill state to ready (kept visible until clicked)
+    try {
+      localStorage.setItem('cfPill', JSON.stringify({ active: true, status: 'ready' }));
+    } catch {}
+  }, [isParsing, isGenerating]);
 
   if (!isOpen) return null;
 
@@ -893,46 +1023,65 @@ export function CreateCompetenceFileModal({
     : 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50';
   const innerClass = isEditorStep
     ? 'w-full h-full flex flex-col' // Full page for editor
-    : 'bg-white rounded-lg shadow-xl w-full max-w-6xl h-[90vh] m-4 flex flex-col';
+    : 'bg-white rounded-2xl shadow-xl w-full max-w-6xl h-[90vh] m-4 flex flex-col overflow-hidden';
+
+  // Bottom-right pill when minimized
+  const Pill = (
+    <button
+      onClick={() => setIsMinimized(false)}
+      className={`fixed bottom-4 right-4 z-[60] px-4 py-2 rounded-full shadow-emineon flex items-center space-x-2 transition-colors ${isReady ? 'bg-green-600 hover:bg-green-700 text-white' : 'bg-[#0A2F5A] hover:bg-[#083248] text-white'}`}
+      title={isReady ? 'Ready - open editor' : 'Working - view progress'}
+    >
+      <div className={`w-6 h-6 rounded-full flex items-center justify-center ${isReady ? 'bg-white/20' : 'bg-white/10'}`}>
+        <Brain className={`h-4 w-4 ${isReady ? 'text-white' : 'text-white animate-pulse'}`} />
+      </div>
+      <span className="text-sm font-medium">
+        {isParsing ? 'Extracting…' : isGenerating ? `Generating ${processingProgress}%` : 'Ready'}
+      </span>
+      {showReadyBadge && <span className="ml-2 text-[10px] px-2 py-0.5 bg-white/20 rounded-full">Ready</span>}
+    </button>
+  );
+
+  if (isMinimized) {
+    return <>{Pill}</>;
+  }
 
   return (
-    <div className={modalClass}>
-      <div className={innerClass}>
+    <div
+      className={modalClass}
+      onClick={() => {
+        if (isParsing) setIsMinimized(true);
+      }}
+    >
+      <div className={innerClass} onClick={(e) => e.stopPropagation()}>
         {/* Header: Always show stepper and exit button */}
-        <div className={`flex items-center justify-between p-6 border-b flex-shrink-0 transition-all duration-300 ${headerCollapsed ? 'h-10 min-h-10 py-1' : ''}`} style={{ minHeight: headerCollapsed ? 40 : undefined, height: headerCollapsed ? 40 : undefined, overflow: 'hidden' }}>
-          <div className={`${headerCollapsed ? 'truncate' : ''}`} style={{ maxWidth: headerCollapsed ? '80vw' : undefined }}>
-            {!headerCollapsed && (
-              <>
-                <h2 className="text-xl font-semibold">Create Competence File</h2>
-                <div className="flex items-center space-x-4 mt-2">
-                  {[1, 2, 3, 4].map((step) => (
-                    <div key={step} className="flex items-center space-x-2">
-                      <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-medium ${
-                        currentStep === step 
-                          ? 'bg-primary-600 text-white' 
-                          : currentStep > step 
-                            ? 'bg-success-600 text-white' 
-                            : 'bg-secondary-200 text-secondary-600'
-                      }`}>
-                        {step}
-                      </div>
-                      <span className={`text-sm ${
-                        currentStep === step ? 'text-primary-600 font-medium' : 'text-secondary-600'
-                      }`}>
-                        {step === 1 && 'Candidate'}
-                        {step === 2 && 'Job Description'}
-                        {step === 3 && 'Template'}
-                        {step === 4 && 'Editor'}
-                      </span>
-                      {step < 4 && <span className="text-gray-300">→</span>}
-                    </div>
-                  ))}
+        <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50 flex-shrink-0">
+          <div>
+            <h2 className="text-xl font-semibold">Create Competence File</h2>
+            <div className="flex items-center space-x-4 mt-2">
+              {[1, 2, 3, 4].map((step) => (
+                <div key={step} className="flex items-center space-x-2">
+                  <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-medium ${
+                    currentStep === step 
+                      ? 'bg-primary-600 text-white' 
+                      : currentStep > step 
+                        ? 'bg-success-600 text-white' 
+                        : 'bg-secondary-200 text-secondary-600'
+                  }`}>
+                    {step}
+                  </div>
+                  <span className={`text-sm ${
+                    currentStep === step ? 'text-primary-600 font-medium' : 'text-secondary-600'
+                  }`}>
+                    {step === 1 && 'Candidate'}
+                    {step === 2 && 'Job Description'}
+                    {step === 3 && 'Template'}
+                    {step === 4 && 'Editor'}
+                  </span>
+                  {step < 4 && <span className="text-gray-300">→</span>}
                 </div>
-              </>
-            )}
-            {headerCollapsed && (
-              <span className="text-base font-semibold text-gray-700">Create Competence File</span>
-            )}
+              ))}
+            </div>
           </div>
           <div className="flex items-center space-x-2">
             {/* Language selector (always visible) */}
@@ -949,12 +1098,17 @@ export function CreateCompetenceFileModal({
               </select>
             )}
             <button
-              onClick={() => setHeaderCollapsed((v) => !v)}
-              className="p-2 rounded hover:bg-gray-100 transition-colors"
-              title={headerCollapsed ? 'Show header' : 'Collapse header'}
-              aria-label={headerCollapsed ? 'Show header' : 'Collapse header'}
+              onClick={() => setIsMinimized(true)}
+              onMouseEnter={() => setShowMinimizeHint(false)}
+              className={`relative p-2 rounded transition-all ${
+                (showMinimizeHint || isParsing)
+                  ? 'ring-2 ring-primary-300 shadow-[0_0_24px_rgba(37,99,235,0.55)] bg-white animate-[pulse_1.6s_ease-in-out_infinite]'
+                  : 'hover:bg-gray-100'
+              }`}
+              title="Minimize"
+              aria-label="Minimize"
             >
-              {headerCollapsed ? <ChevronDown className="h-5 w-5" /> : <ChevronUp className="h-5 w-5" />}
+              <ChevronDown className="h-5 w-5" />
             </button>
             <button
               onClick={onClose}
@@ -969,75 +1123,90 @@ export function CreateCompetenceFileModal({
         
         {/* Content */}
         <div className="flex-1 overflow-hidden flex flex-col">
-          {/* Step 1: Candidate Selection */}
-          {currentStep === 1 && (
-            <CandidateSelectionStep
-              selectedCandidate={selectedCandidate}
-              onCandidateSelected={setSelectedCandidate}
-              isParsing={isParsing}
-              onFileUpload={handleFileUpload}
-              onTextParse={handleTextParse}
-              onUrlParse={handleUrlParse}
-            />
-          )}
+          {isParsing ? (
+            <div className="flex-1 flex items-center justify-center p-12">
+              <div className="text-center">
+                <div className="w-16 h-16 bg-[#0A2F5A]/10 rounded-full flex items-center justify-center mx-auto mb-6">
+                  <Brain className="h-8 w-8 text-[#0A2F5A] animate-pulse" />
+                </div>
+                <h3 className="text-xl font-semibold text-gray-900 mb-2">Extracting candidate information...</h3>
+                <p className="text-gray-600">Analyzing input and structuring the profile</p>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Step 1: Candidate Selection */}
+              {currentStep === 1 && (
+                <CandidateSelectionStep
+                  selectedCandidate={selectedCandidate}
+                  onCandidateSelected={setSelectedCandidate}
+                  isParsing={isParsing}
+                  onFileUpload={handleFileUpload}
+                  onTextParse={handleTextParse}
+                  onUrlParse={handleUrlParse}
+                />
+              )}
 
-          {/* Step 2: Job Description & Manager Details */}
-          {currentStep === 2 && (
-            <JobDescriptionStep
-              jobDescription={jobDescription}
-              onJobDescriptionUpdate={setJobDescription}
-              jobInputMethod={jobInputMethod}
-              onJobInputMethodChange={setJobInputMethod}
-              isRecording={isRecording}
-              onStartRecording={startVoiceRecording}
-              onStopRecording={stopVoiceRecording}
-              isParsing={isParsing}
-              jobDescriptionFiles={jobDescriptionFiles}
-              onJobFileSelect={handleJobFileSelect}
-              isJobDescriptionExpanded={isJobDescriptionExpanded}
-              onToggleJobDescriptionExpanded={() => setIsJobDescriptionExpanded(!isJobDescriptionExpanded)}
-              managerName={managerName}
-              onManagerNameChange={setManagerName}
-              managerEmail={managerEmail}
-              onManagerEmailChange={setManagerEmail}
-              managerPhone={managerPhone}
-              onManagerPhoneChange={setManagerPhone}
-            />
-          )}
+              {/* Step 2: Job Description & Manager Details */}
+              {currentStep === 2 && (
+                <JobDescriptionStep
+                  jobDescription={jobDescription}
+                  onJobDescriptionUpdate={setJobDescription}
+                  jobInputMethod={jobInputMethod}
+                  onJobInputMethodChange={setJobInputMethod}
+                  isRecording={isRecording}
+                  onStartRecording={startVoiceRecording}
+                  onStopRecording={stopVoiceRecording}
+                  isParsing={isParsing}
+                  jobDescriptionFiles={jobDescriptionFiles}
+                  onJobFileSelect={handleJobFileSelect}
+                  isJobDescriptionExpanded={isJobDescriptionExpanded}
+                  onToggleJobDescriptionExpanded={() => setIsJobDescriptionExpanded(!isJobDescriptionExpanded)}
+                  managerName={managerName}
+                  onManagerNameChange={setManagerName}
+                  managerEmail={managerEmail}
+                  onManagerEmailChange={setManagerEmail}
+                  managerPhone={managerPhone}
+                  onManagerPhoneChange={setManagerPhone}
+                />
+              )}
 
-          {/* Step 3: Template Selection */}
-          {currentStep === 3 && selectedCandidate && (
-            <TemplateSelectionStep
-              selectedCandidate={selectedCandidate}
-              selectedTemplate={selectedTemplate}
-              onTemplateSelect={setSelectedTemplate}
-              jobDescription={jobDescription}
-            />
-          )}
+              {/* Step 3: Template Selection */}
+              {currentStep === 3 && selectedCandidate && (
+                <TemplateSelectionStep
+                  selectedCandidate={selectedCandidate}
+                  selectedTemplate={selectedTemplate}
+                  onTemplateSelect={setSelectedTemplate}
+                  jobDescription={jobDescription}
+                />
+              )}
 
-          {/* Step 4: AI-Enhanced Editor */}
-          {currentStep === 4 && selectedCandidate && (
-            <ErrorBoundary>
-              <EditorStep
-                selectedCandidate={selectedCandidate}
-                selectedTemplate={selectedTemplate}
-                jobDescription={jobDescription}
-                managerContact={{ name: managerName, email: managerEmail, phone: managerPhone }}
-                onBack={handleBack}
-                onSave={handleSave}
-                onGenerateDocument={handleGenerateDocument}
-                isGenerating={isGenerating}
-                isAutoSaving={isAutoSaving}
-                language={language}
-                onLanguageChange={handleEditorLanguageChange}
-              />
-            </ErrorBoundary>
+              {/* Step 4: AI-Enhanced Editor */}
+              {currentStep === 4 && selectedCandidate && (
+                <ErrorBoundary>
+                  <EditorStep
+                    selectedCandidate={selectedCandidate}
+                    selectedTemplate={selectedTemplate}
+                    jobDescription={jobDescription}
+                    managerContact={{ name: managerName, email: managerEmail, phone: managerPhone }}
+                    onBack={handleBack}
+                    onSave={handleSave}
+                    onGenerateDocument={handleGenerateDocument}
+                    isGenerating={isGenerating}
+                    isAutoSaving={isAutoSaving}
+                    language={language}
+                    onLanguageChange={handleEditorLanguageChange}
+                    competenceFileId={editingFileId}
+                  />
+                </ErrorBoundary>
+              )}
+            </>
           )}
         </div>
 
         {/* Footer with navigation buttons */}
         {currentStep < 4 && (
-          <div className="flex items-center justify-between p-6 border-t bg-neutral-100 flex-shrink-0">
+          <div className="flex items-center justify-between p-6 border-t bg-neutral-100 flex-shrink-0 rounded-b-2xl">
             <Button
               variant="outline"
               onClick={handleBack}
@@ -1082,6 +1251,7 @@ export function CreateCompetenceFileModal({
           </div>
         )}
       </div>
+      {isMinimized && Pill}
     </div>
   );
 } 

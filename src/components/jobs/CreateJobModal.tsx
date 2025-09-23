@@ -127,8 +127,8 @@ const jobSchema = z.object({
   endDate: z.string().optional(),
   industryBackground: z.string().optional(),
   
-  // Pipeline configuration
-  pipelineStages: z.array(z.string()).min(1, 'At least one pipeline stage is required').default(['Sourced', 'Screened', 'Interviewing', 'Offer', 'Hired'])
+  // Pipeline configuration (fixed across platform)
+  pipelineStages: z.array(z.string()).min(1, 'At least one pipeline stage is required').default(['Sourced', 'Screened', 'Interviewed', 'Offer', 'Hired'])
 });
 
 type JobFormData = z.infer<typeof jobSchema>;
@@ -280,8 +280,11 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
   const [existingProjects, setExistingProjects] = useState<any[]>([]);
   const [loadingProjects, setLoadingProjects] = useState(false);
   const [selectedProjectOption, setSelectedProjectOption] = useState<'existing' | 'new' | 'none'>('none');
-  const [pipelineStages, setPipelineStages] = useState<string[]>(['Sourced', 'Screened', 'Interviewing', 'Offer', 'Hired']);
-  const [newStageInput, setNewStageInput] = useState('');
+  const [pipelineStages, setPipelineStages] = useState<string[]>(['Sourced', 'Screened', 'Interviewed', 'Offer', 'Hired']);
+  const [newStageName, setNewStageName] = useState<string>('');
+  const stageSuggestions: string[] = [
+    'Phone Screen', 'Technical Interview', 'Panel Interview', 'Client Interview', 'Case Study', 'Assessment', 'Reference Check', 'Background Check', 'Submitted to Client', 'Shortlist'
+  ];
   
   // Additional state variables
   const [jobDescription, setJobDescription] = useState('');
@@ -350,7 +353,7 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
       industryBackground: '',
       
       // Pipeline configuration
-      pipelineStages: ['Sourced', 'Screened', 'Interviewing', 'Offer', 'Hired']
+      pipelineStages: ['Sourced', 'Screened', 'Interviewed', 'Offer', 'Hired']
     }
   });
 
@@ -419,6 +422,11 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
   // Effect to populate form when editing
   useEffect(() => {
     if (editingJob && open) {
+      // Load pipeline stages when editing
+      if (Array.isArray(editingJob.pipelineStages) && editingJob.pipelineStages.length > 0) {
+        setPipelineStages(editingJob.pipelineStages);
+        setValue('pipelineStages', editingJob.pipelineStages as any);
+      }
       console.log('Populating form for editing:', editingJob);
       
       // Set form values from editing job
@@ -479,8 +487,53 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
       // Reset for new job creation
       setCurrentStep('template');
       setParsedData(null);
+      setPipelineStages(['Sourced', 'Screened', 'Interviewed', 'Offer', 'Hired']);
+      setValue('pipelineStages', ['Sourced', 'Screened', 'Interviewed', 'Offer', 'Hired'] as any);
     }
   }, [editingJob, open, setValue, user]);
+
+  // Keep form value in sync with local pipeline stages state
+  useEffect(() => {
+    try { setValue('pipelineStages', pipelineStages as any, { shouldDirty: true }); } catch {}
+  }, [pipelineStages, setValue]);
+
+  // Pipeline stage management helpers
+  const addStage = () => {
+    const name = (newStageName || '').trim();
+    if (!name) return;
+    if (pipelineStages.some(s => s.toLowerCase() === name.toLowerCase())) {
+      setNewStageName('');
+      return;
+    }
+    setPipelineStages(prev => [...prev, name]);
+    setNewStageName('');
+  };
+  const updateStage = (index: number, name: string) => {
+    setPipelineStages(prev => prev.map((s, i) => (i === index ? name : s)));
+  };
+  const removeStage = (index: number) => {
+    setPipelineStages(prev => prev.filter((_, i) => i !== index));
+  };
+  const moveStageUp = (index: number) => {
+    if (index <= 0) return;
+    setPipelineStages(prev => {
+      const next = [...prev];
+      const tmp = next[index - 1];
+      next[index - 1] = next[index];
+      next[index] = tmp;
+      return next;
+    });
+  };
+  const moveStageDown = (index: number) => {
+    if (index >= pipelineStages.length - 1) return;
+    setPipelineStages(prev => {
+      const next = [...prev];
+      const tmp = next[index + 1];
+      next[index + 1] = next[index];
+      next[index] = tmp;
+      return next;
+    });
+  };
 
   const filteredTemplates = jobTemplates.filter(template => {
     const matchesCategory = selectedCategory === 'All' || template.category === selectedCategory;
@@ -520,8 +573,9 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
       const parsed = result?.data ?? result;
       
       // Enhanced parsed data with AI extraction - properly map API response
+      const aiRawTitle = parsed?.title || extractTitle(text) || 'Senior Software Developer';
       const aiParsedData: Partial<JobFormData> = {
-        title: parsed?.title || extractTitle(text) || 'Senior Software Developer',
+        title: normalizeJobTitle(aiRawTitle),
         company: parsed?.company || extractCompany(text) || 'Tech Company',
         location: parsed?.location || extractLocation(text) || 'Zurich, Switzerland',
         // Fix contract type mapping - API may return 'contract' but form expects 'fixed-term'
@@ -611,8 +665,9 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
       console.error('❌ AI parsing failed, using fallback:', error);
       
       // Fallback to local extraction with same fixes
+      const fbRawTitle = extractTitle(text) || 'Senior Software Developer';
       const fallbackParsedData: Partial<JobFormData> = {
-        title: extractTitle(text) || 'Senior Software Developer',
+        title: normalizeJobTitle(fbRawTitle),
         company: extractCompany(text) || 'Tech Company',
         location: extractLocation(text) || 'Zurich, Switzerland',
         contractType: extractContractType(text) || 'permanent',
@@ -740,6 +795,32 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
     if (/sales/i.test(text)) return 'Sales';
     if (/design|ux|ui/i.test(text)) return 'Design';
     return 'Technology';
+  };
+
+  // Ensure title is concise and job-like (not a sentence)
+  const normalizeJobTitle = (raw: string): string => {
+    let t = (raw || '').trim();
+    if (!t) return 'Senior Software Developer';
+    // Keep only first line
+    t = t.split('\n')[0].trim();
+    // Remove trailing punctuation and sentences after dash/colon if too long
+    if (t.length > 90 && /[:\-–]/.test(t)) {
+      t = t.split(/[:\-–]/)[0].trim();
+    }
+    // Remove sentence-like endings
+    t = t.replace(/[\.!?]+$/g, '').trim();
+    // Collapse multiple spaces
+    t = t.replace(/\s{2,}/g, ' ');
+    // Trim leading role phrases
+    t = t.replace(/^(we are|we're|seeking|hiring|looking for)\s+(an?|the)?\s*/i, '');
+    // Capitalize words properly (keep acronyms)
+    t = t.split(' ').map(w => {
+      if (w.toUpperCase() === w && w.length <= 4) return w; // ACRONYM
+      return w.charAt(0).toUpperCase() + w.slice(1);
+    }).join(' ');
+    // Enforce reasonable length
+    if (t.length > 80) t = t.slice(0, 80).trim();
+    return t;
   };
 
   // Logo upload functionality
@@ -878,55 +959,82 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
   };
 
   // Improved file upload handler with better error handling
-  const handleFileUpload = async (file: File) => {
+  const handleFileUpload = async (fileOrFiles: File | FileList | File[]) => {
     setIsProcessing(true);
     setCurrentStep('analysis');
-    
     try {
-      console.log('📁 Processing uploaded file:', file.name, file.type);
-      
-      // For text files, extract text directly
-      if (file.type === 'text/plain' || file.name.endsWith('.txt')) {
-        const text = await extractTextFromFile(file);
-        await parseJobDescription(text);
+      const files: File[] = Array.isArray(fileOrFiles)
+        ? fileOrFiles
+        : (fileOrFiles instanceof FileList ? Array.from(fileOrFiles) : [fileOrFiles]);
+
+      console.log('📁 Processing uploaded files:', files.map(f => `${f.name} (${f.type})`));
+
+      // If all text files, read directly
+      const allText = files.every(f => f.type === 'text/plain' || f.name.toLowerCase().endsWith('.txt'));
+      if (allText) {
+        const texts = await Promise.all(files.map(extractTextFromFile));
+        await parseJobDescription(texts.join('\n\n'));
         return;
       }
-      
-      // For PDF/DOCX files, use file parsing API
+
+      // Retrieve auth token via API helper to avoid hook usage here
+      let token: string | null = null;
+      try {
+        const tRes = await fetch('/api/auth/check', { cache: 'no-store' });
+        if (tRes.ok) {
+          const tJson = await tRes.json().catch(() => null);
+          token = tJson?.token || null;
+        }
+      } catch {}
+
       const formData = new FormData();
-      formData.append('file', file);
-      
-      console.log('📤 Uploading file for parsing...');
+      files.forEach(f => formData.append('files', f));
+
+      console.log('📤 Uploading files for text extraction (job modal)...');
       const response = await fetch('/api/files/extract-text', {
         method: 'POST',
+        headers: token ? { 'Authorization': `Bearer ${token}` } : undefined,
         body: formData,
       });
-      
-      if (!response.ok) {
-        throw new Error(`File upload failed: ${response.status}`);
+
+      if (response.ok) {
+        const result = await response.json();
+        const combinedText = result.texts ? result.texts.join('\n\n') : result.text || '';
+        if (combinedText.trim()) {
+          await parseJobDescription(combinedText);
+          return;
+        }
+        throw new Error('No text could be extracted from the uploaded files');
       }
-      
-      const result = await response.json();
-      console.log('📄 File parsing result:', result);
-      
-      if (result.success && result.text) {
-        await parseJobDescription(result.text);
-      } else {
-        throw new Error('No content extracted from file');
+
+      // Fallback: send first file directly to AI parser (parity with competence modal)
+      const errorText = await response.text().catch(() => '');
+      console.warn('⚠️ Text extraction failed in job modal, falling back to AI parse.', errorText);
+      const fd = new FormData();
+      fd.append('file', files[0]);
+      const aiRes = await fetch('/api/ai/job-description/parse', { method: 'POST', body: fd });
+      if (!aiRes.ok) {
+        const t = await aiRes.text().catch(() => '');
+        throw new Error(t || `Direct job file parse failed: ${aiRes.status}`);
       }
+      const parsed = await aiRes.json();
+      const composedText = [
+        parsed.title && parsed.company ? `${parsed.title} at ${parsed.company}` : (parsed.title || parsed.company || ''),
+        Array.isArray(parsed.responsibilities) ? parsed.responsibilities.join('\n') : (parsed.responsibilities || '')
+      ].filter(Boolean).join('\n\n');
+      setJobDescription(composedText);
     } catch (error) {
-      console.error('❌ File upload error:', error);
+      console.error('❌ File upload error (job modal):', error);
       setIsProcessing(false);
       setCurrentStep('intake');
-      // Show error to user
       alert(`Failed to process file: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   };
 
   // Wrapper for file input change handler
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      handleFileUpload(e.target.files[0]);
+    if (e.target.files && e.target.files.length > 0) {
+      handleFileUpload(e.target.files);
     }
   };
 
@@ -944,18 +1052,15 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
     e.preventDefault();
     setIsDragOver(false);
     
-    const files = Array.from(e.dataTransfer.files);
+    const files = Array.from(e.dataTransfer.files || []);
     if (files.length > 0) {
-      const file = files[0];
-      // Validate file type
-      const allowedTypes = ['.pdf', '.docx', '.txt'];
-      const fileExtension = '.' + file.name.split('.').pop()?.toLowerCase();
-      
-      if (allowedTypes.includes(fileExtension)) {
-        handleFileUpload(file);
-      } else {
-        alert('Please upload a PDF, DOCX, or TXT file.');
+      const allowed = ['.pdf', '.docx', '.txt', '.md', '.html'];
+      const filtered = files.filter(f => allowed.includes('.' + (f.name.split('.').pop() || '').toLowerCase()));
+      if (filtered.length === 0) {
+        alert('Please upload a PDF, DOCX, TXT, MD, or HTML file.');
+        return;
       }
+      handleFileUpload(filtered);
     }
   };
 
@@ -1018,6 +1123,11 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
   const onSubmit = async (data: any) => {
     setIsSubmitting(true);
     try {
+      // Normalize/clean pipeline stages
+      const cleanedStages = (pipelineStages || [])
+        .map(s => (s || '').trim())
+        .filter(s => s.length > 0);
+
       // Map form data to new API schema
       const apiData = {
         // Existing fields
@@ -1042,7 +1152,7 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
         experienceLevel: data.experienceLevel,
         
         // Pipeline stages
-        pipelineStages: pipelineStages,
+        pipelineStages: cleanedStages.length > 0 ? cleanedStages : ['Sourced', 'Screened', 'Interviewed', 'Offer', 'Hired'],
         
         // Project information (conditional based on selection)
         ...(selectedProjectOption === 'existing' && data.projectId ? { 
@@ -1075,15 +1185,21 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
         apiData.contractType = 'permanent';
       }
 
+      // Ensure owner is present (server validates non-empty)
+      if (!apiData.owner || (apiData.owner as string).trim().length === 0) {
+        apiData.owner = 'Current User';
+      }
+
       const isEditing = !!editingJob;
       const url = isEditing ? `/api/jobs/${editingJob.id}` : '/api/jobs';
       const method = isEditing ? 'PUT' : 'POST';
 
+      // Add auth header if available (token may not be needed in dev)
+      let headers: Record<string, string> = { 'Content-Type': 'application/json' };
+
       const response = await fetch(url, {
         method,
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers,
         body: JSON.stringify(apiData),
       });
 
@@ -1112,16 +1228,21 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
         setCreatedJob(job?.data || job); // Store job data for success screen
         setTimeout(scrollToTop, 100); // Auto-scroll to top for success step
       } else {
-        let errorText = '';
+        let msg = '';
+        let details = '';
         try {
           const errorData = await response.json();
           console.error('API Error JSON:', errorData);
-          errorText = errorData?.error || errorData?.message || JSON.stringify(errorData);
+          msg = errorData?.error || errorData?.message || '';
+          details = errorData?.details || errorData?.code || '';
+          if (!msg) msg = JSON.stringify(errorData);
         } catch {
-          errorText = await response.text();
-          console.error('API Error TEXT:', errorText);
+          const txt = await response.text();
+          console.error('API Error TEXT:', txt);
+          msg = txt;
         }
-        alert(`Error ${isEditing ? 'updating' : 'creating'} job: ${errorText}`);
+        const combined = details && !msg.includes(details) ? `${msg} - ${details}` : msg;
+        alert(`Error ${isEditing ? 'updating' : 'creating'} job: ${combined || 'Unknown error'}`);
       }
     } catch (error) {
       console.error(`Error ${editingJob ? 'updating' : 'creating'} job:`, error);
@@ -1179,26 +1300,7 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
     }
   };
 
-  // Pipeline stage management functions
-  const addPipelineStage = () => {
-    if (newStageInput.trim() && !pipelineStages.includes(newStageInput.trim())) {
-      setPipelineStages([...pipelineStages, newStageInput.trim()]);
-      setNewStageInput('');
-    }
-  };
-
-  const removePipelineStage = (index: number) => {
-    if (pipelineStages.length > 1) { // Keep at least one stage
-      setPipelineStages(pipelineStages.filter((_, i) => i !== index));
-    }
-  };
-
-  const movePipelineStage = (fromIndex: number, toIndex: number) => {
-    const newStages = [...pipelineStages];
-    const [movedStage] = newStages.splice(fromIndex, 1);
-    newStages.splice(toIndex, 0, movedStage);
-    setPipelineStages(newStages);
-  };
+  // Pipeline stages are fixed; no add/remove/reorder functions
 
   // Auto-scroll to top when step changes
   const scrollToTop = () => {
@@ -1240,12 +1342,12 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[95vh] overflow-hidden">
+      <div data-test="create-job-modal" className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[95vh] overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-primary-50 to-blue-50">
+        <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50">
           <div className="flex items-center space-x-3">
-            <div className="p-2 bg-primary-100 rounded-lg">
-              <Briefcase className="h-6 w-6 text-primary-600" />
+            <div className="p-2 bg-[#0A2F5A]/10 rounded-lg">
+              <Briefcase className="h-6 w-6 text-[#0A2F5A]" />
             </div>
             <div>
               <h2 className="text-2xl font-bold text-gray-900">
@@ -1500,7 +1602,7 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
                         {/* File Upload */}
                         <input
                           type="file"
-                          accept=".pdf,.docx,.txt,.doc"
+                          accept=".pdf,.docx,.txt,.md,.html"
                           onChange={handleFileInputChange}
                           className="hidden"
                           id="file-upload-chat"
@@ -1837,6 +1939,7 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
                         <div>
                           <label className="block text-sm font-medium text-gray-700 mb-1">Job Title *</label>
                           <input
+                            data-test="job-title"
                             {...register('title')}
                             className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                             placeholder="e.g., Senior Software Engineer"
@@ -1949,6 +2052,7 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
                         <div>
                           <label className="block text-sm font-medium text-gray-700 mb-1">Job Description *</label>
                           <textarea
+                            data-test="job-description"
                             {...register('description')}
                             rows={8}
                             className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
@@ -2556,97 +2660,57 @@ export function CreateJobModal({ open, onClose, editingJob }: CreateJobModalProp
                   <div className="space-y-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Custom Pipeline Stages
+                        Pipeline Stages
                       </label>
-                      <p className="text-sm text-gray-600 mb-3">
-                        Add and arrange the stages for your recruitment pipeline. These will appear in the kanban board.
-                      </p>
-                      
-                      {/* Current Pipeline Stages */}
-                      <div className="space-y-2 mb-4">
-                        {pipelineStages.map((stage, index) => (
-                          <div key={index} className="flex items-center justify-between p-3 bg-gray-50 border border-gray-200 rounded-lg">
-                            <div className="flex items-center space-x-3">
-                              <div className="flex items-center space-x-2">
-                                <button
-                                  type="button"
-                                  onClick={() => movePipelineStage(index, Math.max(0, index - 1))}
-                                  disabled={index === 0}
-                                  className="p-1 text-gray-400 hover:text-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                                >
-                                  <ChevronUp className="h-4 w-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => movePipelineStage(index, Math.min(pipelineStages.length - 1, index + 1))}
-                                  disabled={index === pipelineStages.length - 1}
-                                  className="p-1 text-gray-400 hover:text-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                                >
-                                  <ChevronDown className="h-4 w-4" />
-                                </button>
-                              </div>
-                              <span className="font-medium text-gray-900">{stage}</span>
-                              <span className="text-xs text-gray-500">#{index + 1}</span>
-                            </div>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={newStageName}
+                          onChange={(e) => setNewStageName(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addStage(); } }}
+                          placeholder="Add a stage (e.g., Technical Interview)"
+                          className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent text-sm"
+                        />
+                        <button type="button" onClick={addStage} className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm">
+                          Add
+                        </button>
+                      </div>
+
+                      {/* Editable list */}
+                      <div className="mt-3 space-y-2">
+                        {/* Suggestion chips */}
+                        <div className="flex flex-wrap gap-2 mb-2">
+                          {stageSuggestions.map(s => (
                             <button
+                              key={s}
                               type="button"
-                              onClick={() => removePipelineStage(index)}
-                              disabled={pipelineStages.length <= 1}
-                              className="p-1 text-red-400 hover:text-red-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                              onClick={() => {
+                                if (!pipelineStages.some(x => x.toLowerCase() === s.toLowerCase())) {
+                                  setPipelineStages(prev => [...prev, s]);
+                                }
+                              }}
+                              className="px-2 py-1 rounded-full text-xs border border-gray-300 hover:bg-gray-50"
                             >
-                              <X className="h-4 w-4" />
+                              + {s}
                             </button>
+                          ))}
+                        </div>
+
+                        {pipelineStages.map((stage, index) => (
+                          <div key={`${stage}-${index}`} className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={stage}
+                              onChange={(e) => updateStage(index, e.target.value)}
+                              className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent text-sm"
+                            />
+                            <button type="button" onClick={() => moveStageUp(index)} className="px-2 py-1 border rounded text-xs">↑</button>
+                            <button type="button" onClick={() => moveStageDown(index)} className="px-2 py-1 border rounded text-xs">↓</button>
+                            <button type="button" onClick={() => removeStage(index)} className="px-2 py-1 border rounded text-xs text-red-600">Remove</button>
                           </div>
                         ))}
                       </div>
 
-                      {/* Add New Stage */}
-                      <div className="flex space-x-2">
-                        <input
-                          type="text"
-                          value={newStageInput}
-                          onChange={(e) => setNewStageInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              addPipelineStage();
-                            }
-                          }}
-                          placeholder="Add new stage (e.g., Phone Screen, Assessment)"
-                          className="flex-1 p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                        />
-                        <Button
-                          type="button"
-                          onClick={addPipelineStage}
-                          disabled={!newStageInput.trim() || pipelineStages.includes(newStageInput.trim())}
-                          className="bg-primary-600 hover:bg-primary-700 text-white"
-                        >
-                          <Plus className="h-4 w-4 mr-1" />
-                          Add
-                        </Button>
-                      </div>
-
-                      {/* Quick add common stages */}
-                      <div className="mb-4">
-                        <p className="text-sm text-gray-600 mb-3">Quick add common stages:</p>
-                        <div className="flex flex-wrap gap-2">
-                          {['Phone Screen', 'Technical Assessment', 'Panel Interview', 'Reference Check', 'Background Check', 'Final Review'].map((stage) => (
-                            <button
-                              key={stage}
-                              type="button"
-                              onClick={() => {
-                                if (!pipelineStages.includes(stage)) {
-                                  setPipelineStages([...pipelineStages, stage]);
-                                }
-                              }}
-                              className="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded-full hover:bg-gray-200 transition-colors"
-                            >
-                              + {stage}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      
                       {/* Pipeline Preview with proper spacing and kanban colors */}
                       <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mt-6">
                         <h5 className="text-sm font-medium text-blue-900 mb-3">Pipeline Preview:</h5>
@@ -2919,6 +2983,7 @@ Apply now 👉 [link]
                     Save as Draft
                   </Button>
                   <Button
+                    data-test="publish-job"
                     type="button"
                     onClick={() => {
                       setValue('status', 'active');

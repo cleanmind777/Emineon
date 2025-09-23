@@ -1,5 +1,6 @@
-// import { prisma } from '@/lib/prisma';
-import { loggingService } from './logging';
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
+// import { loggingService } from './logging';
 
 export interface AssessmentQuestion {
   id: string;

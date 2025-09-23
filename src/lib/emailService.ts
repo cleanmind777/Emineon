@@ -64,7 +64,7 @@ class EmailService {
     <div class="content">
       <p>Hello${invitation.recipientName ? ` ${invitation.recipientName}` : ''},</p>
       
-      <p><strong>${invitation.inviterName}</strong> has invited you to access the <strong>${invitation.clientName}</strong> talent portal on Emineon ATS.</p>
+      <p><strong>${invitation.inviterName}</strong> has invited you to access the <strong>${invitation.clientName}</strong> talent portal on Emineon.</p>
       
       <p>Your access level: <span class="role-badge">${invitation.role}</span></p>
       
@@ -104,7 +104,7 @@ class EmailService {
       <p>If you have any questions about using the portal, please don't hesitate to reach out to your recruitment team.</p>
       
       <p>Best regards,<br>
-      <strong>The Emineon ATS Team</strong></p>
+      <strong>The Emineon Team</strong></p>
     </div>
     
     <div class="footer">
@@ -123,7 +123,7 @@ Welcome to Your Client Portal - ${invitation.clientName}
 
 Hello${invitation.recipientName ? ` ${invitation.recipientName}` : ''},
 
-${invitation.inviterName} has invited you to access the ${invitation.clientName} talent portal on Emineon ATS.
+${invitation.inviterName} has invited you to access the ${invitation.clientName} talent portal on Emineon.
 
 Your access level: ${invitation.role} - You can ${roleDescriptions[invitation.role]}.
 
@@ -137,7 +137,7 @@ This portal provides a collaborative environment where you can track talent pipe
 If you have any questions about using the portal, please don't hesitate to reach out to your recruitment team.
 
 Best regards,
-The Emineon ATS Team
+The Emineon Team
 
 ---
 This invitation was sent on behalf of ${invitation.clientName}.
@@ -221,7 +221,7 @@ If you did not expect this invitation, please contact your recruitment team.
       <p>Questions? Contact your recruitment team for assistance.</p>
       
       <p>Best regards,<br>
-      <strong>The Emineon ATS Team</strong></p>
+      <strong>The Emineon Team</strong></p>
     </div>
     
     <div class="footer">
@@ -263,7 +263,7 @@ This focused invitation gives you direct access to evaluate candidates for the $
 Questions? Contact your recruitment team for assistance.
 
 Best regards,
-The Emineon ATS Team
+The Emineon Team
 
 ---
 This invitation was sent for the ${invitation.jobTitle} position at ${invitation.clientName}.

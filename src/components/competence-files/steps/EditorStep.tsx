@@ -131,6 +131,7 @@ import {
 
 // Store imports
 import { useSegmentStore, Segment } from '@/stores/ai-generation-store';
+import { EmineonInlineEditor } from '@/components/competence-files/EmineonInlineEditor';
 
 // Editor Focus Management Plugin
 function EditorFocusPlugin({ segmentId }: { segmentId: string }) {
@@ -578,6 +579,7 @@ interface EditorStepProps {
   isAutoSaving: boolean;
   language: string;
   onLanguageChange: (lang: string) => void;
+  competenceFileId?: string;
 }
 
 // Unused structured interfaces removed to reduce lints
@@ -1086,8 +1088,49 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
   const handleRegenerate = async () => {
     setIsRegenerating(true);
     try {
-      const localizedJob = { ...(jobDescription as any) } as any;
-      await regenerateSegment(segment.id, localizedJob, selectedCandidate);
+      // Prefer queued, durable generation for robustness
+      const enqueueRes = await fetch('/api/ai/queue/enqueue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'ai_optimize',
+          payload: {
+            segmentType: segment.type,
+            candidateId: selectedCandidate.id,
+            language: (jobDescription as any)?.language,
+            order: segment.order,
+          },
+        }),
+      });
+      if (!enqueueRes.ok) {
+        throw new Error(`enqueue_failed ${enqueueRes.status}`);
+      }
+      const { jobId } = await enqueueRes.json();
+      if (!jobId) throw new Error('No jobId returned');
+
+      // Poll status until completion
+      const start = Date.now();
+      const timeoutMs = 120000; // 2 minutes
+      let lastStatus = '' as any;
+      while (Date.now() - start < timeoutMs) {
+        const statusRes = await fetch(`/api/ai/queue/status?id=${encodeURIComponent(jobId)}`);
+        if (statusRes.ok) {
+          const statusJson = await statusRes.json();
+          lastStatus = statusJson.status;
+          if (statusJson.status === 'completed') {
+            const result = statusJson.result || {};
+            const content = result?.content || result?.data?.content || result?.htmlContent || '';
+            updateSegment(segment.id, { content: content || segment.content, status: 'done' });
+            return;
+          }
+          if (statusJson.status === 'failed') {
+            updateSegment(segment.id, { status: 'error' });
+            throw new Error(statusJson.error || 'Segment generation failed');
+          }
+        }
+        await new Promise((r) => setTimeout(r, 900));
+      }
+      throw new Error('Segment generation timed out');
     } catch (error) {
       console.error('Failed to regenerate segment:', error);
     } finally {
@@ -1320,7 +1363,7 @@ function SegmentBlock({ segment, jobDescription, selectedCandidate }: {
       } else {
         body.candidateData = candidateData;
         body.jobDescription = jobData;
-      }
+      } // end else not loading
 
       const response = await fetch('/api/openai-responses', {
         method: 'POST',
@@ -1656,7 +1699,8 @@ function LivePreview({
   previewFontSize,
   previewSyncKey,
   setPreviewSyncKey,
-  previewHTMLRef
+  previewHTMLRef,
+  segmentsLoading
 }: {
   segments: Segment[];
   selectedCandidate: CandidateData;
@@ -1675,6 +1719,7 @@ function LivePreview({
   previewSyncKey: number;
   setPreviewSyncKey: React.Dispatch<React.SetStateAction<number>>;
   previewHTMLRef: React.MutableRefObject<string>;
+  segmentsLoading: boolean;
 }) {
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   
@@ -1700,20 +1745,27 @@ function LivePreview({
           ? (window as any)[`editorState_${segment.id}`]
           : undefined;
 
-      // Persist BOTH plain text and rich HTML so editor state doesn't revert after syncing
-      const needsHtmlUpdate = latestHtml !== (segment as any).htmlContent;
-      const needsTextUpdate = (latestContent || '') !== (segment.content || '');
-      const needsStateUpdate = latestState && JSON.stringify(latestState) !== JSON.stringify((segment as any).lexicalState || null);
-      if (needsHtmlUpdate || needsTextUpdate || needsStateUpdate) {
-        updateSegment(segment.id, {
-          content: latestContent,
-          htmlContent: latestHtml,
-          ...(latestState ? { lexicalState: latestState } : {}),
-        } as Partial<Segment>);
-      }
+      // Clean HTML: compute if effectively empty
+      const cleanedHtml = (latestHtml || '')
+        .replace(/<br\s*\/?>(\s*)/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      // If text changed, prefer regenerating preview from plain text (force formatter path)
+      const textChanged = (latestContent || '') !== (segment.content || '');
+      const finalHtml = textChanged ? '' : (cleanedHtml.length === 0 ? '' : latestHtml);
+
+      // Always persist BOTH plain text and rich HTML so preview reflects deletions
+      updateSegment(segment.id, {
+        content: latestContent || '',
+        htmlContent: finalHtml,
+        ...(latestState ? { lexicalState: latestState } : {}),
+      } as Partial<Segment>);
     });
-    // Trigger preview refresh and reset sync indicators
+    // Trigger preview refresh (force iframe re-render) and reset sync indicators
     setPreviewSyncKey((k) => k + 1);
+    // Also bump a unique query param to avoid browser caching
+    previewHTMLRef.current = (previewHTMLRef.current || '') + `<!-- sync:${Date.now()} -->`;
     setPreviewNeedsSync(false);
     setLastSyncTime(new Date());
   }, [segments, updateSegment]);
@@ -2104,7 +2156,7 @@ function LivePreview({
   // Generate live HTML from current segments
   const previewHTML = useMemo(() => {
     const visibleSegments = segments
-      .filter(segment => segment.visible && segment.content?.trim())
+      .filter(segment => segment.visible)
       .sort((a, b) => a.order - b.order);
 
     if (visibleSegments.length === 0) {
@@ -2366,6 +2418,22 @@ function LivePreview({
             font-size: 1.1em;
           }
           .preview-date-line { margin-bottom: 0.7em; font-size: 0.9em; color: #444; font-style: italic; }
+          /* Loading placeholders */
+          @keyframes spin { 100% { transform: rotate(360deg); } }
+          @keyframes shimmer {
+            0% { background-position: -200px 0; }
+            100% { background-position: calc(200px + 100%) 0; }
+          }
+          .spinner { width: 18px; height: 18px; border: 3px solid #e2e8f0; border-top-color: #073C51; border-radius: 50%; animation: spin 0.9s linear infinite; margin-right: 8px; }
+          .skeleton-line {
+            height: 10px; border-radius: 6px; margin: 8px 0; overflow: hidden;
+            background: #e5edf3;
+            background-image: linear-gradient(90deg, #e5edf3 0px, #f2f7fb 100px, #e5edf3 200px);
+            background-size: 200px 100%;
+            animation: shimmer 1.2s infinite linear;
+          }
+          .skeleton-line.sm { height: 8px; }
+          .skeleton-line.lg { height: 12px; }
         </style>
       </head>
       <body>
@@ -2391,33 +2459,49 @@ function LivePreview({
     `;
 
     // --- SECTIONS ---
-    visibleSegments.forEach(segment => {
-      // Use rich HTML content from editor if available, otherwise format plain content
-      const htmlContent = (segment as any).htmlContent;
+    for (const segment of visibleSegments) {
+      const htmlContent = (segment as any).htmlContent as string | undefined;
       const plainContent = segment.content || '';
-      
-      if (!htmlContent && !plainContent) return;
-      
-      // Emineon primary color for all section titles
+      const isLoading = segment.status === 'loading' || (!plainContent && !htmlContent && segmentsLoading);
+      if (!htmlContent && !plainContent && !isLoading) continue;
+
       const sectionColor = '#073C51';
       let bodyHtml = '';
-      
-      if (htmlContent) {
-        // Use the rich HTML directly from the editor - just clean up any remaining issues
+      if (isLoading) {
+        bodyHtml = `
+          <div style="display:flex;align-items:center;margin-bottom:8px;">
+            <div class="spinner"></div>
+            <div style="font-size:0.85rem;color:#475569;">Generating content...</div>
+          </div>
+          <div class="skeleton-line lg" style="width: 90%"></div>
+          <div class="skeleton-line" style="width: 100%"></div>
+          <div class="skeleton-line" style="width: 95%"></div>
+          <div class="skeleton-line sm" style="width: 85%"></div>
+        `;
+      } else if (htmlContent) {
         bodyHtml = htmlContent
-          .replace(/\*{2,}/g, '') // Remove any stray asterisks
-          .replace(/```[\s\S]*?```/g, '') // Remove code blocks
-          .replace(/`{1,3}/g, '') // Remove backticks
+          .replace(/\*{2,}/g, '')
+          .replace(/```[\s\S]*?```/g, '')
+          .replace(/`{1,3}/g, '')
           .trim();
-      } else {
-        // Fallback to formatters for plain content
-        const isTechSection = /TECHNICAL (ENVIRONMENT|EXPERTISE|SKILLS)|TECHNICAL PROFICIENCY/i.test(segment.title);
-        if (isTechSection || segment.title.toUpperCase().includes('FUNCTIONAL SKILLS')) {
-          if (segment.title.toUpperCase().includes('TECHNICAL EXPERTISE') || segment.title.toUpperCase().includes('FUNCTIONAL SKILLS')) {
-            bodyHtml = formatTechnicalSectionPreview(plainContent);
+        if (!bodyHtml || bodyHtml.replace(/<[^>]+>/g, '').trim().length === 0) {
+          const isTechSection = /TECHNICAL (ENVIRONMENT|EXPERTISE|SKILLS)|TECHNICAL PROFICIENCY/i.test(segment.title);
+          if (isTechSection || segment.title.toUpperCase().includes('FUNCTIONAL SKILLS')) {
+            bodyHtml = segment.title.toUpperCase().includes('TECHNICAL EXPERTISE') || segment.title.toUpperCase().includes('FUNCTIONAL SKILLS')
+              ? formatTechnicalSectionPreview(plainContent)
+              : formatRegularContent(plainContent, segment.title);
+          } else if (/^PROFESSIONAL EXPERIENCE \d+$/i.test(segment.title)) {
+            bodyHtml = formatProfessionalExperiencePreview(plainContent);
           } else {
             bodyHtml = formatRegularContent(plainContent, segment.title);
           }
+        }
+      } else {
+        const isTechSection = /TECHNICAL (ENVIRONMENT|EXPERTISE|SKILLS)|TECHNICAL PROFICIENCY/i.test(segment.title);
+        if (isTechSection || segment.title.toUpperCase().includes('FUNCTIONAL SKILLS')) {
+          bodyHtml = segment.title.toUpperCase().includes('TECHNICAL EXPERTISE') || segment.title.toUpperCase().includes('FUNCTIONAL SKILLS')
+            ? formatTechnicalSectionPreview(plainContent)
+            : formatRegularContent(plainContent, segment.title);
         } else if (/^PROFESSIONAL EXPERIENCE \d+$/i.test(segment.title)) {
           bodyHtml = formatProfessionalExperiencePreview(plainContent);
         } else {
@@ -2434,7 +2518,7 @@ function LivePreview({
           </div>
         </div>
       `;
-    });
+    }
 
     const footerText = selectedTemplate === 'emineon' ? 'Powered by Emineon' : selectedTemplate === 'antaes' ? 'Powered by Antaes' : '';
     html += `
@@ -2469,7 +2553,7 @@ function LivePreview({
     previewHTMLRef.current = html;
     
     return html;
-  }, [segments, selectedCandidate, selectedTemplate, formatRegularContent, previewFont, previewFontSize]);
+  }, [segments, selectedCandidate, selectedTemplate, formatRegularContent, previewFont, previewFontSize, segmentsLoading, previewSyncKey]);
 
   return (
     <div className={`flex flex-col h-full bg-gray-50 ${className}`}>
@@ -2549,6 +2633,7 @@ function LivePreview({
               }}
             >
               <iframe
+                key={previewSyncKey}
                 srcDoc={previewHTML}
                 className="border-0"
                 style={{ 
@@ -2579,7 +2664,8 @@ export function EditorStep({
   isGenerating,
   isAutoSaving,
   language,
-  onLanguageChange
+  onLanguageChange,
+  competenceFileId
 }: EditorStepProps) {
   const { getToken } = useAuth();
   const { 
@@ -2618,15 +2704,80 @@ export function EditorStep({
     })
   );
 
+  // If Emineon template is selected, render the new inline editor experience
+  if (selectedTemplate === 'emineon') {
+    const sections = (segments || [])
+      .filter((s) => s.visible)
+      .sort((a, b) => a.order - b.order)
+      .map((s) => {
+        const title = s.title || s.type || 'Section';
+        const typeUpper = (s.type || '').toUpperCase();
+        const kind = typeUpper.includes('SUMMARY') ? 'summary'
+          : typeUpper.includes('EXPERIENCE') && !typeUpper.includes('SUMMARY') ? 'experience'
+          : typeUpper.includes('ACHIEVEMENT') ? 'achievements'
+          : typeUpper.includes('EDUCATION') ? 'education'
+          : 'custom';
+        const html = (s as any).htmlContent || s.content || '';
+        return { id: s.id, kind, title, html, order: s.order } as any;
+      });
+
+    return (
+      <div className="w-full h-full bg-white">
+        <EmineonInlineEditor 
+          initial={{ id: 'cv-emineon', sections }} 
+          fileId={competenceFileId}
+          onSave={onSave}
+          onGenerateDocument={onGenerateDocument}
+          isGenerating={isGenerating}
+          isAutoSaving={isAutoSaving}
+        />
+      </div>
+    );
+  }
+
   // Auto-initialization
   useEffect(() => {
     if (!hasInitialized && selectedCandidate && segments.length === 0) {
-      console.log('🚀 Initializing segments with AI content...');
+      console.log('🚀 Seeding segments and queuing generation...');
       const localizedJob = { ...(jobDescription as any), language } as any;
-      loadFromAI(localizedJob, selectedCandidate);
+      // Seed segments immediately for full preview list
+      (useSegmentStore.getState().seedFromData as any)?.(localizedJob, selectedCandidate);
       setHasInitialized(true);
+      // Optionally queue generation in the background
+      const seeded = (useSegmentStore.getState().segments || []).slice();
+      seeded.forEach(async (seg) => {
+        try {
+          const enqueueRes = await fetch('/api/ai/queue/enqueue', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'ai_optimize', payload: { segmentType: seg.type, candidateId: selectedCandidate.id, language, order: seg.order } }),
+          });
+          if (!enqueueRes.ok) return;
+          const { jobId } = await enqueueRes.json();
+          if (!jobId) return;
+          const start = Date.now();
+          const timeoutMs = 120000;
+          while (Date.now() - start < timeoutMs) {
+            const statusRes = await fetch(`/api/ai/queue/status?id=${encodeURIComponent(jobId)}`);
+            if (statusRes.ok) {
+              const s = await statusRes.json();
+              if (s.status === 'completed') {
+                const result = s.result || {};
+                const content = result?.content || result?.data?.content || result?.htmlContent || '';
+                updateSegment(seg.id, { content: content || seg.content, status: 'done' });
+                break;
+              }
+              if (s.status === 'failed') {
+                updateSegment(seg.id, { status: 'error' });
+                break;
+              }
+            }
+            await new Promise((r) => setTimeout(r, 1100));
+          }
+        } catch {}
+      });
     }
-  }, [hasInitialized, selectedCandidate, jobDescription, loadFromAI, language, segments.length]);
+  }, [hasInitialized, selectedCandidate, jobDescription, language, segments.length, updateSegment]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -3170,6 +3321,7 @@ export function EditorStep({
               previewSyncKey={previewSyncKey}
               setPreviewSyncKey={setPreviewSyncKey}
               previewHTMLRef={previewHTMLRef}
+              segmentsLoading={segmentsLoading}
             />
           </div>
         )}

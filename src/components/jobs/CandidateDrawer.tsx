@@ -74,10 +74,44 @@ interface Candidate {
   currentRole: string;
   notes: string;
   resumeUrl?: string;
+  summary?: string;
   linkedinUrl?: string;
   portfolioUrl?: string;
   expectedSalary?: string;
   noticePeriod?: string;
+  dateOfBirth?: string;
+  age?: number;
+  nationality?: string;
+  timezone?: string;
+  workPermitType?: string;
+  address?: { street?: string; city?: string; postalCode?: string; country?: string };
+  mobilityCountries?: string[];
+  mobilityCities?: string[];
+  professionalHeadline?: string;
+  seniorityLevel?: string;
+  functionalDomain?: string;
+  primaryIndustry?: string;
+  preferredContractType?: string;
+  remotePreference?: string;
+  relocationWillingness?: boolean;
+  programmingLanguages?: string[];
+  frameworks?: string[];
+  toolsAndPlatforms?: string[];
+  databases?: string[];
+  cloudPlatforms?: string[];
+  devOpsTools?: string[];
+  testingTools?: string[];
+  dataEngineeringTools?: string[];
+  mlFrameworks?: string[];
+  analyticsTools?: string[];
+  mobileTechnologies?: string[];
+  webTechnologies?: string[];
+  securityTools?: string[];
+  monitoringTools?: string[];
+  messagingSystems?: string[];
+  cmsPlatforms?: string[];
+  crmErp?: string[];
+  methodologies?: string[];
   tags: string[];
   timeline: Array<{
     date: string;
@@ -127,11 +161,101 @@ export function CandidateDrawer({
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [isCompetenceFileModalOpen, setIsCompetenceFileModalOpen] = useState(false);
   const [isAddToJobModalOpen, setIsAddToJobModalOpen] = useState(false);
-  const [communicationFilter, setCommunicationFilter] = useState<'all' | 'email' | 'linkedin' | 'whatsapp' | 'phone' | 'sms'>('all');
+  const [communicationFilter, setCommunicationFilter] = useState<'email' | 'linkedin' | 'whatsapp'>('email');
   const [communicationSearch, setCommunicationSearch] = useState('');
   const [composeSubject, setComposeSubject] = useState('');
   const [composeText, setComposeText] = useState('');
   const composeInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Inline editing states for Overview sections
+  const [editingSummary, setEditingSummary] = useState(false);
+  const [savingSummary, setSavingSummary] = useState(false);
+  const [summaryText, setSummaryText] = useState<string>('');
+
+  const [editingPersonal, setEditingPersonal] = useState(false);
+  const [savingPersonal, setSavingPersonal] = useState(false);
+  const [personal, setPersonal] = useState<{
+    email: string;
+    phone: string;
+    dateOfBirth?: string;
+    nationality?: string;
+    timezone?: string;
+    workPermitType?: string;
+  }>({ email: '', phone: '' });
+
+  const [editingAddress, setEditingAddress] = useState(false);
+  const [savingAddress, setSavingAddress] = useState(false);
+  const [currentLocation, setCurrentLocation] = useState<string>('');
+  const [addr, setAddr] = useState<{ street?: string; city?: string; postalCode?: string; country?: string }>({});
+  const [mobilityCountries, setMobilityCountries] = useState<string[]>([]);
+  const [mobilityCities, setMobilityCities] = useState<string[]>([]);
+
+  const [editingProfessional, setEditingProfessional] = useState(false);
+  const [savingProfessional, setSavingProfessional] = useState(false);
+  const [professional, setProfessional] = useState<{
+    professionalHeadline?: string;
+    currentRole: string;
+    primaryIndustry?: string;
+    functionalDomain?: string;
+    seniorityLevel?: string;
+    availability?: string;
+    expectedSalary?: string;
+    noticePeriod?: string;
+    linkedinUrl?: string;
+  }>({ currentRole: '' });
+
+  useEffect(() => {
+    if (!candidate) return;
+    // Seed locals from candidate when opening/when candidate changes
+    setSummaryText(candidate.summary || '');
+    setPersonal({
+      email: candidate.email,
+      phone: candidate.phone,
+      dateOfBirth: candidate.dateOfBirth,
+      nationality: candidate.nationality,
+      timezone: candidate.timezone,
+      workPermitType: candidate.workPermitType,
+    });
+    setCurrentLocation(candidate.currentLocation);
+    setAddr(candidate.address || {});
+    setMobilityCountries(candidate.mobilityCountries || []);
+    setMobilityCities(candidate.mobilityCities || []);
+    setProfessional({
+      professionalHeadline: candidate.professionalHeadline,
+      currentRole: candidate.currentRole,
+      primaryIndustry: candidate.primaryIndustry,
+      functionalDomain: candidate.functionalDomain,
+      seniorityLevel: candidate.seniorityLevel,
+      availability: candidate.availability,
+      expectedSalary: candidate.expectedSalary,
+      noticePeriod: candidate.noticePeriod,
+      linkedinUrl: candidate.linkedinUrl,
+    });
+  }, [candidate]);
+
+  const patchCandidate = async (payload: Record<string, any>) => {
+    try {
+      const targetId = (candidate as any)?.databaseId || candidate?.id;
+      if (!targetId) {
+        alert('No candidate selected');
+        return false;
+      }
+      const res = await fetch(`/api/candidates/${targetId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        throw new Error(data?.error || `Failed to update candidate`);
+      }
+      return true;
+    } catch (err) {
+      console.error('PATCH /api/candidates failed', err);
+      alert('Failed to save changes');
+      return false;
+    }
+  };
 
   // Communications state must be declared unconditionally (do not depend on candidate presence)
   const storageKey = `candidateComms:${candidate?.id ?? 'none'}`;
@@ -268,7 +392,7 @@ export function CandidateDrawer({
 
 
   const filteredCommunications = communications.filter(comm => {
-    const matchesFilter = communicationFilter === 'all' || comm.type === communicationFilter;
+    const matchesFilter = comm.type === communicationFilter;
     const matchesSearch = communicationSearch === '' || 
       comm.content.toLowerCase().includes(communicationSearch.toLowerCase()) ||
       comm.subject?.toLowerCase().includes(communicationSearch.toLowerCase()) ||
@@ -278,7 +402,7 @@ export function CandidateDrawer({
 
   // Compose send handler (UI-only for now, integration added later)
   const handleSendMessage = () => {
-    const channel = communicationFilter === 'all' ? 'email' : communicationFilter;
+    const channel = communicationFilter;
     if (!composeText.trim()) return;
     const now = new Date();
     const msg: CommunicationMessage = {
@@ -289,10 +413,7 @@ export function CandidateDrawer({
       content: composeText.trim(),
       timestamp: now.toISOString(),
       sender: 'recruiter@emineon.com',
-      recipient:
-        channel === 'email' ? candidate.email :
-        channel === 'phone' ? candidate.phone :
-        `${candidate.firstName} ${candidate.lastName}`,
+      recipient: channel === 'email' ? candidate.email : `${candidate.firstName} ${candidate.lastName}`,
       status: 'sent'
     };
     setCommunications(prev => [msg, ...prev]);
@@ -313,19 +434,19 @@ export function CandidateDrawer({
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
       <div className="absolute inset-0 bg-black bg-opacity-50" onClick={onClose} />
-      <div className="absolute right-0 top-0 h-full w-full max-w-4xl bg-white shadow-large rounded-l-2xl">
+      <div className="absolute right-0 top-0 h-full w-full max-w-5xl bg-white shadow-large rounded-l-2xl">
         <div className="flex flex-col h-full">
           {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-teal-600 via-primary-600 to-primary-800 rounded-tl-2xl">
+          <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50 rounded-tl-2xl">
             <div className="flex items-center space-x-4">
-              <div className="w-16 h-16 bg-white/20 backdrop-blur-sm rounded-full flex items-center justify-center text-white font-bold text-xl shadow-medium">
+              <div className="w-16 h-16 bg-[#0A2F5A]/10 rounded-full flex items-center justify-center text-[#0A2F5A] font-bold text-xl shadow-medium">
                 {candidate.firstName[0]}{candidate.lastName[0]}
               </div>
               <div>
-                <h2 className="text-2xl font-bold text-white">
+                <h2 className="text-2xl font-bold text-gray-900">
                   {candidate.firstName} {candidate.lastName}
                 </h2>
-                <p className="text-blue-100 font-medium">{candidate.currentRole}</p>
+                <p className="text-gray-600 font-medium">{candidate.currentRole}</p>
                 <div className="flex items-center space-x-4 mt-1">
                   <div className="flex items-center">
                     {[...Array(5)].map((_, i) => (
@@ -336,17 +457,17 @@ export function CandidateDrawer({
                       >
                         <Star
                           className={`h-4 w-4 cursor-pointer transition-colors ${
-                            i < candidate.rating ? 'text-yellow-300 fill-current' : 'text-white/40 hover:text-yellow-300'
+                            i < candidate.rating ? 'text-yellow-500 fill-current' : 'text-gray-400 hover:text-yellow-500'
                           }`}
                         />
                       </button>
                     ))}
-                    <span className="ml-2 text-sm text-white/90">({candidate.rating}/5)</span>
+                    <span className="ml-2 text-sm text-gray-700">({candidate.rating}/5)</span>
                   </div>
                   <select
                     value={candidate.stage}
                     onChange={(e) => onStageChange(candidate.id, e.target.value)}
-                    className="px-3 py-1 border border-white/20 rounded-lg focus:ring-2 focus:ring-white/50 focus:border-transparent text-sm bg-white/10 backdrop-blur-sm text-white"
+                    className="px-3 py-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0A2F5A] focus:border-transparent text-sm bg-white text-gray-900"
                   >
                     {stages.map(stage => (
                       <option key={stage.id} value={stage.id} className="text-gray-900">{stage.name}</option>
@@ -357,7 +478,7 @@ export function CandidateDrawer({
             </div>
             <button
               onClick={onClose}
-              className="p-2 text-white/80 hover:text-white transition-colors rounded-lg hover:bg-white/10 backdrop-blur-sm"
+              className="p-2 text-gray-600 hover:text-gray-800 transition-colors rounded-lg hover:bg-gray-100"
             >
               <X className="h-6 w-6" />
             </button>
@@ -424,101 +545,352 @@ export function CandidateDrawer({
           <div className="flex-1 overflow-y-auto bg-gradient-to-br from-neutral-50 to-neutral-100">
             {activeTab === 'overview' && (
               <div className="p-6 space-y-6">
-                {/* Contact Information */}
+                {/* Professional Summary (top) */}
                 <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <Mail className="h-5 w-5 mr-2 text-primary-600" />
-                    Contact Information
-                  </h3>
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="text-lg font-semibold text-gray-900">Professional Summary</h3>
+                    <button
+                      className="p-1.5 rounded hover:bg-gray-100"
+                      onClick={() => setEditingSummary(!editingSummary)}
+                      title={editingSummary ? 'Cancel' : 'Edit'}
+                    >
+                      {editingSummary ? <X className="h-4 w-4 text-gray-600" /> : <Edit3 className="h-4 w-4 text-gray-600" />}
+                    </button>
+                  </div>
+                  {editingSummary ? (
+                    <div className="space-y-3">
+                      <textarea
+                        value={summaryText}
+                        onChange={(e)=>setSummaryText(e.target.value)}
+                        className="w-full border border-gray-300 rounded p-2 text-sm"
+                        rows={4}
+                      />
+                      <div className="flex justify-end">
+                        <button
+                          disabled={savingSummary}
+                          onClick={async ()=>{
+                            setSavingSummary(true);
+                            const ok = await patchCandidate({ summary: summaryText });
+                            setSavingSummary(false);
+                            if (ok) setEditingSummary(false);
+                          }}
+                          className="px-3 py-1.5 bg-primary-600 text-white rounded text-sm disabled:opacity-50"
+                        >Save</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-gray-700 leading-relaxed whitespace-pre-line">{summaryText || '—'}</p>
+                  )}
+                </div>
+                {/* Personal Information */}
+                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg font-semibold text-gray-900">Personal Information</h3>
+                    <button className="p-1.5 rounded hover:bg-gray-100" onClick={()=>setEditingPersonal(!editingPersonal)} title={editingPersonal ? 'Cancel' : 'Edit'}>
+                      {editingPersonal ? <X className="h-4 w-4 text-gray-600" /> : <Edit3 className="h-4 w-4 text-gray-600" />}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                    {editingPersonal ? (
+                      <>
+                        <div>
+                          <span className="text-gray-500">Email</span>
+                          <input value={personal.email} onChange={(e)=>setPersonal({...personal, email: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1" />
+                        </div>
+                        <div>
+                          <span className="text-gray-500">Phone</span>
+                          <input value={personal.phone} onChange={(e)=>setPersonal({...personal, phone: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1" />
+                        </div>
+                        <div>
+                          <span className="text-gray-500">Date of Birth</span>
+                          <input type="date" value={personal.dateOfBirth ? personal.dateOfBirth.substring(0,10) : ''} onChange={(e)=>setPersonal({...personal, dateOfBirth: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1" />
+                        </div>
+                        <div>
+                          <span className="text-gray-500">Nationality</span>
+                          <input value={personal.nationality || ''} onChange={(e)=>setPersonal({...personal, nationality: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1" />
+                        </div>
+                        <div>
+                          <span className="text-gray-500">Timezone</span>
+                          <input value={personal.timezone || ''} onChange={(e)=>setPersonal({...personal, timezone: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1" placeholder="e.g. Europe/Zurich" />
+                        </div>
+                        <div>
+                          <span className="text-gray-500">Work Permit</span>
+                          <input value={personal.workPermitType || ''} onChange={(e)=>setPersonal({...personal, workPermitType: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1" />
+                        </div>
+                        <div className="md:col-span-2 flex justify-end">
+                          <button
+                            disabled={savingPersonal}
+                            onClick={async ()=>{
+                              setSavingPersonal(true);
+                              const ok = await patchCandidate({
+                                email: personal.email,
+                                phone: personal.phone,
+                                dateOfBirth: personal.dateOfBirth ? new Date(personal.dateOfBirth) : null,
+                                nationality: personal.nationality,
+                                timezone: personal.timezone,
+                                workPermitType: personal.workPermitType,
+                              });
+                              setSavingPersonal(false);
+                              if (ok) setEditingPersonal(false);
+                            }}
+                            className="px-3 py-1.5 bg-primary-600 text-white rounded text-sm disabled:opacity-50"
+                          >Save</button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div><span className="text-gray-500">Email</span><div className="text-gray-900">{personal.email}</div></div>
+                        <div><span className="text-gray-500">Phone</span><div className="text-gray-900">{personal.phone}</div></div>
+                        {personal.dateOfBirth && (<div><span className="text-gray-500">Date of Birth</span><div className="text-gray-900">{personal.dateOfBirth}</div></div>)}
+                        {typeof candidate.age === 'number' && (<div><span className="text-gray-500">Age</span><div className="text-gray-900">{candidate.age}</div></div>)}
+                        {personal.nationality && (<div><span className="text-gray-500">Nationality</span><div className="text-gray-900">{personal.nationality}</div></div>)}
+                        {personal.timezone && (<div><span className="text-gray-500">Timezone</span><div className="text-gray-900">{personal.timezone}</div></div>)}
+                        {personal.workPermitType && (<div><span className="text-gray-500">Work Permit</span><div className="text-gray-900">{personal.workPermitType}</div></div>)}
+                      </>
+                    )}
+                  </div>
+                </div>
+                {/* Address & Mobility */}
+                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg font-semibold text-gray-900 flex items-center">
+                      <MapPin className="h-5 w-5 mr-2 text-primary-600" />
+                      Address & Mobility
+                    </h3>
+                    <button className="p-1.5 rounded hover:bg-gray-100" onClick={()=>setEditingAddress(!editingAddress)} title={editingAddress ? 'Cancel' : 'Edit'}>
+                      {editingAddress ? <X className="h-4 w-4 text-gray-600" /> : <Edit3 className="h-4 w-4 text-gray-600" />}
+                    </button>
+                  </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-3">
-                      <div className="flex items-center text-sm">
-                        <Mail className="h-4 w-4 mr-3 text-gray-400" />
-                        <a href={`mailto:${candidate.email}`} className="text-primary-600 hover:text-primary-700 font-medium">
-                          {candidate.email}
-                        </a>
-                      </div>
-                      <div className="flex items-center text-sm">
-                        <Phone className="h-4 w-4 mr-3 text-gray-400" />
-                        <a href={`tel:${candidate.phone}`} className="text-primary-600 hover:text-primary-700 font-medium">
-                          {candidate.phone}
-                        </a>
-                      </div>
-                      <div className="flex items-center text-sm text-gray-600">
-                        <MapPin className="h-4 w-4 mr-3 text-gray-400" />
-                        {candidate.currentLocation}
-                      </div>
-                    </div>
-                    <div className="space-y-3">
-                      {candidate.linkedinUrl && (
-                        <div className="flex items-center text-sm">
-                          <LinkIcon className="h-4 w-4 mr-3 text-gray-400" />
-                          <a href={candidate.linkedinUrl} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:text-primary-700 flex items-center font-medium">
-                            LinkedIn Profile
-                            <ExternalLink className="h-3 w-3 ml-1" />
-                          </a>
+                    {editingAddress ? (
+                      <>
+                        <div className="space-y-2 text-sm">
+                          <div className="text-gray-500">Location</div>
+                          <input value={currentLocation} onChange={(e)=>setCurrentLocation(e.target.value)} className="w-full border border-gray-300 rounded px-2 py-1" />
+                          <div className="grid grid-cols-2 gap-2 mt-2">
+                            <input placeholder="Street" value={addr.street || ''} onChange={(e)=>setAddr({...addr, street: e.target.value})} className="border border-gray-300 rounded px-2 py-1" />
+                            <input placeholder="Postal Code" value={addr.postalCode || ''} onChange={(e)=>setAddr({...addr, postalCode: e.target.value})} className="border border-gray-300 rounded px-2 py-1" />
+                            <input placeholder="City" value={addr.city || ''} onChange={(e)=>setAddr({...addr, city: e.target.value})} className="border border-gray-300 rounded px-2 py-1" />
+                            <input placeholder="Country" value={addr.country || ''} onChange={(e)=>setAddr({...addr, country: e.target.value})} className="border border-gray-300 rounded px-2 py-1" />
+                          </div>
                         </div>
-                      )}
-                      {candidate.portfolioUrl && (
-                        <div className="flex items-center text-sm">
-                          <Globe className="h-4 w-4 mr-3 text-gray-400" />
-                          <a href={candidate.portfolioUrl} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:text-primary-700 flex items-center font-medium">
-                            Portfolio
-                            <ExternalLink className="h-3 w-3 ml-1" />
-                          </a>
+                        <div className="space-y-2">
+                          <div>
+                            <div className="text-sm text-gray-500 mb-1">Mobility Countries (comma-separated)</div>
+                            <input value={mobilityCountries.join(', ')} onChange={(e)=>setMobilityCountries(e.target.value.split(',').map(s=>s.trim()).filter(Boolean))} className="w-full border border-gray-300 rounded px-2 py-1" />
+                          </div>
+                          <div>
+                            <div className="text-sm text-gray-500 mb-1">Mobility Cities (comma-separated)</div>
+                            <input value={mobilityCities.join(', ')} onChange={(e)=>setMobilityCities(e.target.value.split(',').map(s=>s.trim()).filter(Boolean))} className="w-full border border-gray-300 rounded px-2 py-1" />
+                          </div>
+                          <div className="flex justify-end">
+                            <button
+                              disabled={savingAddress}
+                              onClick={async ()=>{
+                                setSavingAddress(true);
+                                const ok = await patchCandidate({
+                                  currentLocation,
+                                  address: addr,
+                                  mobilityCountries,
+                                  mobilityCities,
+                                });
+                                setSavingAddress(false);
+                                if (ok) setEditingAddress(false);
+                              }}
+                              className="px-3 py-1.5 bg-primary-600 text-white rounded text-sm disabled:opacity-50"
+                            >Save</button>
+                          </div>
                         </div>
-                      )}
-                      <div className="flex items-center text-sm text-gray-600">
-                        <Briefcase className="h-4 w-4 mr-3 text-gray-400" />
-                        {candidate.source}
-                      </div>
-                    </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="space-y-2 text-sm">
+                          <div className="text-gray-900">{currentLocation || '—'}</div>
+                          <div className="text-xs text-gray-500">{[addr.street, addr.postalCode, addr.city, addr.country].filter(Boolean).join(', ')}</div>
+                        </div>
+                        <div className="space-y-2">
+                          {mobilityCountries.length > 0 && (
+                            <div>
+                              <div className="text-sm text-gray-500 mb-1">Mobility Countries</div>
+                              <div className="flex flex-wrap gap-2">
+                                {mobilityCountries.map((c, i) => (
+                                  <span key={i} className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs">{c}</span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {mobilityCities.length > 0 && (
+                            <div>
+                              <div className="text-sm text-gray-500 mb-1">Mobility Cities</div>
+                              <div className="flex flex-wrap gap-2">
+                                {mobilityCities.map((c, i) => (
+                                  <span key={i} className="px-2 py-1 bg-gray-100 text-gray-800 rounded text-xs">{c}</span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
 
                 {/* Professional Details */}
                 <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <Briefcase className="h-5 w-5 mr-2 text-primary-600" />
-                    Professional Details
-                  </h3>
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg font-semibold text-gray-900 flex items-center">
+                      <Briefcase className="h-5 w-5 mr-2 text-primary-600" />
+                      Professional Details
+                    </h3>
+                    <button className="p-1.5 rounded hover:bg-gray-100" onClick={()=>setEditingProfessional(!editingProfessional)} title={editingProfessional ? 'Cancel' : 'Edit'}>
+                      {editingProfessional ? <X className="h-4 w-4 text-gray-600" /> : <Edit3 className="h-4 w-4 text-gray-600" />}
+                    </button>
+                  </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-3">
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Experience</label>
-                        <p className="text-sm text-gray-600">{candidate.experience}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Availability</label>
-                        <p className="text-sm text-gray-600">{candidate.availability}</p>
-                      </div>
-                      {candidate.expectedSalary && (
-                        <div>
-                          <label className="text-sm font-medium text-gray-700">Expected Salary</label>
-                          <p className="text-sm text-gray-600">{candidate.expectedSalary}</p>
+                    {editingProfessional ? (
+                      <>
+                        <div className="space-y-3">
+                          <div>
+                            <label className="text-sm font-medium text-gray-700">Professional Headline</label>
+                            <input value={professional.professionalHeadline || ''} onChange={(e)=>setProfessional({...professional, professionalHeadline: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1 text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium text-gray-700">Current Role</label>
+                            <input value={professional.currentRole} onChange={(e)=>setProfessional({...professional, currentRole: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1 text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium text-gray-700">Seniority Level</label>
+                            <input value={professional.seniorityLevel || ''} onChange={(e)=>setProfessional({...professional, seniorityLevel: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1 text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium text-gray-700">Functional Domain</label>
+                            <input value={professional.functionalDomain || ''} onChange={(e)=>setProfessional({...professional, functionalDomain: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1 text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium text-gray-700">Primary Industry</label>
+                            <input value={professional.primaryIndustry || ''} onChange={(e)=>setProfessional({...professional, primaryIndustry: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1 text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium text-gray-700">Availability</label>
+                            <input value={professional.availability || ''} onChange={(e)=>setProfessional({...professional, availability: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1 text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium text-gray-700">Expected Salary</label>
+                            <input value={professional.expectedSalary || ''} onChange={(e)=>setProfessional({...professional, expectedSalary: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1 text-sm" />
+                          </div>
                         </div>
-                      )}
-                    </div>
-                    <div className="space-y-3">
-                      {candidate.noticePeriod && (
-                        <div>
-                          <label className="text-sm font-medium text-gray-700">Notice Period</label>
-                          <p className="text-sm text-gray-600">{candidate.noticePeriod}</p>
+                        <div className="space-y-3">
+                          <div>
+                            <label className="text-sm font-medium text-gray-700">Notice Period</label>
+                            <input value={professional.noticePeriod || ''} onChange={(e)=>setProfessional({...professional, noticePeriod: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1 text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium text-gray-700">LinkedIn URL</label>
+                            <input value={professional.linkedinUrl || ''} onChange={(e)=>setProfessional({...professional, linkedinUrl: e.target.value})} className="mt-1 w-full border border-gray-300 rounded px-2 py-1 text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium text-gray-700">Last Interaction</label>
+                            <p className="text-sm text-gray-600">{candidate.lastInteraction}</p>
+                          </div>
+                          <div className="flex justify-end">
+                            <button
+                              disabled={savingProfessional}
+                              onClick={async ()=>{
+                                setSavingProfessional(true);
+                                const ok = await patchCandidate({
+                                  professionalHeadline: professional.professionalHeadline,
+                                  currentTitle: professional.currentRole,
+                                  primaryIndustry: professional.primaryIndustry,
+                                  functionalDomain: professional.functionalDomain,
+                                  seniorityLevel: professional.seniorityLevel,
+                                  availability: professional.availability,
+                                  expectedSalary: professional.expectedSalary,
+                                  noticePeriod: professional.noticePeriod,
+                                  linkedinUrl: professional.linkedinUrl,
+                                });
+                                setSavingProfessional(false);
+                                if (ok) setEditingProfessional(false);
+                              }}
+                              className="px-3 py-1.5 bg-primary-600 text-white rounded text-sm disabled:opacity-50"
+                            >Save</button>
+                          </div>
                         </div>
-                      )}
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Last Interaction</label>
-                        <p className="text-sm text-gray-600">{candidate.lastInteraction}</p>
-                      </div>
-                    </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="space-y-3">
+                          {professional.professionalHeadline && (
+                            <div>
+                              <label className="text-sm font-medium text-gray-700">Professional Headline</label>
+                              <p className="text-sm text-gray-600">{professional.professionalHeadline}</p>
+                            </div>
+                          )}
+                          <div>
+                            <label className="text-sm font-medium text-gray-700">Experience</label>
+                            <p className="text-sm text-gray-600">{candidate.experience}</p>
+                          </div>
+                          {professional.seniorityLevel && (
+                            <div>
+                              <label className="text-sm font-medium text-gray-700">Seniority Level</label>
+                              <p className="text-sm text-gray-600">{professional.seniorityLevel}</p>
+                            </div>
+                          )}
+                          {professional.functionalDomain && (
+                            <div>
+                              <label className="text-sm font-medium text-gray-700">Functional Domain</label>
+                              <p className="text-sm text-gray-600">{professional.functionalDomain}</p>
+                            </div>
+                          )}
+                          {professional.primaryIndustry && (
+                            <div>
+                              <label className="text-sm font-medium text-gray-700">Primary Industry</label>
+                              <p className="text-sm text-gray-600">{professional.primaryIndustry}</p>
+                            </div>
+                          )}
+                          <div>
+                            <label className="text-sm font-medium text-gray-700">Availability</label>
+                            <p className="text-sm text-gray-600">{professional.availability || '—'}</p>
+                          </div>
+                          {professional.expectedSalary && (
+                            <div>
+                              <label className="text-sm font-medium text-gray-700">Expected Salary</label>
+                              <p className="text-sm text-gray-600">{professional.expectedSalary}</p>
+                            </div>
+                          )}
+                        </div>
+                        <div className="space-y-3">
+                          {professional.noticePeriod && (
+                            <div>
+                              <label className="text-sm font-medium text-gray-700">Notice Period</label>
+                              <p className="text-sm text-gray-600">{professional.noticePeriod}</p>
+                            </div>
+                          )}
+                          {professional.linkedinUrl && (
+                            <div className="flex items-center text-sm">
+                              <LinkIcon className="h-4 w-4 mr-3 text-gray-400" />
+                              <a href={professional.linkedinUrl} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:text-primary-700 flex items-center font-medium">
+                                LinkedIn Profile
+                                <ExternalLink className="h-3 w-3 ml-1" />
+                              </a>
+                            </div>
+                          )}
+                          <div>
+                            <label className="text-sm font-medium text-gray-700">Last Interaction</label>
+                            <p className="text-sm text-gray-600">{candidate.lastInteraction}</p>
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
 
-                {/* Skills & Tags */}
+                {/* Work Preferences - omitted in overview to mirror Review & Edit layout */}
+
+                {/* Skills & Technologies */}
                 <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
                     <Award className="h-5 w-5 mr-2 text-primary-600" />
-                    Skills & Tags
+                    Skills & Technologies
                   </h3>
                   <div className="space-y-4">
                     <div>
@@ -534,6 +906,47 @@ export function CandidateDrawer({
                         ))}
                       </div>
                     </div>
+                    {/* Extended categories */}
+                    {candidate.programmingLanguages && candidate.programmingLanguages.length > 0 && (
+                      <div>
+                        <label className="text-sm font-medium text-gray-700 mb-2 block">Programming Languages</label>
+                        <div className="flex flex-wrap gap-2">
+                          {candidate.programmingLanguages.map((s, i)=>(<span key={i} className="px-2 py-1 bg-purple-100 text-purple-800 rounded text-xs">{s}</span>))}
+                        </div>
+                      </div>
+                    )}
+                    {candidate.frameworks && candidate.frameworks.length > 0 && (
+                      <div>
+                        <label className="text-sm font-medium text-gray-700 mb-2 block">Frameworks & Libraries</label>
+                        <div className="flex flex-wrap gap-2">
+                          {candidate.frameworks.map((s, i)=>(<span key={i} className="px-2 py-1 bg-[#0A2F5A]/10 text-[#0A2F5A] rounded text-xs">{s}</span>))}
+                        </div>
+                      </div>
+                    )}
+                    {candidate.toolsAndPlatforms && candidate.toolsAndPlatforms.length > 0 && (
+                      <div>
+                        <label className="text-sm font-medium text-gray-700 mb-2 block">Tools & Platforms</label>
+                        <div className="flex flex-wrap gap-2">
+                          {candidate.toolsAndPlatforms.map((s, i)=>(<span key={i} className="px-2 py-1 bg-orange-100 text-orange-800 rounded text-xs">{s}</span>))}
+                        </div>
+                      </div>
+                    )}
+                    {candidate.databases && candidate.databases.length>0 && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">Databases</label><div className="flex flex-wrap gap-2">{candidate.databases.map((s,i)=>(<span key={i} className="px-2 py-1 bg-gray-100 text-gray-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.cloudPlatforms && candidate.cloudPlatforms.length>0 && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">Cloud Platforms</label><div className="flex flex-wrap gap-2">{candidate.cloudPlatforms.map((s,i)=>(<span key={i} className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.devOpsTools && candidate.devOpsTools.length>0 && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">DevOps Tools</label><div className="flex flex-wrap gap-2">{candidate.devOpsTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-amber-100 text-amber-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.testingTools && candidate.testingTools.length>0 && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">Testing Tools</label><div className="flex flex-wrap gap-2">{candidate.testingTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-purple-100 text-purple-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.dataEngineeringTools && candidate.dataEngineeringTools.length>0 && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">Data Engineering</label><div className="flex flex-wrap gap-2">{candidate.dataEngineeringTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-teal-100 text-teal-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.mlFrameworks && candidate.mlFrameworks.length>0 && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">ML / AI Frameworks</label><div className="flex flex-wrap gap-2">{candidate.mlFrameworks.map((s,i)=>(<span key={i} className="px-2 py-1 bg-rose-100 text-rose-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.analyticsTools && candidate.analyticsTools.length>0 && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">Analytics Tools</label><div className="flex flex-wrap gap-2">{candidate.analyticsTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-indigo-100 text-indigo-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.mobileTechnologies && candidate.mobileTechnologies.length>0 && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">Mobile Tech</label><div className="flex flex-wrap gap-2">{candidate.mobileTechnologies.map((s,i)=>(<span key={i} className="px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.webTechnologies && candidate.webTechnologies.length>0 && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">Web</label><div className="flex flex-wrap gap-2">{candidate.webTechnologies.map((s,i)=>(<span key={i} className="px-2 py-1 bg-cyan-100 text-cyan-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.securityTools && candidate.securityTools.length>0 && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">Security</label><div className="flex flex-wrap gap-2">{candidate.securityTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-red-100 text-red-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.monitoringTools && candidate.monitoringTools.length>0 && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">Monitoring & Observability</label><div className="flex flex-wrap gap-2">{candidate.monitoringTools.map((s,i)=>(<span key={i} className="px-2 py-1 bg-lime-100 text-lime-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.messagingSystems && candidate.messagingSystems.length>0 && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">Messaging / Streaming</label><div className="flex flex-wrap gap-2">{candidate.messagingSystems.map((s,i)=>(<span key={i} className="px-2 py-1 bg-fuchsia-100 text-fuchsia-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {(candidate.cmsPlatforms && candidate.cmsPlatforms.length>0) && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">Enterprise Solutions — CMS</label><div className="flex flex-wrap gap-2">{candidate.cmsPlatforms.map((s,i)=>(<span key={i} className="px-2 py-1 bg-slate-100 text-slate-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {(candidate.crmErp && candidate.crmErp.length>0) && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">Enterprise Solutions — CRM / ERP</label><div className="flex flex-wrap gap-2">{candidate.crmErp.map((s,i)=>(<span key={i} className="px-2 py-1 bg-stone-100 text-stone-800 rounded text-xs">{s}</span>))}</div></div>)}
+                    {candidate.methodologies && candidate.methodologies.length>0 && (<div><label className="text-sm font-medium text-gray-700 mb-2 block">Methodologies</label><div className="flex flex-wrap gap-2">{candidate.methodologies.map((s,i)=>(<span key={i} className="px-2 py-1 bg-sky-100 text-sky-800 rounded text-xs">{s}</span>))}</div></div>)}
+
                     {candidate.tags.length > 0 && (
                       <div>
                         <label className="text-sm font-medium text-gray-700 mb-2 block">Tags</label>
@@ -622,25 +1035,20 @@ export function CandidateDrawer({
                           onChange={(e) => setCommunicationFilter(e.target.value as any)}
                           className="pl-10 pr-8 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm appearance-none bg-white"
                         >
-                          <option value="all">All Channels</option>
-                          <option value="email">Email</option>
+                          <option value="email">Emails</option>
                           <option value="linkedin">LinkedIn</option>
                           <option value="whatsapp">WhatsApp</option>
-                          <option value="phone">Phone</option>
-                          <option value="sms">SMS</option>
                         </select>
                       </div>
                     </div>
                   </div>
 
                   {/* Communication Stats - Smaller version */}
-                  <div className="grid grid-cols-5 gap-2 mb-4">
+                  <div className="grid grid-cols-3 gap-2 mb-4">
                     {[
                       { type: 'email', count: communications.filter((c: CommunicationMessage) => c.type === 'email').length, color: 'bg-blue-500', icon: Mail },
                       { type: 'linkedin', count: communications.filter((c: CommunicationMessage) => c.type === 'linkedin').length, color: 'bg-blue-700', icon: LinkIcon },
                       { type: 'whatsapp', count: communications.filter((c: CommunicationMessage) => c.type === 'whatsapp').length, color: 'bg-green-500', icon: MessageSquare },
-                      { type: 'phone', count: communications.filter((c: CommunicationMessage) => c.type === 'phone').length, color: 'bg-purple-500', icon: Phone },
-                      { type: 'sms', count: communications.filter((c: CommunicationMessage) => c.type === 'sms').length, color: 'bg-gray-500', icon: MessageCircle }
                     ].map((stat: any) => {
                       const IconComponent = stat.icon;
                       return (
@@ -744,8 +1152,8 @@ export function CandidateDrawer({
 
                 {/* In-drawer composer */}
                 <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-soft">
-                  <h4 className="font-semibold text-gray-900 mb-3 text-sm">Compose ({communicationFilter === 'all' ? 'email' : communicationFilter})</h4>
-                  { (communicationFilter === 'all' || communicationFilter === 'email') && (
+                  <h4 className="font-semibold text-gray-900 mb-3 text-sm">Compose ({communicationFilter})</h4>
+                  { communicationFilter === 'email' && (
                     <input
                       value={composeSubject}
                       onChange={(e)=>setComposeSubject(e.target.value)}
@@ -758,21 +1166,11 @@ export function CandidateDrawer({
                     value={composeText}
                     onChange={(e)=>setComposeText(e.target.value)}
                     rows={3}
-                    placeholder={
-                      communicationFilter === 'phone'
-                        ? 'Log a phone call…'
-                        : communicationFilter === 'sms'
-                          ? 'Write an SMS…'
-                          : `Write a ${communicationFilter === 'all' ? 'message' : communicationFilter}…`
-                    }
+                    placeholder={`Write a ${communicationFilter}…`}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm"
                   />
                   <div className="flex items-center justify-between mt-2">
-                    <div className="text-xs text-gray-500">
-                      To: {(
-                        communicationFilter === 'phone' || communicationFilter === 'sms'
-                      ) ? candidate.phone : (candidate.email || `${candidate.firstName} ${candidate.lastName}`)}
-                    </div>
+                    <div className="text-xs text-gray-500">To: {communicationFilter === 'email' ? (candidate.email || `${candidate.firstName} ${candidate.lastName}`) : `${candidate.firstName} ${candidate.lastName}`}</div>
                     <button
                       onClick={handleSendMessage}
                       disabled={!composeText.trim()}

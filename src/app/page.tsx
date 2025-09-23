@@ -3,7 +3,8 @@
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/Button';
 import { useUser, useOrganization } from '@clerk/nextjs';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { 
   Users, 
   Briefcase, 
@@ -30,7 +31,11 @@ import {
   Flame,
   Hourglass,
   Handshake,
-  Activity
+  Activity,
+  Mic,
+  AudioLines,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -130,28 +135,97 @@ const fallbackQuotes: DailyQuote[] = [
   }
 ];
 
+import React from 'react';
+import { File as FileIcon, X as XIcon } from 'lucide-react';
+
 export default function Dashboard() {
+  const router = useRouter();
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [dragCounter, setDragCounter] = useState(0);
+  type HomeUpload = { id: string; name: string; type: string; status: 'uploading' | 'completed' };
+  const [homeUploads, setHomeUploads] = useState<HomeUpload[]>([]);
+  const handleHomeDrop = React.useCallback(async (files: FileList | File[]) => {
+    try {
+      const fileArray = Array.from(files || []);
+      if (fileArray.length === 0) return;
+      // Add placeholder chips as uploading
+      const ids = fileArray.map(f => `${Date.now()}_${f.name}_${Math.random().toString(36).slice(2)}`);
+      setHomeUploads(prev => ([
+        ...prev,
+        ...fileArray.map((f, i) => ({ id: ids[i], name: f.name, type: f.type || 'application/octet-stream', status: 'uploading' as const }))
+      ]));
+
+      const toBase64 = (file: File) => new Promise<{ name: string; type: string; data: string }>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve({ name: file.name, type: file.type || 'application/octet-stream', data: (reader.result as string) });
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const encoded = await Promise.all(fileArray.map(f => toBase64(f)));
+      sessionStorage.setItem('ai_dropped_files', JSON.stringify(encoded));
+      // Signal Copilot to ignore the immediate native drop event to avoid double attachments
+      sessionStorage.setItem('ai_skip_drop', '1');
+      // Mark chips completed
+      setHomeUploads(prev => prev.map(u => (
+        ids.some(id => id === u.id) ? { ...u, status: 'completed' } : u
+      )));
+
+      // Subtle toast hint
+      try {
+        const hintId = `upload-hint-${Date.now()}`;
+        const hint = document.createElement('div');
+        hint.id = hintId;
+        hint.className = 'fixed bottom-24 left-1/2 -translate-x-1/2 z-40 bg-white/95 border border-neutral-200 shadow-md rounded-full px-3 py-1 text-xs text-neutral-700';
+        hint.textContent = 'Document attached';
+        document.body.appendChild(hint);
+        setTimeout(()=>{
+          const el = document.getElementById(hintId);
+          if (el && el.parentNode) el.parentNode.removeChild(el);
+        }, 2000);
+      } catch {}
+
+      // Navigate to Copilot so the chip shows there and the files are available immediately
+      router.push('/ai-copilot');
+    } catch {
+      // no-op
+    }
+  }, []);
+
+  // Global drag handlers to avoid flicker between children
+  useEffect(() => {
+    const onDragOver = (e: DragEvent) => { e.preventDefault(); };
+    const onDragEnter = (e: DragEvent) => { e.preventDefault(); setDragCounter(c=>c+1); setIsDragOver(true); };
+    const onDragLeave = (e: DragEvent) => { e.preventDefault(); setDragCounter(c=>{ const n=Math.max(0,c-1); if(n===0) setIsDragOver(false); return n; }); };
+    const onDropGlobal = (e: DragEvent) => {
+      e.preventDefault();
+      const files = Array.from(e.dataTransfer?.files || []);
+      if (files.length) handleHomeDrop(files as any);
+      setDragCounter(0);
+      setIsDragOver(false);
+    };
+    window.addEventListener('dragover', onDragOver as any);
+    window.addEventListener('dragenter', onDragEnter as any);
+    window.addEventListener('dragleave', onDragLeave as any);
+    window.addEventListener('drop', onDropGlobal as any);
+    return () => {
+      window.removeEventListener('dragover', onDragOver as any);
+      window.removeEventListener('dragenter', onDragEnter as any);
+      window.removeEventListener('dragleave', onDragLeave as any);
+      window.removeEventListener('drop', onDropGlobal as any);
+    };
+  }, [handleHomeDrop]);
+  const [showPlan, setShowPlan] = useState(false);
   const { user } = useUser();
   const { organization } = useOrganization();
   const [dailyQuote, setDailyQuote] = useState<DailyQuote | null>(null);
   const [isLoadingQuote, setIsLoadingQuote] = useState(true);
+  const [showSuggestions, setShowSuggestions] = useState(false);
 
   useEffect(() => {
     const fetchDailyQuote = async () => {
       try {
-        const today = new Date().toDateString();
-        const cachedQuote = localStorage.getItem('dailyQuote');
-        const cachedDate = localStorage.getItem('dailyQuoteDate');
-
-        // Check if we have a cached quote for today
-        if (cachedQuote && cachedDate === today) {
-          setDailyQuote(JSON.parse(cachedQuote));
-          setIsLoadingQuote(false);
-          return;
-        }
-
-        // Try to fetch from API
-        const response = await fetch('/api/daily-quote');
+        // Try to fetch from API (no-cache so each reload may show a new quote)
+        const response = await fetch('/api/daily-quote', { cache: 'no-store' });
         if (response.ok) {
           const apiResponse = await response.json();
           // Extract the quote from the nested API response structure
@@ -161,16 +235,13 @@ export default function Dashboard() {
             date: apiResponse.data.date
           };
           setDailyQuote(quoteData);
-          localStorage.setItem('dailyQuote', JSON.stringify(quoteData));
-          localStorage.setItem('dailyQuoteDate', today);
         } else {
           throw new Error('API unavailable');
         }
       } catch (error) {
         console.log('Using fallback quote');
-        // Use fallback quote based on day of year for consistency
-        const dayOfYear = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / (1000 * 60 * 60 * 24));
-        const fallbackQuote = fallbackQuotes[dayOfYear % fallbackQuotes.length];
+        // Pick a random fallback quote if API fails
+        const fallbackQuote = fallbackQuotes[Math.floor(Math.random() * fallbackQuotes.length)];
         setDailyQuote(fallbackQuote);
       } finally {
         setIsLoadingQuote(false);
@@ -206,6 +277,7 @@ export default function Dashboard() {
     { label: 'This Week Placements', value: '—', icon: Handshake, color: 'orange', href: '/reports' }
   ]);
   const [criticalOnly, setCriticalOnly] = useState(false);
+  const actionPlanToggleRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const loadDashboard = async () => {
@@ -443,99 +515,207 @@ export default function Dashboard() {
   };
 
   return (
-    <Layout>
-      <div className="min-h-screen bg-gradient-to-br from-neutral-50 to-neutral-100">
-        {/* Header Section */}
-        <div className="relative overflow-hidden bg-gradient-to-r from-primary-600 via-primary-500 to-teal-600 rounded-2xl mb-6">
-          <div className="relative px-6 py-6">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <div className="flex items-center space-x-4 mb-3">
-                  <div className="inline-flex items-center px-3 py-1 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                      <Calendar className="h-4 w-4 mr-2" />
-                      {currentDate}
-                    </div>
-                    {urgentItems.length > 0 && (
-                    <div className="inline-flex items-center px-3 py-1 bg-red-500/20 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                        <Bell className="h-4 w-4 mr-2" />
-                        {urgentItems.length} urgent items
-                      </div>
-                    )}
-                  </div>
-                  
-                <h1 className="text-2xl font-bold text-white leading-tight mb-4">
-                    Welcome back, {user?.firstName || 'User'}
-                  </h1>
-                  
-                {/* Daily Quote in Header */}
-                <div className="mb-4 p-4 bg-white/10 backdrop-blur-sm rounded-xl border border-white/20">
-                    {isLoadingQuote ? (
-                      <div className="flex items-center space-x-3">
-                        <Sparkles className="w-5 h-5 text-blue-200 animate-pulse" />
-                        <span className="text-blue-100">Loading today's inspiration...</span>
-                      </div>
-                    ) : dailyQuote ? (
-                      <div className="space-y-2">
-                        <div className="flex items-start space-x-3">
-                          <Quote className="w-5 h-5 text-blue-200 mt-1 flex-shrink-0" />
-                          <div>
-                            <p className="text-blue-50 italic text-lg leading-relaxed">
-                              "{dailyQuote.text}"
-                            </p>
-                            <p className="text-blue-200 text-sm mt-2">
-                              — {dailyQuote.author}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center space-x-3">
-                        <Quote className="w-5 h-5 text-blue-200" />
-                        <span className="text-blue-100">Quote unavailable today</span>
-                      </div>
-                    )}
+    <>
+    <Layout fullWidth>
+      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8">
+        {/* Minimalist hero like AI Copilot */}
+        <div className="min-h-[70vh] flex flex-col items-center justify-center text-center select-none mb-8">
+          <div className="relative mb-6">
+            <div className="w-20 h-20 rounded-full bg-white ring-4 ring-primary-200 shadow-[0_0_40px_rgba(37,99,235,0.35)] flex items-center justify-center animate-pulse">
+              <Image src="https://res.cloudinary.com/emineon/image/upload/v1749926503/Emineon_logo_tree_k8n5vj.png" alt="Emineon Logo" width={56} height={56} />
+            </div>
+            {isDragOver && (
+              <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm flex items-center justify-center pointer-events-none select-none">
+                <div className="text-center px-6 py-8 bg-white/90 rounded-2xl shadow-xl border border-neutral-200 pointer-events-auto">
+                  <div className="text-lg font-semibold text-neutral-900 mb-2">Add anything</div>
+                  <div className="text-sm text-neutral-600">Drop any file here to add it to the conversation.</div>
                 </div>
-                
-                {organization && (
-                  <div className="inline-flex items-center px-3 py-1 bg-white/15 backdrop-blur-sm rounded-lg text-white text-sm font-medium border border-white/20">
-                    <Building2 className="h-4 w-4 mr-2" />
-                    {organization.name}
-                  </div>
-                )}
               </div>
-              
-              {/* Right Side - Logo */}
-              <div className="hidden lg:block ml-6">
-                <div className="relative w-20 h-20 bg-white/10 backdrop-blur-sm rounded-full flex items-center justify-center">
-                    <Image
-                      src="https://res.cloudinary.com/emineon/image/upload/Emineon_logo_tree_white_lfwp8h"
-                      alt="Emineon Intelligence"
-                    width={48}
-                    height={48}
-                      className="object-contain opacity-95"
-                      onError={(e) => {
-                        console.error('Logo failed to load:', e);
-                        e.currentTarget.src = "https://res.cloudinary.com/emineon/image/upload/Emineon_logo_tree_white_lfwp8h";
-                      }}
-                    />
+            )}
+          </div>
+          {(() => {
+            const firstName = user?.firstName || user?.fullName?.split(' ')?.[0] || '';
+            const line1 = firstName ? `Hello, ${firstName}` : 'Hello';
+            const line2 = 'How can I help you today?';
+            const [phase, setPhase] = React.useState<'typing1'|'typing2'|'done'>('typing1');
+            const [text1, setText1] = React.useState('');
+            const [text2, setText2] = React.useState('');
+            React.useEffect(() => {
+              if (phase === 'typing1') {
+                if (text1.length < line1.length) {
+                  const t = setTimeout(() => setText1(line1.slice(0, text1.length + 1)), 35);
+                  return () => clearTimeout(t);
+                }
+                const t = setTimeout(() => setPhase('typing2'), 300);
+                return () => clearTimeout(t);
+              }
+              if (phase === 'typing2') {
+                if (text2.length < line2.length) {
+                  const t = setTimeout(() => setText2(line2.slice(0, text2.length + 1)), 35);
+                  return () => clearTimeout(t);
+                }
+                setPhase('done');
+              }
+            }, [phase, text1, text2, line1, line2]);
+            return (
+              <div className="mb-6 text-neutral-700">
+                <h1 className="text-xl md:text-2xl font-normal">
+                  <span className="font-semibold">{text1}</span>{text2 ? ' ' : ''}
+                  <span className="font-normal">{text2}</span>
+                  {phase !== 'done' && (
+                    <span className="ml-1 inline-block w-[1px] h-5 bg-neutral-400 align-middle animate-pulse" />
+                  )}
+                </h1>
+              </div>
+            );
+          })()}
+
+          {/* Suggestions toggle */}
+          <div className="w-full max-w-5xl mx-auto -mt-2 mb-4">
+            <button
+              type="button"
+              onClick={() => setShowSuggestions(v => !v)}
+              className="inline-flex items-center gap-2 text-sm text-neutral-500 hover:text-neutral-800"
+              aria-expanded={showSuggestions}
+            >
+              <span>Suggestions</span>
+              {showSuggestions ? (
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M12.53 8.47a.75.75 0 00-1.06 0l-7 7a.75.75 0 101.06 1.06L12 10.56l6.47 6.97a.75.75 0 101.06-1.06l-7-7z" clipRule="evenodd" /></svg>
+              ) : (
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M11.47 15.53a.75.75 0 001.06 0l7-7a.75.75 0 10-1.06-1.06L12 13.44 5.53 7.47A.75.75 0 104.47 8.53l7 7z" clipRule="evenodd" /></svg>
+              )}
+            </button>
+          </div>
+
+          {showSuggestions && (
+            <div className="w-full max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+              {/* Create Job */}
+              <a href="/jobs" className="block rounded-2xl border border-neutral-200 bg-gradient-to-br from-blue-50 to-purple-50 p-5 hover:shadow-md transition-all">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="p-2 rounded-xl bg-[#0A2F5A]/10">
+                    <Briefcase className="w-5 h-5 text-[#0A2F5A]" />
+                  </div>
+                  <span className="text-xs text-neutral-600">Quick action</span>
+                </div>
+                <div className="text-neutral-900 font-semibold">Create a Job</div>
+                <div className="text-sm text-neutral-600 mt-1">Post a new role and start sourcing</div>
+              </a>
+              {/* Add Candidate */}
+              <a href="/candidates" className="block rounded-2xl border border-neutral-200 bg-gradient-to-br from-blue-50 to-purple-50 p-5 hover:shadow-md transition-all">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="p-2 rounded-xl bg-[#0A2F5A]/10">
+                    <UserPlus className="w-5 h-5 text-[#0A2F5A]" />
+                  </div>
+                  <span className="text-xs text-neutral-600">Quick action</span>
+                </div>
+                <div className="text-neutral-900 font-semibold">Add a Candidate</div>
+                <div className="text-sm text-neutral-600 mt-1">Upload CV or create a profile</div>
+              </a>
+              {/* Create Competence File */}
+              <a href="/competence-files" className="block rounded-2xl border border-neutral-200 bg-gradient-to-br from-blue-50 to-purple-50 p-5 hover:shadow-md transition-all">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="p-2 rounded-xl bg-[#0A2F5A]/10">
+                    <ClipboardList className="w-5 h-5 text-[#0A2F5A]" />
+                  </div>
+                  <span className="text-xs text-neutral-600">Quick action</span>
+                </div>
+                <div className="text-neutral-900 font-semibold">Create Competence File</div>
+                <div className="text-sm text-neutral-600 mt-1">Generate a client-ready profile</div>
+              </a>
+              {/* AI Matching */}
+              <a href="/jobs" className="block rounded-2xl border border-neutral-200 bg-gradient-to-br from-blue-50 to-purple-50 p-5 hover:shadow-md transition-all">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="p-2 rounded-xl bg-[#0A2F5A]/10">
+                    <Brain className="w-5 h-5 text-[#0A2F5A]" />
+                  </div>
+                  <span className="text-xs text-neutral-600">AI</span>
+                </div>
+                <div className="text-neutral-900 font-semibold">Run AI Matching</div>
+                <div className="text-sm text-neutral-600 mt-1">Match candidates to open jobs</div>
+              </a>
+            </div>
+          )}
+          <div className="w-full max-w-3xl">
+            <div
+              className="flex items-center gap-2 bg-white border border-neutral-300 rounded-full px-3 py-2 shadow-sm"
+              onDragOver={(e)=>{ e.preventDefault(); }}
+            >
+              {/* Upload chips */}
+              {homeUploads.length > 0 && (
+                <div className="absolute -top-14 left-0 right-0 pb-2">
+                  <div className="flex flex-wrap gap-2">
+                    {homeUploads.map(doc => (
+                      <div key={doc.id} className="flex items-center gap-2 rounded-xl border border-primary-200 bg-primary-50 px-3 py-2 shadow-sm">
+                        <div className={`h-6 w-6 rounded-md flex items-center justify-center ${doc.status === 'uploading' ? 'bg-primary-100' : 'bg-primary-200'}`}>
+                          {doc.status === 'uploading' ? (
+                            <svg className="animate-spin h-3.5 w-3.5 text-primary-600" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"></circle>
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                            </svg>
+                          ) : (
+                            <FileIcon className="h-3.5 w-3.5 text-primary-700" />
+                          )}
+                        </div>
+                        <div className="text-xs text-neutral-800 max-w-[220px] truncate" title={doc.name}>{doc.name}</div>
+                        <button onClick={()=> setHomeUploads(prev => prev.filter(d => d.id !== doc.id))} className="text-neutral-400 hover:text-neutral-600">
+                          <XIcon className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <button className="h-10 w-10 flex items-center justify-center rounded-full hover:bg-neutral-50" onClick={() => (document.getElementById('home-file-picker') as HTMLInputElement)?.click()} title="Attach documents">
+                <Plus className="w-5 h-5 text-neutral-700" />
+              </button>
+              <input id="home-file-picker" type="file" multiple hidden accept=".pdf,.doc,.docx,.txt" onChange={(e)=>{ const files = Array.from(e.target.files || []); if(files.length){ handleHomeDrop(files as any);} (e.target as HTMLInputElement).value=''; }} />
+              <input
+                type="text"
+                onKeyDown={(e)=>{ if(e.key==='Enter'){ const v=(e.target as HTMLInputElement).value.trim(); if(v) router.push(`/ai-copilot?message=${encodeURIComponent(v)}`); } }}
+                placeholder="Ask Emineon"
+                className="flex-1 px-3 py-3 outline-none text-neutral-900 placeholder-neutral-500 bg-transparent"
+                onDragOver={(e)=>{ e.preventDefault(); }}
+              />
+              <button className="h-10 w-10 flex items-center justify-center rounded-full hover:bg-neutral-50" title="Voice">
+                <Mic className="w-5 h-5 text-neutral-700" />
+              </button>
+              <button className="h-10 w-10 flex items-center justify-center rounded-full hover:bg-neutral-50" title="Transcribe">
+                <AudioLines className="w-5 h-5 text-neutral-700" />
+              </button>
+            </div>
+          </div>
+          {isLoadingQuote && (
+            <div className="mt-8 max-w-3xl w-full">
+              <div className="space-y-2 animate-pulse">
+                <div className="h-4 rounded bg-neutral-200/60 w-11/12"></div>
+                <div className="h-4 rounded bg-neutral-200/50 w-10/12"></div>
+                <div className="h-3 rounded bg-neutral-200/40 w-3/12 mt-3"></div>
+              </div>
+            </div>
+          )}
+          {dailyQuote && (
+            <div className="mt-8 max-w-3xl text-left">
+              <div className="flex items-start gap-3 text-neutral-700">
+                <Quote className="w-6 h-6 text-primary-600 mt-1" />
+                <div>
+                  <p className="italic">“{dailyQuote.text}”</p>
+                  <p className="text-sm text-neutral-500 mt-2">— {dailyQuote.author}</p>
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-
-        {/* AI Chat Bubble */}
-        <div className="mb-6">
-          <DashboardChatbox />
+          )}
+          {/* Bottom fixed action plan toggle */}
         </div>
 
         {/* 🎯 ACTIONS FOR TODAY - Friendly, inviting section */}
-        {urgentItems.length > 0 && (
+        {showPlan && urgentItems.length > 0 && (
           <div className="mb-8">
             <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center space-x-2">
-                <ClipboardList className="h-5 w-5 text-primary-600" />
-                <h2 className="text-xl font-bold text-gray-900">Today's Action Plan</h2>
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-white ring-2 ring-primary-300 shadow-[0_0_24px_rgba(37,99,235,0.35)] animate-pulse">
+                  <ClipboardList className="h-4 w-4 text-primary-700" />
+                </span>
+                <h2 id="todays-action-plan" className="text-xl font-normal text-neutral-700">Today's Action Plan</h2>
                 {/* Critical-only filter pill */}
                 <button
                   type="button"
@@ -612,7 +792,8 @@ export default function Dashboard() {
         )}
 
         {/* 📊 PERFORMANCE OVERVIEW */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        {showPlan && (
+        <div id="dashboard-sections" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           {performanceStats.map((stat, index) => (
             <Link key={index} href={stat.href || '#'}>
               <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200 hover:shadow-md transition-all duration-200 cursor-pointer">
@@ -642,8 +823,10 @@ export default function Dashboard() {
             </Link>
           ))}
         </div>
+        )}
 
         {/* 🎯 PRIORITY JOBS & 📈 RECENT ACTIVITY */}
+        {showPlan && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
           
           {/* Priority Jobs - Jobs that need attention */}
@@ -763,41 +946,39 @@ export default function Dashboard() {
             </div>
           </div>
         </div>
+        )}
 
-        {/* 🚀 QUICK ACTIONS - Fast access to common tasks */}
-        <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm">
-          <div className="px-6 py-5 border-b border-gray-200 bg-gradient-to-r from-gray-50 to-gray-100">
-            <h3 className="text-lg font-bold text-gray-900">Quick Actions</h3>
-            <p className="text-sm text-gray-600">One-click access to your most common tasks</p>
-          </div>
-          <div className="p-6">
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
-              {[
-                { label: 'AI Copilot', href: '/ai-copilot', icon: Brain, color: 'indigo', description: 'Ask AI about your data' },
-                { label: 'Add Candidate', href: '/candidates/new', icon: UserPlus, color: 'blue', description: 'Import or create new candidate' },
-                { label: 'Post Job', href: '/jobs/new', icon: Plus, color: 'green', description: 'Create new job posting' },
-                { label: 'Schedule Interview', href: '/interviews/new', icon: CalendarDays, color: 'purple', description: 'Book candidate interview' },
-                { label: 'Send Email', href: '/communication', icon: Mail, color: 'orange', description: 'Email candidates or clients' },
-                { label: 'View Reports', href: '/reports', icon: BarChart3, color: 'teal', description: 'Performance analytics' }
-              ].map((action, index) => (
-                <Link key={index} href={action.href}>
-                  <div className="group flex flex-col items-center p-4 rounded-xl hover:bg-gray-50 transition-all duration-200 text-center border border-gray-100 hover:border-gray-200">
-                    <div className={`p-3 rounded-xl bg-${action.color}-50 group-hover:bg-${action.color}-100 transition-colors mb-3`}>
-                      <action.icon className={`h-6 w-6 text-${action.color}-600`} />
-                    </div>
-                    <span className="text-sm font-medium text-gray-700 group-hover:text-gray-900 transition-colors mb-1">
-                      {action.label}
-                    </span>
-                    <span className="text-xs text-gray-500 group-hover:text-gray-600 transition-colors">
-                      {action.description}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
-        </div>
+        {/* Quick Actions removed per request */}
       </div>
     </Layout>
+    {/* Fixed bottom toggle */}
+    <div className="fixed bottom-4 left-0 right-0 z-20 flex justify-center pointer-events-none">
+      <div className="pointer-events-auto bg-white/90 border border-neutral-200 rounded-full px-3 py-1.5 shadow-sm">
+        <button
+          ref={actionPlanToggleRef}
+          type="button"
+          onClick={() => {
+            const next = !showPlan;
+            setShowPlan(next);
+            if (!next) return;
+            setTimeout(() => {
+              try {
+                document.getElementById('todays-action-plan')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              } catch {}
+            }, 50);
+          }}
+          className="inline-flex items-center gap-2 text-sm text-neutral-700 hover:text-neutral-900"
+          aria-expanded={showPlan}
+        >
+          <span>{showPlan ? "Hide today's action plan" : "Show me today's action plan"}</span>
+          {showPlan ? (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M12.53 8.47a.75.75 0 00-1.06 0l-7 7a.75.75 0 101.06 1.06L12 10.56l6.47 6.97a.75.75 0 101.06-1.06l-7-7z" clipRule="evenodd" /></svg>
+          ) : (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M11.47 15.53a.75.75 0 001.06 0l7-7a.75.75 0 10-1.06-1.06L12 13.44 5.53 7.47A.75.75 0 104.47 8.53l7 7z" clipRule="evenodd" /></svg>
+          )}
+        </button>
+      </div>
+    </div>
+    </>
   );
 } 

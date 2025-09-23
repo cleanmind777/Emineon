@@ -1,7 +1,7 @@
+import { query } from '@/lib/db/neon-client';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import { handleAuth } from '@/lib/auth-utils';
-import { embedText } from '@/lib/ai/embeddings';
+import { generateEmbedding } from '@/lib/embeddings/neon-embeddings';
 
 export const runtime = 'nodejs';
 
@@ -10,118 +10,283 @@ export async function POST(req: NextRequest) {
   if (!authResult.isAuthenticated && authResult.response) {
     return authResult.response;
   }
+  
   try {
     const body = await req.json();
-    const { query, sourceTypes, limit = 20 } = body as {
+    const { query: searchQuery, sourceTypes, limit = 20 } = body as {
       query: string;
       sourceTypes?: ('CANDIDATE' | 'JOB' | 'PROJECT' | 'CLIENT')[];
       limit?: number;
     };
-    if (!query || typeof query !== 'string') {
+    
+    if (!searchQuery || typeof searchQuery !== 'string') {
       return NextResponse.json({ error: 'Query is required' }, { status: 400 });
     }
 
-    // Compute query embedding
-    const queryEmbedding = await embedText(query);
+    console.log('🔍 AI Search called with query:', searchQuery);
+    console.log('Source types:', sourceTypes);
 
-    // Prefer pgvector if available, else fall back to JSON-embedding scoring
-    const where: any = {};
-    if (sourceTypes && sourceTypes.length > 0) {
-      where.sourceType = { in: sourceTypes };
-    }
+    // Generate embedding for the search query
+    const queryEmbedding = await generateEmbedding(searchQuery);
+    const vecLiteral = `[${queryEmbedding.join(',')}]`;
 
-    let docs: any[] = [];
-    let usedPgVector = false;
-    try {
-      const vecLiteral = `[${queryEmbedding.join(',')}]`;
-      // pgvector prefilter + lexical rerank in SQL if embedding_vec exists
-      const results = await prisma.$queryRawUnsafe(
-        `WITH vec AS (
-           SELECT id, 1 - (embedding_vec <=> $1::vector) AS vec_score
-           FROM search_documents
-           WHERE ($2::text[] IS NULL OR source_type = ANY($2))
-           ORDER BY embedding_vec <=> $1::vector
-           LIMIT $3
-         ),
-         lex AS (
-           SELECT id, ts_rank(tsv, plainto_tsquery('simple', $4)) AS lex_score
-           FROM search_documents
-           WHERE ($2::text[] IS NULL OR source_type = ANY($2))
-         )
-         SELECT d.*, COALESCE(v.vec_score,0)*0.7 + COALESCE(l.lex_score,0)*0.3 AS score,
-                COALESCE(v.vec_score,0) AS vec_score,
-                COALESCE(l.lex_score,0) AS lex_score
-         FROM search_documents d
-         LEFT JOIN vec v ON v.id = d.id
-         LEFT JOIN lex l ON l.id = d.id
-         WHERE ($2::text[] IS NULL OR d.source_type = ANY($2))
-         ORDER BY score DESC
-         LIMIT $5`,
-        vecLiteral,
-        sourceTypes && sourceTypes.length > 0 ? sourceTypes : null,
-        Math.max(limit * 5, 50),
-        query,
-        Math.min(limit, 50),
-      );
-      docs = results as any[];
-      usedPgVector = true;
-    } catch (e) {
-      // Fallback if pgvector/tsvector not present
-      docs = await prisma.searchDocument.findMany({
-        where,
-        take: Math.max(limit * 5, 50),
-        orderBy: { updatedAt: 'desc' },
-      });
-    }
+    let results: any[] = [];
 
-    function cosine(a: number[], b: number[]): number {
-      const len = Math.min(a.length, b.length);
-      let dot = 0, na = 0, nb = 0;
-      for (let i = 0; i < len; i++) {
-        const ai = a[i] || 0;
-        const bi = b[i] || 0;
-        dot += ai * bi;
-        na += ai * ai;
-        nb += bi * bi;
+    // Search based on source types
+    if (!sourceTypes || sourceTypes.length === 0 || sourceTypes.includes('CANDIDATE')) {
+      // Prefer vector search, fallback to text search
+      try {
+        const candidateResults = await query(
+          `SELECT 
+            id,
+            first_name,
+            last_name,
+            email,
+            current_title,
+            current_location,
+            summary,
+            1 - (embedding <=> $1::vector) as similarity,
+            'CANDIDATE' as source_type
+          FROM candidates
+          WHERE embedding IS NOT NULL
+          ORDER BY embedding <=> $1::vector
+          LIMIT $2`,
+          [vecLiteral, limit]
+        );
+
+        results.push(...candidateResults.map(r => ({
+          id: r.id,
+          sourceType: 'CANDIDATE',
+          sourceId: r.id,
+          title: `${r.first_name} ${r.last_name} - ${r.current_title || 'Candidate'}`,
+          snippet: r.summary || `${r.current_title} at ${r.current_location}`,
+          metadata: {
+            email: r.email,
+            location: r.current_location
+          },
+          score: r.similarity,
+          vecScore: r.similarity,
+          lexScore: 0
+        })));
+      } catch {
+        const candidateText = await query(
+          `SELECT 
+            id,
+            first_name,
+            last_name,
+            email,
+            current_title,
+            current_location,
+            summary,
+            'CANDIDATE' as source_type
+          FROM candidates
+          WHERE (
+            first_name ILIKE $1 OR last_name ILIKE $1 OR email ILIKE $1 OR
+            current_title ILIKE $1 OR summary ILIKE $1 OR current_location ILIKE $1
+          )
+          LIMIT $2`,
+          [`%${searchQuery}%`, limit]
+        );
+
+        results.push(...candidateText.map(r => ({
+          id: r.id,
+          sourceType: 'CANDIDATE',
+          sourceId: r.id,
+          title: `${r.first_name} ${r.last_name} - ${r.current_title || 'Candidate'}`,
+          snippet: r.summary || `${r.current_title} at ${r.current_location}`,
+          metadata: { email: r.email, location: r.current_location },
+          score: 0.5,
+          vecScore: 0,
+          lexScore: 0.5,
+        })));
       }
-      const denom = Math.sqrt(na) * Math.sqrt(nb) || 1;
-      return dot / denom;
     }
 
-    // Simple lexical score: occurrences count
-    function lexicalScore(text: string, q: string): number {
-      const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-      const t = (text || '').toLowerCase();
-      let score = 0;
-      for (const term of terms) {
-        if (t.includes(term)) score += 1;
+    if (!sourceTypes || sourceTypes.length === 0 || sourceTypes.includes('JOB')) {
+      // Prefer vector search, fallback to text search
+      try {
+        const jobResults = await query(
+          `SELECT 
+            id,
+            title,
+            description,
+            location,
+            status,
+            1 - (embedding <=> $1::vector) as similarity,
+            'JOB' as source_type
+          FROM jobs
+          WHERE embedding IS NOT NULL
+          ORDER BY embedding <=> $1::vector
+          LIMIT $2`,
+          [vecLiteral, limit]
+        );
+
+        results.push(...jobResults.map(r => ({
+          id: r.id,
+          sourceType: 'JOB',
+          sourceId: r.id,
+          title: `${r.title} - ${r.location}`,
+          snippet: r.description ? r.description.substring(0, 400) : '',
+          metadata: { status: r.status, location: r.location },
+          score: r.similarity,
+          vecScore: r.similarity,
+          lexScore: 0,
+        })));
+      } catch {
+        const jobText = await query(
+          `SELECT 
+            id,
+            title,
+            description,
+            location,
+            status,
+            'JOB' as source_type
+          FROM jobs
+          WHERE (
+            title ILIKE $1 OR location ILIKE $1 OR description ILIKE $1
+          )
+          AND status != 'CLOSED'
+          LIMIT $2`,
+          [`%${searchQuery}%`, limit]
+        );
+        results.push(...jobText.map(r => ({
+          id: r.id,
+          sourceType: 'JOB',
+          sourceId: r.id,
+          title: `${r.title} - ${r.location}`,
+          snippet: r.description ? r.description.substring(0, 400) : '',
+          metadata: { status: r.status, location: r.location },
+          score: 0.5,
+          vecScore: 0,
+          lexScore: 0.5,
+        })));
       }
-      return score;
     }
 
-    const ranked = usedPgVector
-      ? docs.map((d: any) => ({ doc: d, score: (d as any).score, vecScore: (d as any).vec_score, lexScore: (d as any).lex_score }))
-      : docs.map(d => {
-          const emb = (d as any).embedding as number[] | undefined;
-          const vecScore = emb ? cosine(queryEmbedding, emb) : 0;
-          const lexScore = lexicalScore(`${d.title || ''}\n${d.text}`, query);
-          return { doc: d, score: vecScore * 0.7 + lexScore * 0.3, vecScore, lexScore };
-        }).sort((a, b) => b.score - a.score).slice(0, Math.min(limit, 50));
+    if (!sourceTypes || sourceTypes.length === 0 || sourceTypes.includes('PROJECT')) {
+      // Prefer vector search for projects, fallback to text search
+      try {
+        const projectVec = await query(
+          `SELECT 
+            id,
+            name,
+            description,
+            status,
+            1 - (embedding <=> $1::vector) as similarity,
+            'PROJECT' as source_type
+          FROM projects
+          WHERE embedding IS NOT NULL
+          ORDER BY embedding <=> $1::vector
+          LIMIT $2`,
+          [vecLiteral, limit]
+        );
+
+        results.push(...projectVec.map(r => ({
+          id: r.id,
+          sourceType: 'PROJECT',
+          sourceId: r.id,
+          title: r.name,
+          snippet: r.description || '',
+          metadata: { status: r.status },
+          score: r.similarity,
+          vecScore: r.similarity,
+          lexScore: 0,
+        })));
+      } catch {
+        const projectText = await query(
+          `SELECT 
+            id,
+            name,
+            description,
+            status,
+            'PROJECT' as source_type
+          FROM projects
+          WHERE name ILIKE $1 OR description ILIKE $1
+          LIMIT $2`,
+          [`%${searchQuery}%`, limit]
+        );
+        results.push(...projectText.map(r => ({
+          id: r.id,
+          sourceType: 'PROJECT',
+          sourceId: r.id,
+          title: r.name,
+          snippet: r.description || '',
+          metadata: { status: r.status },
+          score: 0.5,
+          vecScore: 0,
+          lexScore: 0.5,
+        })));
+      }
+    }
+
+    if (!sourceTypes || sourceTypes.length === 0 || sourceTypes.includes('CLIENT')) {
+      // Prefer vector search for clients, fallback to text search
+      try {
+        const clientVec = await query(
+          `SELECT 
+            id,
+            name,
+            industry,
+            website,
+            1 - (embedding <=> $1::vector) as similarity,
+            'CLIENT' as source_type
+          FROM clients
+          WHERE embedding IS NOT NULL
+          ORDER BY embedding <=> $1::vector
+          LIMIT $2`,
+          [vecLiteral, limit]
+        );
+
+        results.push(...clientVec.map(r => ({
+          id: r.id,
+          sourceType: 'CLIENT',
+          sourceId: r.id,
+          title: r.name,
+          snippet: r.industry || '',
+          metadata: { website: r.website },
+          score: r.similarity,
+          vecScore: r.similarity,
+          lexScore: 0,
+        })));
+      } catch {
+        const clientText = await query(
+          `SELECT 
+            id,
+            name,
+            industry,
+            website,
+            'CLIENT' as source_type
+          FROM clients
+          WHERE name ILIKE $1 OR industry ILIKE $1
+          LIMIT $2`,
+          [`%${searchQuery}%`, limit]
+        );
+        results.push(...clientText.map(r => ({
+          id: r.id,
+          sourceType: 'CLIENT',
+          sourceId: r.id,
+          title: r.name,
+          snippet: r.industry || '',
+          metadata: { website: r.website },
+          score: 0.5,
+          vecScore: 0,
+          lexScore: 0.5,
+        })));
+      }
+    }
+
+    // Sort all results by score
+    results.sort((a, b) => b.score - a.score);
+
+    // Limit to requested number
+    results = results.slice(0, limit);
+
+    console.log(`✅ AI Search returning ${results.length} results`);
 
     return NextResponse.json({
-      data: ranked.map(r => ({
-        id: r.doc.id,
-        sourceType: r.doc.sourceType,
-        sourceId: r.doc.sourceId,
-        title: r.doc.title,
-        snippet: (r.doc.text || '').slice(0, 400),
-        metadata: r.doc.metadata,
-        score: r.score,
-        vecScore: r.vecScore,
-        lexScore: r.lexScore,
-        updatedAt: r.doc.updatedAt,
-      })),
+      data: results
     });
+
   } catch (err: any) {
     console.error('AI search error:', err);
     return NextResponse.json({ error: err?.message || 'Internal error' }, { status: 500 });

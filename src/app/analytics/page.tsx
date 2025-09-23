@@ -3,6 +3,7 @@
 import React from 'react';
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/Button';
+import { AnimatedPageTitle } from '@/components/ui/AnimatedPageTitle';
 import { 
   BarChart3, 
   TrendingUp,
@@ -70,99 +71,54 @@ export default function AnalyticsPage() {
     }
   ];
 
+  const [showHeaderMetrics, setShowHeaderMetrics] = React.useState(false);
   return (
-    <Layout>
-      <div className="min-h-screen bg-gradient-to-br from-neutral-50 to-neutral-100">
-        {/* Hero Section */}
-        <div className="relative overflow-hidden bg-gradient-to-r from-teal-600 via-primary-600 to-primary-800 rounded-3xl mb-8">
-          <div className="absolute inset-0 bg-black opacity-5"></div>
-          
-          {/* Background Pattern */}
-          <div className="absolute inset-0 opacity-10">
-            <div className="absolute top-8 right-20 w-24 h-24 border border-white rounded-full"></div>
-            <div className="absolute bottom-8 right-40 w-16 h-16 border border-white rounded-full"></div>
+    <Layout fullWidth>
+      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8">
+        {/* Minimal header */}
+        <div className="mb-8 flex items-center justify-between">
+          <div>
+            <AnimatedPageTitle title="Analytics" Icon={PieChartIcon} />
+            <p className="mt-1 text-sm text-neutral-600">Advanced insights to drive performance and growth</p>
           </div>
-          
-          <div className="relative px-8 py-12">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <div className="flex flex-wrap gap-3 mb-6">
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <Brain className="h-4 w-4 mr-2" />
-                    Business Intelligence
-                  </div>
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <TrendingUp className="h-4 w-4 mr-2" />
-                    AI-Powered Insights
-                  </div>
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <Target className="h-4 w-4 mr-2" />
-                    Predictive Analytics
-                  </div>
-                </div>
-                
-                <h1 className="text-4xl font-bold text-white leading-tight mb-4">
-                  Advanced Analytics Hub
-                </h1>
-                <p className="text-xl text-blue-100 mb-6">
-                  Unlock actionable insights that drive recruitment excellence and business growth
-                </p>
-                
-                <div className="grid grid-cols-4 gap-6 pt-4">
-                  {keyMetrics.map((metric, index) => (
-                    <div key={index} className="text-center">
-                      <div className="flex items-center justify-center text-2xl font-bold text-white">
-                        {metric.change && (
-                          <span className={`text-sm mr-1 ${metric.change.startsWith('+') ? 'text-green-300' : 'text-red-300'}`}>
-                            {metric.change}
-                          </span>
-                        )}
-                        {metric.value}
-                      </div>
-                      <div className="text-sm text-blue-200">{metric.label}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              
-              <div className="hidden lg:block ml-8">
-                <div className="relative w-32 h-32 bg-white/10 backdrop-blur-sm rounded-full flex items-center justify-center">
-                  <div className="relative w-20 h-20">
-                    <Activity className="h-20 w-20 text-white opacity-80" />
-                  </div>
-                  <div className="absolute inset-0 rounded-full border-2 border-white/20 animate-pulse"></div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowHeaderMetrics(v => !v)}
+            className="inline-flex items-center gap-2 text-neutral-600 hover:text-neutral-800"
+            aria-expanded={showHeaderMetrics}
+          >
+            {showHeaderMetrics ? (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M11.47 8.47a.75.75 0 011.06 0l7 7a.75.75 0 11-1.06 1.06L12 9.56l-6.47 6.97a.75.75 0 11-1.06-1.06l7-7z" clipRule="evenodd" /></svg>
+            ) : (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M12.53 15.53a.75.75 0 01-1.06 0l-7-7a.75.75 0 111.06-1.06L12 13.44l6.47-6.97a.75.75 0 111.06 1.06l-7 7z" clipRule="evenodd" /></svg>
+            )}
+            <span>{showHeaderMetrics ? 'Hide header overview' : 'Show header overview'}</span>
+          </button>
         </div>
 
-        {/* Key Metrics */}
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-8">
-          {keyMetrics.map((metric, index) => (
-            <div key={index} className="bg-white rounded-2xl p-6 shadow-soft border border-neutral-200 hover:shadow-medium transition-all duration-300">
-              <div className="flex items-center justify-between mb-4">
-                <div className={`p-3 rounded-xl bg-${metric.color}-50`}>
-                  <metric.icon className={`h-6 w-6 text-${metric.color}-600`} />
+        {showHeaderMetrics && (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+            {keyMetrics.map((metric, index) => (
+              <div key={index} className="bg-white rounded-2xl p-6 shadow-soft border border-neutral-200 hover:shadow-medium transition-all duration-300">
+                <div className="flex items-center justify-between mb-4">
+                  <div className={`p-3 rounded-xl bg-${metric.color}-50`}>
+                    <metric.icon className={`h-6 w-6 text-${metric.color}-600`} />
+                  </div>
+                  <div className={`flex items-center space-x-1 ${metric.trend === 'up' ? 'text-success-600' : 'text-warning-600'}`}>
+                    {metric.trend === 'up' ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}
+                    <span className="text-sm font-medium">{metric.change}</span>
+                  </div>
                 </div>
-                <div className={`flex items-center space-x-1 ${
-                  metric.trend === 'up' ? 'text-success-600' : 'text-warning-600'
-                }`}>
-                  {metric.trend === 'up' ? (
-                    <ArrowUpRight className="h-4 w-4" />
-                  ) : (
-                    <ArrowDownRight className="h-4 w-4" />
-                  )}
-                  <span className="text-sm font-medium">{metric.change}</span>
+                <div>
+                  <p className="text-2xl font-bold text-neutral-900">{metric.value}</p>
+                  <p className="text-sm text-neutral-600">{metric.label}</p>
                 </div>
               </div>
-              <div>
-                <p className="text-2xl font-bold text-neutral-900">{metric.value}</p>
-                <p className="text-sm text-neutral-600">{metric.label}</p>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
+
+        {/* Removed default-visible Key Metrics grid to ensure metrics only appear when header overview is expanded */}
 
         {/* Performance Dashboard */}
         <div className="mb-8">

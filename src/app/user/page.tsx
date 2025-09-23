@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@clerk/nextjs';
+import { AnimatedPageTitle } from '@/components/ui/AnimatedPageTitle';
 
 interface UserStats {
   overview: {
@@ -123,12 +124,12 @@ export default function UserPage() {
   const lastSignIn = user?.lastSignInAt ? new Date(user.lastSignInAt).toLocaleDateString() : 'Never';
 
   return (
-    <Layout>
-      <div className="max-w-6xl mx-auto p-6 space-y-8">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Account Settings</h1>
-          <p className="text-gray-600">Manage your account settings, preferences, and view your activity statistics</p>
+    <Layout fullWidth>
+      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8 space-y-8">
+        {/* Minimal header */}
+        <div className="mb-2">
+          <AnimatedPageTitle title="Account" Icon={User} />
+          <p className="mt-1 text-sm text-neutral-600">Manage your profile, security, and activity</p>
         </div>
 
         {/* Statistics Overview */}

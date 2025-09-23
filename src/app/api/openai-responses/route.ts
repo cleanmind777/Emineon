@@ -1,5 +1,8 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
+import { responsesCreateWithRetry, buildIdempotencyKey } from '@/lib/ai/openai-client';
 import { type JobDescription, type CandidateData } from '@/types';
 
 const openai = new OpenAI({
@@ -250,12 +253,13 @@ Return ONLY the formatted header content in ${getLanguageName((job as any)?.lang
   'PROFESSIONAL SUMMARY': (candidate: CandidateData, job?: JobDescription, language?: string) => `
 STRICT GENERATION RULES:
 OUTPUT LANGUAGE: ${getLanguageName((job as any)?.language || language)}
-• Your response MUST start immediately with content (no "Here is" or introductions)
+• Your response MUST start immediately with content (no introductions)
 • Write in third person about the candidate
-• Focus on high-level achievements and value proposition from actual data
-• Keep to 3-4 impactful sentences
+• Focus on high-impact achievements and differentiators grounded in actual data
+• Prefer rich, specific detail over generic phrasing; tailor to the target role when provided
+• 4–6 tightly-written sentences (no bullet points)
 • DO NOT invent specific metrics, percentages, or achievements not in the source data
-• Use compelling language to present real information effectively
+• Use compelling executive-language to present verified information effectively
 
 CANDIDATE PROFILE: ${candidate.currentTitle} with ${candidate.yearsOfExperience || 'extensive'} years experience
 BACKGROUND: ${candidate.summary || 'Professional background'}
@@ -275,8 +279,9 @@ OUTPUT LANGUAGE: ${getLanguageName((job as any)?.language || language)}
 • Use ONLY information present in the candidate profile and (if provided) the job description
 • DO NOT invent skills or categories; if insufficient data, return an empty response
 • No introductory text, no explanations, no placeholders
-• Organize functional skills into logical categories derived from the input
-• FORMAT EXACTLY LIKE THIS (bullet list like Professional Experience):
+• Organize functional skills into logical categories derived from the input (3–6 categories)
+• Within each category, provide 2–5 concise bullets with evidence where present
+• FORMAT EXACTLY LIKE THIS:
 
   **Category Name**
   • Skill or capability with brief evidence
@@ -306,8 +311,9 @@ STRICT GENERATION RULES:
 OUTPUT LANGUAGE: ${getLanguageName((job as any)?.language || language)}
 • Use ONLY technologies explicitly present in candidate.skills, candidate experience, or job requirements
 • DO NOT add generic examples or placeholders; if insufficient data, return an empty response
-• Organize real technologies into logical categories you derive from the input (e.g., Programming Languages, Frameworks, Cloud)
-• FORMAT EXACTLY LIKE THIS (bullet list like Professional Experience):
+• Organize real technologies into 4–8 logical categories (e.g., Programming Languages, Frameworks, Cloud)
+• Prefer breadth when data allows; avoid duplicates
+• FORMAT EXACTLY LIKE THIS:
 
   **Category Name**
   • Technology/Tool 1
@@ -422,7 +428,7 @@ CRITICAL RULES - NO FABRICATION:
 
 CANDIDATE EXPERIENCES: ${JSON.stringify(candidate.experience || [], null, 2)}
 
-Create a chronological listing using ONLY the provided experience data in reverse chronological order (latest first):
+Create a crisp chronological listing using ONLY the provided experience data in reverse chronological order (latest first). Show 3–6 most recent roles if available:
 
 Format as:
 **[Actual Company Name]** - [Actual Role Title]  
@@ -444,6 +450,7 @@ CRITICAL RULES - NO FABRICATION:
 • DO NOT create fake achievements with made-up statistics
 • Present real responsibilities and achievements in the most compelling way possible
 • Use professional CV best practices for impact statements without fabricating data
+• Emphasize scope, complexity, and stakeholder interaction when present
 
 CANDIDATE EXPERIENCES: ${JSON.stringify(candidate.experience || [], null, 2)}
 EXPERIENCE INDEX: ${experienceIndex}
@@ -836,22 +843,6 @@ export async function POST(request: NextRequest) {
   const startTime = Date.now();
   
   try {
-    // Simple per-IP burst limiter (memory, best-effort)
-    try {
-      const ip = request.headers.get('x-forwarded-for') || 'local';
-      const key = `ai:${ip}`;
-      const now = Date.now();
-      // @ts-ignore
-      if (!(global as any).__aiRate) (global as any).__aiRate = new Map<string, number[]>();
-      // @ts-ignore
-      const map: Map<string, number[]> = (global as any).__aiRate;
-      const arr = (map.get(key) || []).filter(ts => now - ts < 10_000);
-      if (arr.length >= 8) {
-        return NextResponse.json({ success: false, error: 'rate_limited' }, { status: 429 });
-      }
-      arr.push(now);
-      map.set(key, arr);
-    } catch {}
     const body: GenerationRequest = await request.json();
     console.log('📥 OpenAI Response API called for:', body.segmentType);
     
@@ -999,21 +990,18 @@ export async function POST(request: NextRequest) {
 
     console.log(`📝 Generated prompt preview (first 200 chars): ${prompt.substring(0, 200)}...`);
 
-    // Use OpenAI Responses API for generation
-    const response = await openai.responses.create({
-      model: "gpt-4o",
+    // Use OpenAI Responses API for generation with a light retry on 429
+    const response = await responsesCreateWithRetry({
       input: [
         {
-          role: "user",
+          role: 'user',
           content: [
-            {
-              type: "input_text",
-              text: prompt
-            }
+            { type: 'input_text', text: prompt }
           ]
         }
-      ]
-    });
+      ],
+      idempotencyKey: buildIdempotencyKey(`${mappedSection}:${JSON.stringify(candidateData || knowledgeData || {})}:${JSON.stringify(jobDescription || {})}:${actualEnhancementAction || 'generate'}`)
+    }, { maxRetries: 2, initialDelayMs: 400, maxDelayMs: 2000, jitterRatio: 0.2 });
 
     const processingTime = Date.now() - startTime;
     
@@ -1065,8 +1053,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!generatedContent || generatedContent.trim().length === 0) {
-      console.error(`❌ Empty content returned for ${mappedSection}`);
-      throw new Error('OpenAI returned empty content');
+      console.warn(`⚠️ Empty content returned for ${mappedSection}; responding with empty content to avoid hard failure.`);
     }
 
     // Clean the content to remove unwanted preambles and conclusions
@@ -1101,6 +1088,38 @@ export async function POST(request: NextRequest) {
       { error: 'Failed to generate content' },
       { status: 500 }
     );
+  }
+}
+// Optional queued handler for ai_optimize jobs
+export async function handleQueuedOptimize(payload: any) {
+  const { jobId, segmentType, candidateId, jobId: jobRelId, language, order } = payload || {};
+  try {
+    const candidate = candidateId ? await db.candidate.findUnique({ where: { id: candidateId } }) : null;
+    const job = jobRelId ? await db.job.findUnique({ where: { id: jobRelId } }) : null;
+    const body = {
+      segmentType,
+      candidateData: candidate ? {
+        id: candidate.id,
+        fullName: `${candidate.firstName} ${candidate.lastName}`.trim(),
+        currentTitle: candidate.currentTitle || '',
+        yearsOfExperience: candidate.experienceYears || 0,
+        skills: candidate.technicalSkills || [],
+        certifications: candidate.certifications || [],
+        experience: [],
+        education: candidate.degrees || [],
+        languages: candidate.spokenLanguages || [],
+        summary: candidate.summary || ''
+      } : undefined,
+      jobDescription: job ? { title: job.title, text: job.description, requirements: job.requirements || [], skills: [], responsibilities: [] } : undefined,
+      order,
+    } as any;
+    const req = new NextRequest('http://internal', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
+    const res = await POST(req);
+    const json = await res.json();
+    await (prisma as any).aIJob.update({ where: { id: jobId }, data: { status: json.success ? 'completed' : 'failed', result: json, progress: { percentage: 100, message: 'Done' }, error: json.success ? null : (json.error || 'failed') } });
+  } catch (err) {
+    await (prisma as any).aIJob.update({ where: { id: payload?.jobId }, data: { status: 'failed', error: String(err) } });
+    console.error('handleQueuedOptimize failed', err);
   }
 }
 

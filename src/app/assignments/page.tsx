@@ -1,89 +1,63 @@
 'use client';
 
+import React, { useState } from 'react';
 import { Layout } from '@/components/layout/Layout';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Users, CheckCircle, Clock, UserCheck, Search, FileText, Target, BarChart3, Workflow } from 'lucide-react';
+import { Users, CheckCircle, Clock, UserCheck, Search, FileText, Target, BarChart3, Workflow, ChevronDown, ChevronUp } from 'lucide-react';
+import { AnimatedPageTitle } from '@/components/ui/AnimatedPageTitle';
 
 export default function AssignmentsPage() {
+  const [showHeaderMetrics, setShowHeaderMetrics] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
   return (
-    <Layout>
-      <div className="space-y-8">
-        {/* Hero Section */}
-        <div className="relative overflow-hidden bg-gradient-to-r from-teal-600 via-primary-600 to-primary-800 rounded-3xl">
-          <div className="absolute inset-0 bg-black opacity-5"></div>
-          
-          {/* Background Pattern */}
-          <div className="absolute inset-0 opacity-10">
-            <div className="absolute top-8 right-20 w-24 h-24 border border-white rounded-full"></div>
-            <div className="absolute bottom-8 right-40 w-16 h-16 border border-white rounded-full"></div>
+    <Layout fullWidth>
+      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8 space-y-6">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <AnimatedPageTitle title="Assignments" Icon={UserCheck} />
+            <p className="text-neutral-600 mt-1">Track candidate assignments and pipeline progression</p>
           </div>
-          
-          <div className="relative px-8 py-12">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <div className="mb-6">
-                  <h1 className="text-4xl font-bold text-white leading-tight mb-2">
-                    Project Assignment Hub
-                  </h1>
-                  <p className="text-xl text-blue-100">
-                    Track candidate assignments and pipeline progression with intelligent workflow management
-                  </p>
-                </div>
-                
-                {/* Features Badges */}
-                <div className="flex flex-wrap gap-3 mb-6">
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <Workflow className="h-4 w-4 mr-2" />
-                    Pipeline Tracking
-                  </div>
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <Target className="h-4 w-4 mr-2" />
-                    Progress Monitoring
-                  </div>
-                  <div className="inline-flex items-center px-3 py-2 bg-white/10 backdrop-blur-sm rounded-full text-white text-sm font-medium">
-                    <BarChart3 className="h-4 w-4 mr-2" />
-                    Analytics Dashboard
-                  </div>
-                </div>
-                
-                {/* Key Metrics */}
-                <div className="grid grid-cols-4 gap-6 text-white">
-                  <div>
-                    <p className="text-2xl font-bold">13</p>
-                    <p className="text-blue-200 text-sm">Active Assignments</p>
-                  </div>
-                  <div>
-                    <p className="text-2xl font-bold">8</p>
-                    <p className="text-blue-200 text-sm">In Progress</p>
-                  </div>
-                  <div>
-                    <p className="text-2xl font-bold">92%</p>
-                    <p className="text-blue-200 text-sm">Completion Rate</p>
-                  </div>
-                  <div>
-                    <p className="text-2xl font-bold">4.2</p>
-                    <p className="text-blue-200 text-sm">Avg. Days to Complete</p>
-                  </div>
-                </div>
-              </div>
-              
-              {/* Right Side - Large Icon */}
-              <div className="hidden lg:block ml-8">
-                <div className="relative w-32 h-32 bg-white/10 backdrop-blur-sm rounded-full flex items-center justify-center">
-                  <FileText className="w-16 h-16 text-white opacity-80" />
-                  <div className="absolute inset-0 rounded-full border-2 border-white/20 animate-pulse"></div>
-                </div>
-              </div>
-            </div>
+          <button
+            type="button"
+            onClick={() => setShowHeaderMetrics((v: boolean) => !v)}
+            className="inline-flex items-center gap-2 text-neutral-600 hover:text-neutral-800"
+            aria-expanded={showHeaderMetrics}
+          >
+            {showHeaderMetrics ? <ChevronUp className="w-4 h-4"/> : <ChevronDown className="w-4 h-4"/>}
+            <span>{showHeaderMetrics ? 'Hide header overview' : 'Show header overview'}</span>
+          </button>
+        </div>
+
+        {/* Header Metrics (collapsed by default) */}
+        {showHeaderMetrics && (
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <Card><CardContent className="p-6"><div className="flex items-center justify-between"><div><p className="text-sm font-medium text-neutral-600">Active Assignments</p><p className="text-2xl font-bold text-neutral-900">13</p></div><Users className="h-8 w-8 text-blue-600" /></div></CardContent></Card>
+            <Card><CardContent className="p-6"><div className="flex items-center justify-between"><div><p className="text-sm font-medium text-neutral-600">In Progress</p><p className="text-2xl font-bold text-neutral-900">8</p></div><Clock className="h-8 w-8 text-yellow-600" /></div></CardContent></Card>
+            <Card><CardContent className="p-6"><div className="flex items-center justify-between"><div><p className="text-sm font-medium text-neutral-600">Completion Rate</p><p className="text-2xl font-bold text-neutral-900">92%</p></div><CheckCircle className="h-8 w-8 text-emerald-600" /></div></CardContent></Card>
+            <Card><CardContent className="p-6"><div className="flex items-center justify-between"><div><p className="text-sm font-medium text-neutral-600">Avg. Days to Complete</p><p className="text-2xl font-bold text-neutral-900">4.2</p></div><FileText className="h-8 w-8 text-purple-600" /></div></CardContent></Card>
+          </div>
+        )}
+
+        {/* Search Row */}
+        <div className="flex flex-col md:flex-row gap-3 items-center">
+          <div className="relative flex-1 w-full min-w-0">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search assignments by candidate, client, or status..."
+              className="w-full pl-10 pr-8 py-2 border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button variant="outline">Advanced Filters</Button>
+            <Button className="btn-primary">New Assignment</Button>
           </div>
         </div>
-        
         <div className="space-y-6">
-          <div>
-            <h1 className="text-3xl font-bold text-primary-900">Assignments</h1>
-            <p className="text-secondary-600 mt-1">Track candidate assignments and pipeline progression</p>
-          </div>
           
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <Card variant="elevated" className="bg-gradient-to-br from-blue-50 to-blue-100 border-blue-200">

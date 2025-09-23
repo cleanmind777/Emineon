@@ -1,97 +1,101 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import { handleAuth } from '@/lib/auth-utils';
-import { indexClientById } from '@/lib/ai/search-index';
+import { logger } from '@/lib/logger';
+import { clientQueries } from '@/lib/db/queries';
+import { z } from 'zod';
 
-export const runtime = 'nodejs';
+// Schema for creating a new client
+const createClientSchema = z.object({
+  name: z.string().min(1, 'Client name is required'),
+  contactPerson: z.string().optional(),
+  contactEmail: z.string().email().optional(),
+  phone: z.string().optional(),
+  address: z.string().optional(),
+  industry: z.string().optional(),
+  website: z.string().url().optional(),
+  notes: z.string().optional(),
+});
 
-// GET /api/clients?search=&page=1&limit=20
+// GET /api/clients - List all clients
 export async function GET(request: NextRequest) {
   try {
+    // Handle authentication
     const authResult = await handleAuth();
-    if (!authResult.isAuthenticated && authResult.response) return authResult.response;
-
-    const { searchParams } = new URL(request.url);
-    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '20', 10)));
-    const search = (searchParams.get('search') || '').trim();
-
-    const where: any = {};
-    if (search) {
-      where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { industry: { contains: search, mode: 'insensitive' } },
-        { contactPerson: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
-      ];
+    if (!authResult.isAuthenticated && authResult.response) {
+      return authResult.response;
     }
 
-    const [items, total] = await Promise.all([
-      prisma.client.findMany({
-        where,
-        include: {
-          _count: {
-            select: { projects: true, jobs: true, comments: true, activities: true },
-          },
-        },
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      prisma.client.count({ where }),
-    ]);
+    const clients = await clientQueries.findAll();
 
-    // @ts-ignore
-    (NextResponse as any).revalidateTag?.('clients:list');
     return NextResponse.json({
       success: true,
-      data: items,
-      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      data: clients
     });
+
   } catch (error) {
-    console.error('Error listing clients:', error);
-    return NextResponse.json({ success: false, error: 'Failed to list clients' }, { status: 500 });
+    logger.error('Error fetching clients:', error);
+    return NextResponse.json({
+      success: false,
+      error: 'Failed to fetch clients'
+    }, { status: 500 });
   }
 }
 
-// POST /api/clients
+// POST /api/clients - Create a new client
 export async function POST(request: NextRequest) {
   try {
+    // Handle authentication
     const authResult = await handleAuth();
-    if (!authResult.isAuthenticated && authResult.response) return authResult.response;
-
-    const body = await request.json();
-    const { name, industry, contactPerson, email, phone, address, logoUrl, isActive } = body || {};
-    if (!name || typeof name !== 'string') {
-      return NextResponse.json({ success: false, error: 'Name is required' }, { status: 400 });
+    if (!authResult.isAuthenticated && authResult.response) {
+      return authResult.response;
     }
 
-    const client = await prisma.client.create({
-      data: {
-        name,
-        industry: industry || null,
-        contactPerson: contactPerson || null,
-        email: email || null,
-        phone: phone || null,
-        address: address || null,
-        logoUrl: logoUrl || null,
-        isActive: typeof isActive === 'boolean' ? isActive : true,
-      },
-    });
+    const body = await request.json();
+    const validatedData = createClientSchema.parse(body);
 
-    // Incremental indexing (non-blocking)
-    indexClientById(client.id).catch(err => console.error('Index client failed:', err));
+    // Map fields to database columns
+    const clientData = {
+      name: validatedData.name,
+      contact_person: validatedData.contactPerson,
+      contact_email: validatedData.contactEmail,
+      phone: validatedData.phone,
+      address: validatedData.address,
+      industry: validatedData.industry,
+      website: validatedData.website,
+      notes: validatedData.notes,
+    };
 
-    try {
-      const { revalidateTag } = await import('next/cache');
-      revalidateTag('clients:list');
-      revalidateTag(`client:${client.id}`);
-    } catch {}
-    return NextResponse.json({ success: true, data: client }, { status: 201 });
-  } catch (error) {
-    console.error('Error creating client:', error);
-    return NextResponse.json({ success: false, error: 'Failed to create client' }, { status: 500 });
+    // Create the client
+    const client = await clientQueries.create(clientData);
+
+    logger.info('Client created successfully:', client.id);
+
+    return NextResponse.json({
+      success: true,
+      data: client
+    }, { status: 201 });
+
+  } catch (error: any) {
+    logger.error('Error creating client:', error);
+
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({
+        success: false,
+        error: 'Invalid input',
+        details: error.errors
+      }, { status: 400 });
+    }
+
+    if (error.message?.includes('duplicate key') || error.message?.includes('unique constraint')) {
+      return NextResponse.json({
+        success: false,
+        error: 'A client with this name already exists'
+      }, { status: 409 });
+    }
+
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'Failed to create client'
+    }, { status: 500 });
   }
 }
-
-

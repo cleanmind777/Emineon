@@ -6,7 +6,7 @@ import './globals.css';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'Emineon ATS - AI-First Recruitment Platform',
+  title: 'Emineon - AI-First Recruitment Platform',
   description: 'Modern recruitment platform built for the future of hiring',
   icons: {
     icon: 'https://res.cloudinary.com/emineon/image/upload/v1749926503/Emineon_logo_tree_k8n5vj.png',

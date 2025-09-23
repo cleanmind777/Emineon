@@ -1,4 +1,5 @@
-import { prisma } from '@/lib/prisma';
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { embedText } from '@/lib/ai/embeddings';
 
 type SourceType = 'CANDIDATE' | 'JOB' | 'PROJECT' | 'CLIENT';
@@ -15,7 +16,7 @@ export interface IndexItemInput {
 
 export async function upsertSearchDocument(input: IndexItemInput) {
   const embedding = await embedText(input.text);
-  const doc = await prisma.searchDocument.upsert({
+  const doc = await db.searchDocument.upsert({
     where: { sourceType_sourceId: { sourceType: input.sourceType, sourceId: input.sourceId } },
     create: {
       sourceType: input.sourceType,
@@ -39,7 +40,7 @@ export async function upsertSearchDocument(input: IndexItemInput) {
   // Update pgvector and tsvector columns if available; ignore errors if extension not installed
   const vecLiteral = `[${embedding.join(',')}]`;
   try {
-    await prisma.$executeRawUnsafe(
+    await db.$executeRawUnsafe(
       `UPDATE search_documents
        SET embedding_vec = $1::vector,
            tsv = to_tsvector('simple', coalesce(title,'') || ' ' || coalesce(text,''))
@@ -56,7 +57,7 @@ export async function upsertSearchDocument(input: IndexItemInput) {
 
 export async function rebuildCoreEntitiesIndex() {
   // Candidates
-  const candidates = await prisma.candidate.findMany({
+  const candidates = await db.candidate.findMany({
     where: { archived: false },
     select: {
       id: true,
@@ -74,6 +75,25 @@ export async function rebuildCoreEntitiesIndex() {
       spokenLanguages: true,
       primaryIndustry: true,
       tags: true,
+      address: true,
+      experienceYears: true,
+      degrees: true,
+      certifications: true,
+      universities: true,
+      educationLevel: true,
+      graduationYear: true,
+      functionalDomain: true,
+      expectedSalary: true,
+      timezone: true,
+      workPermitType: true,
+      mobilityCountries: true,
+      mobilityCities: true,
+      remotePreference: true,
+      preferredContractType: true,
+      relocationWillingness: true,
+      freelancer: true,
+      originalCvUrl: true,
+      originalCvFileName: true,
     }
   });
   for (const c of candidates) {
@@ -91,18 +111,36 @@ export async function rebuildCoreEntitiesIndex() {
       `Spoken: ${(c.spokenLanguages || []).join(', ')}`,
       `Tags: ${(c.tags || []).join(', ')}`,
       `Nationality: ${c.nationality || ''}`,
+      `Address: ${c.address || ''}`,
+      `Experience Years: ${c.experienceYears ?? ''}`,
+      `Degrees: ${(c.degrees || []).join(', ')}`,
+      `Certifications: ${(c.certifications || []).join(', ')}`,
+      `Universities: ${(c.universities || []).join(', ')}`,
+      `Education Level: ${c.educationLevel || ''}`,
+      `Graduation Year: ${c.graduationYear ?? ''}`,
+      `Functional Domain: ${c.functionalDomain || ''}`,
+      `Expected Salary: ${c.expectedSalary || ''}`,
+      `Timezone: ${c.timezone || ''}`,
+      `Work Permit: ${c.workPermitType || ''}`,
+      `Mobility Countries: ${(c.mobilityCountries || []).join(', ')}`,
+      `Mobility Cities: ${(c.mobilityCities || []).join(', ')}`,
+      `Remote Preference: ${c.remotePreference || ''}`,
+      `Contract Type: ${c.preferredContractType || ''}`,
+      `Relocation: ${c.relocationWillingness ? 'Yes' : 'No'}`,
+      `Freelancer: ${c.freelancer ? 'Yes' : 'No'}`,
+      `Original CV: ${c.originalCvFileName || ''}`,
     ].filter(Boolean).join('\n');
     await upsertSearchDocument({
       sourceType: 'CANDIDATE',
       sourceId: c.id,
       title,
       text,
-      metadata: { entity: 'candidate' },
+      metadata: { entity: 'candidate', originalCvUrl: c.originalCvUrl || undefined },
     });
   }
 
   // Jobs
-  const jobs = await prisma.job.findMany({
+  const jobs = await db.job.findMany({
     select: {
       id: true,
       title: true,
@@ -134,7 +172,7 @@ export async function rebuildCoreEntitiesIndex() {
   }
 
   // Projects
-  const projects = await prisma.project.findMany({
+  const projects = await db.project.findMany({
     select: {
       id: true,
       name: true,
@@ -170,7 +208,7 @@ export async function rebuildCoreEntitiesIndex() {
   }
 
   // Clients
-  const clients = await prisma.client.findMany({
+  const clients = await db.client.findMany({
     select: {
       id: true,
       name: true,
@@ -202,7 +240,7 @@ export async function rebuildCoreEntitiesIndex() {
 
 // Incremental indexers
 export async function indexCandidateById(candidateId: string) {
-  const c = await prisma.candidate.findUnique({
+  const c = await db.candidate.findUnique({
     where: { id: candidateId },
     select: {
       id: true,
@@ -221,6 +259,25 @@ export async function indexCandidateById(candidateId: string) {
       primaryIndustry: true,
       tags: true,
       archived: true,
+      address: true,
+      experienceYears: true,
+      degrees: true,
+      certifications: true,
+      universities: true,
+      educationLevel: true,
+      graduationYear: true,
+      functionalDomain: true,
+      expectedSalary: true,
+      timezone: true,
+      workPermitType: true,
+      mobilityCountries: true,
+      mobilityCities: true,
+      remotePreference: true,
+      preferredContractType: true,
+      relocationWillingness: true,
+      freelancer: true,
+      originalCvUrl: true,
+      originalCvFileName: true,
     },
   });
   if (!c) return;
@@ -242,12 +299,30 @@ export async function indexCandidateById(candidateId: string) {
     `Spoken: ${(c.spokenLanguages || []).join(', ')}`,
     `Tags: ${(c.tags || []).join(', ')}`,
     `Nationality: ${c.nationality || ''}`,
+    `Address: ${c.address || ''}`,
+    `Experience Years: ${c.experienceYears ?? ''}`,
+    `Degrees: ${(c.degrees || []).join(', ')}`,
+    `Certifications: ${(c.certifications || []).join(', ')}`,
+    `Universities: ${(c.universities || []).join(', ')}`,
+    `Education Level: ${c.educationLevel || ''}`,
+    `Graduation Year: ${c.graduationYear ?? ''}`,
+    `Functional Domain: ${c.functionalDomain || ''}`,
+    `Expected Salary: ${c.expectedSalary || ''}`,
+    `Timezone: ${c.timezone || ''}`,
+    `Work Permit: ${c.workPermitType || ''}`,
+    `Mobility Countries: ${(c.mobilityCountries || []).join(', ')}`,
+    `Mobility Cities: ${(c.mobilityCities || []).join(', ')}`,
+    `Remote Preference: ${c.remotePreference || ''}`,
+    `Contract Type: ${c.preferredContractType || ''}`,
+    `Relocation: ${c.relocationWillingness ? 'Yes' : 'No'}`,
+    `Freelancer: ${c.freelancer ? 'Yes' : 'No'}`,
+    `Original CV: ${c.originalCvFileName || ''}`,
   ].filter(Boolean).join('\n');
-  await upsertSearchDocument({ sourceType: 'CANDIDATE', sourceId: c.id, title, text, metadata: { entity: 'candidate' } });
+  await upsertSearchDocument({ sourceType: 'CANDIDATE', sourceId: c.id, title, text, metadata: { entity: 'candidate', originalCvUrl: c.originalCvUrl || undefined } });
 }
 
 export async function indexJobById(jobId: string) {
-  const j = await prisma.job.findUnique({
+  const j = await db.job.findUnique({
     where: { id: jobId },
     select: {
       id: true,
@@ -274,7 +349,7 @@ export async function indexJobById(jobId: string) {
 }
 
 export async function indexProjectById(projectId: string) {
-  const p = await prisma.project.findUnique({
+  const p = await db.project.findUnique({
     where: { id: projectId },
     select: {
       id: true,
@@ -305,7 +380,7 @@ export async function indexProjectById(projectId: string) {
 }
 
 export async function indexClientById(clientId: string) {
-  const c = await prisma.client.findUnique({
+  const c = await db.client.findUnique({
     where: { id: clientId },
     select: { id: true, name: true, industry: true, email: true, phone: true, address: true, contactPerson: true },
   });
@@ -322,7 +397,7 @@ export async function indexClientById(clientId: string) {
 }
 
 export async function removeFromIndex(sourceType: SourceType, sourceId: string) {
-  await prisma.searchDocument.deleteMany({ where: { sourceType, sourceId } });
+  await db.searchDocument.deleteMany({ where: { sourceType, sourceId } });
 }
 
 

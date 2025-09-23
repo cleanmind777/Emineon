@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { CandidateFieldDisplay } from './CandidateFieldDisplay';
 import { 
   X, 
   Mail, 
@@ -98,28 +99,86 @@ interface SwissCandidate {
   originalCvUrl?: string;
   originalCvFileName?: string;
   originalCvUploadedAt?: string;
+  // Extended profile fields (optional)
+  dateOfBirth?: string;
+  age?: number;
+  nationality?: string;
+  timezone?: string;
+  workPermitType?: string;
+  address?: { street?: string; city?: string; postalCode?: string; country?: string };
+  mobilityCountries?: string[];
+  mobilityCities?: string[];
+  professionalHeadline?: string;
+  seniorityLevel?: string;
+  functionalDomain?: string;
+  primaryIndustry?: string;
+  preferredContractType?: string;
+  remotePreference?: string;
+  relocationWillingness?: boolean;
+  degrees?: string[];
+  certifications?: string[];
+  universities?: string[];
+  graduationYear?: number;
+  // Skills taxonomy
+  programmingLanguages?: string[];
+  frameworks?: string[];
+  toolsAndPlatforms?: string[];
+  databases?: string[];
+  cloudPlatforms?: string[];
+  devOpsTools?: string[];
+  testingTools?: string[];
+  dataEngineeringTools?: string[];
+  mlFrameworks?: string[];
+  analyticsTools?: string[];
+  mobileTechnologies?: string[];
+  webTechnologies?: string[];
+  securityTools?: string[];
+  monitoringTools?: string[];
+  messagingSystems?: string[];
+  cmsPlatforms?: string[];
+  crmErp?: string[];
+  methodologies?: string[];
 }
 
 interface CandidateProfileDrawerProps {
   candidate: SwissCandidate;
   isOpen: boolean;
   onClose: () => void;
+  initialEditMode?: boolean;
+  onCandidateUpdate?: (updatedCandidate: SwissCandidate) => void;
 }
 
 export function CandidateProfileDrawer({ 
   candidate, 
   isOpen, 
-  onClose 
+  onClose,
+  initialEditMode = false,
+  onCandidateUpdate
 }: CandidateProfileDrawerProps) {
   const [activeTab, setActiveTab] = useState('overview');
   const [newNote, setNewNote] = useState('');
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [showAddToJobModal, setShowAddToJobModal] = useState(false);
   const [showCreateCompetenceModal, setShowCreateCompetenceModal] = useState(false);
+  
+  // Editing state management
+  const [isEditMode, setIsEditMode] = useState(initialEditMode);
+  const [editedCandidate, setEditedCandidate] = useState<SwissCandidate>(candidate);
+  const [editingSection, setEditingSection] = useState<Record<string, boolean>>({
+    summary: false,
+    personal: false,
+    address: false,
+    professional: false,
+  });
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
-  const [communicationFilter, setCommunicationFilter] = useState<'all' | 'email' | 'linkedin' | 'whatsapp' | 'phone' | 'sms'>('all');
+  const [communicationFilter, setCommunicationFilter] = useState<'all' | 'email' | 'linkedin' | 'whatsapp'>('all');
   const [communicationSearch, setCommunicationSearch] = useState('');
+
+  // Sync editedCandidate when candidate prop changes
+  useEffect(() => {
+    setEditedCandidate(candidate);
+  }, [candidate]);
 
   if (!isOpen) return null;
 
@@ -274,6 +333,8 @@ export function CandidateProfileDrawer({
 
   const tabs = [
     { id: 'overview', label: 'Overview', icon: FileText },
+    { id: 'profile', label: 'Profile', icon: UserPlus },
+    { id: 'preferences', label: 'Preferences', icon: Briefcase },
     { id: 'communications', label: 'Communications', icon: MessageCircle },
     { id: 'timeline', label: 'Timeline', icon: Clock },
     { id: 'documents', label: 'Documents', icon: Download },
@@ -286,58 +347,93 @@ export function CandidateProfileDrawer({
       <div className="absolute right-0 top-0 h-full w-full max-w-4xl bg-white shadow-large transform transition-transform duration-300 ease-in-out rounded-l-2xl">
         <div className="flex flex-col h-full">
           {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-teal-600 via-primary-600 to-primary-800 rounded-tl-2xl">
+          <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gray-50 rounded-tl-2xl">
             <div className="flex items-center space-x-4">
-              <div className="w-16 h-16 bg-white/20 backdrop-blur-sm rounded-full flex items-center justify-center text-white font-bold text-xl shadow-medium">
+              <div className="w-16 h-16 bg-[#0A2F5A]/10 rounded-full flex items-center justify-center text-[#0A2F5A] font-bold text-xl shadow-medium">
                 {candidate.avatar}
               </div>
               <div>
-                <h2 className="text-2xl font-bold text-white">
+                <h2 className="text-2xl font-bold text-gray-900">
                   {candidate.name}
                 </h2>
-                <p className="text-blue-100 font-medium">{candidate.currentRole}</p>
-                <div className="flex items-center space-x-3 mt-2">
+                <p className="text-gray-600 font-medium">{candidate.currentRole}</p>
+                <div className="flex items-center space-x-3 mt-2 text-gray-700">
                   <div className="flex items-center">
-                    {[...Array(5)].map((_, i) => (
-                      <Star
-                        key={i}
-                        className={`h-4 w-4 ${
-                          i < candidate.rating ? 'text-yellow-300 fill-current' : 'text-white/40'
-                        }`}
-                      />
-                    ))}
-                    <span className="ml-2 text-sm text-white/90">({candidate.rating}/5)</span>
+                    <Mail className="h-4 w-4 mr-3 text-gray-500" />
+                    <a href={`mailto:${candidate.email}`} className="text-primary-600 hover:text-primary-700 font-medium">
+                      {candidate.email}
+                    </a>
                   </div>
-                  <span className={`px-3 py-1 text-xs font-semibold rounded-full bg-white/20 backdrop-blur-sm text-white ${getScoreColor(candidate.score)}`}>
-                    {candidate.score}
-                  </span>
-                  <span className={`px-3 py-1 text-xs font-semibold rounded-full bg-white/20 backdrop-blur-sm text-white ${getStatusColor(candidate.status)}`}>
-                    {candidate.status}
-                  </span>
+                  <div className="flex items-center">
+                    <Phone className="h-4 w-4 mr-3 text-gray-500" />
+                    <a href={`tel:${candidate.phone}`} className="text-primary-600 hover:text-primary-700 font-medium">
+                      {candidate.phone}
+                    </a>
+                  </div>
+                  <div className="flex items-center text-sm text-gray-700">
+                    <MapPin className="h-4 w-4 mr-3 text-gray-500" />
+                    {candidate.location}
+                  </div>
                 </div>
               </div>
             </div>
+            <div className="flex items-center space-x-2">
+              {!isEditMode ? (
+                <button
+                  onClick={() => setIsEditMode(true)}
+                  className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+                >
+                  <Edit3 className="h-4 w-4 mr-2" />
+                  Edit
+                </button>
+              ) : (
+                <>
+                  <button
+                    onClick={() => {
+                      if (onCandidateUpdate) {
+                        onCandidateUpdate(editedCandidate);
+                      }
+                      setIsEditMode(false);
+                    }}
+                    className="flex items-center px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm font-medium"
+                  >
+                    <CheckCircle2 className="h-4 w-4 mr-2" />
+                    Save
+                  </button>
+                  <button
+                    onClick={() => {
+                      setEditedCandidate(candidate);
+                      setIsEditMode(false);
+                    }}
+                    className="flex items-center px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors text-sm font-medium"
+                  >
+                    <X className="h-4 w-4 mr-2" />
+                    Cancel
+                  </button>
+                </>
+              )}
             <button
               onClick={onClose}
-              className="p-2 text-white/80 hover:text-white transition-colors rounded-lg hover:bg-white/10 backdrop-blur-sm"
+              className="p-2 text-gray-600 hover:text-gray-800 transition-colors rounded-lg hover:bg-gray-100"
             >
               <X className="h-6 w-6" />
             </button>
+            </div>
           </div>
 
           {/* Quick Actions */}
-          <div className="px-6 py-4 border-b border-gray-200 bg-gradient-to-r from-neutral-50 to-neutral-100">
+          <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
             <div className="flex items-center space-x-3 flex-wrap gap-y-2">
               <button 
                 onClick={() => setShowCreateCompetenceModal(true)}
-                className="flex items-center px-4 py-2 bg-gradient-to-r from-primary-600 to-primary-700 text-white rounded-xl hover:from-primary-700 hover:to-primary-800 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                className="flex items-center px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
               >
                 <Send className="h-4 w-4 mr-2" />
                 Create Competence File
               </button>
               <button 
                 onClick={() => setShowAddToJobModal(true)}
-                className="flex items-center px-4 py-2 bg-gradient-to-r from-teal-600 to-teal-700 text-white rounded-xl hover:from-teal-700 hover:to-teal-800 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                className="flex items-center px-4 py-2 bg-primary-600 text-white rounded-xl hover:bg-primary-700 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
               >
                 <UserPlus className="h-4 w-4 mr-2" />
                 Add to Job
@@ -388,164 +484,18 @@ export function CandidateProfileDrawer({
           </div>
 
           {/* Content */}
-          <div className="flex-1 overflow-y-auto bg-gradient-to-br from-neutral-50 to-neutral-100">
+          <div className="flex-1 overflow-y-auto bg-gray-50">
             {activeTab === 'overview' && (
-              <div className="p-6 space-y-6">
-                {/* Contact Information */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <Mail className="h-5 w-5 mr-2 text-primary-600" />
-                    Contact Information
-                  </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-3">
-                      <div className="flex items-center text-sm">
-                        <Mail className="h-4 w-4 mr-3 text-gray-400" />
-                        <a href={`mailto:${candidate.email}`} className="text-primary-600 hover:text-primary-700 font-medium">
-                          {candidate.email}
-                        </a>
-                      </div>
-                      <div className="flex items-center text-sm">
-                        <Phone className="h-4 w-4 mr-3 text-gray-400" />
-                        <a href={`tel:${candidate.phone}`} className="text-primary-600 hover:text-primary-700 font-medium">
-                          {candidate.phone}
-                        </a>
-                      </div>
-                      <div className="flex items-center text-sm text-gray-600">
-                        <MapPin className="h-4 w-4 mr-3 text-gray-400" />
-                        {candidate.location}
-                      </div>
-                    </div>
-
-                    <div className="space-y-3">
-                      {candidate.linkedinUrl && (
-                        <div className="flex items-center text-sm">
-                          <LinkIcon className="h-4 w-4 mr-3 text-gray-400" />
-                          <a href={candidate.linkedinUrl} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:text-primary-700 flex items-center font-medium">
-                            LinkedIn Profile
-                            <ExternalLink className="h-3 w-3 ml-1" />
-                          </a>
-                        </div>
-                      )}
-                      {candidate.portfolioUrl && (
-                        <div className="flex items-center text-sm">
-                          <Globe className="h-4 w-4 mr-3 text-gray-400" />
-                          <a href={candidate.portfolioUrl} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:text-primary-700 flex items-center font-medium">
-                            Portfolio
-                            <ExternalLink className="h-3 w-3 ml-1" />
-                          </a>
-                        </div>
-                      )}
-                      <div className="flex items-center text-sm text-gray-600">
-                        <Building className="h-4 w-4 mr-3 text-gray-400" />
-                        {candidate.company}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Professional Summary */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <Briefcase className="h-5 w-5 mr-2 text-primary-600" />
-                    Professional Summary
-                  </h3>
-                  <p className="text-gray-700 leading-relaxed">{candidate.summary}</p>
-                </div>
-
-                {/* Professional Details */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <Briefcase className="h-5 w-5 mr-2 text-primary-600" />
-                    Professional Details
-                  </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-3">
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Current Role</label>
-                        <p className="text-sm text-gray-600">{candidate.currentRole}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Availability</label>
-                        <p className="text-sm text-gray-600">{candidate.availability}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Expected Salary</label>
-                        <p className="text-sm text-gray-600">{candidate.expectedSalary}</p>
-                      </div>
-                    </div>
-                    <div className="space-y-3">
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Source</label>
-                        <p className="text-sm text-gray-600">{candidate.source}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Last Interaction</label>
-                        <p className="text-sm text-gray-600">{candidate.lastInteraction}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-700">Education</label>
-                        <p className="text-sm text-gray-600">{candidate.education}</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Skills & Languages */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <Award className="h-5 w-5 mr-2 text-primary-600" />
-                    Skills & Languages
-                  </h3>
-                  <div className="space-y-4">
-                    <div>
-                      <label className="text-sm font-medium text-gray-700 mb-2 block">Technical Skills</label>
-                      <div className="flex flex-wrap gap-2">
-                        {candidate.skills.map((skill, index) => (
-                          <span
-                            key={index}
-                            className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gradient-to-r from-primary-100 to-primary-200 text-primary-800 shadow-soft"
-                          >
-                            {skill}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-gray-700 mb-2 block flex items-center">
-                        <Languages className="h-4 w-4 mr-1" />
-                        Languages
-                      </label>
-                      <div className="flex flex-wrap gap-2">
-                        {candidate.languages.map((language, index) => (
-                          <span
-                            key={index}
-                            className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gradient-to-r from-teal-100 to-teal-200 text-teal-800 shadow-soft"
-                          >
-                            {language}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Work Experience */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <Briefcase className="h-5 w-5 mr-2 text-primary-600" />
-                    Work Experience
-                  </h3>
-                  <div className="space-y-4">
-                    {candidate.workExperience.map((job, index) => (
-                      <div key={index} className="border-l-2 border-primary-200 pl-4 hover:border-l-primary-400 transition-colors duration-200">
-                        <h4 className="font-medium text-gray-900">{job.role}</h4>
-                        <p className="text-sm text-gray-600">{job.company} • {job.duration}</p>
-                        <p className="text-sm text-gray-500 mt-1">{job.description}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+              <div className="p-6">
+                <CandidateFieldDisplay 
+                  candidate={isEditMode ? editedCandidate : candidate} 
+                  isEditMode={isEditMode}
+                  onFieldChange={(field, value) => {
+                    if (isEditMode) {
+                      setEditedCandidate({ ...editedCandidate, [field]: value });
+                    }
+                  }}
+                />
               </div>
             )}
 
@@ -553,70 +503,57 @@ export function CandidateProfileDrawer({
               <div className="p-6 space-y-6">
                 {/* Communication Filters and Search */}
                 <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
-                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-6">
-                    <h3 className="text-lg font-semibold text-gray-900 flex items-center">
-                      <MessageCircle className="h-5 w-5 mr-2 text-primary-600" />
-                      Communication History
-                    </h3>
-                    
-                    <div className="flex flex-col sm:flex-row gap-3">
-                      {/* Search */}
-                      <div className="relative">
-                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                        <input
-                          type="text"
-                          placeholder="Search conversations..."
-                          value={communicationSearch}
-                          onChange={(e) => setCommunicationSearch(e.target.value)}
-                          className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm w-full sm:w-64"
-                        />
-                      </div>
-                      
-                      {/* Filter */}
-                      <div className="relative">
-                        <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                        <select
-                          value={communicationFilter}
-                          onChange={(e) => setCommunicationFilter(e.target.value as any)}
-                          className="pl-10 pr-8 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm appearance-none bg-white"
-                        >
-                          <option value="all">All Channels</option>
-                          <option value="email">Email</option>
-                          <option value="linkedin">LinkedIn</option>
-                          <option value="whatsapp">WhatsApp</option>
-                          <option value="phone">Phone</option>
-                          <option value="sms">SMS</option>
-                        </select>
-                      </div>
+                  {/* One compact row: channels + search + filter */}
+                  <div className="flex flex-wrap items-center gap-3">
+                    {/* Channel buttons */}
+                    <div className="flex items-center gap-2">
+                      {[
+                        { type: 'email', label: 'Email', icon: Mail, color: 'text-blue-700' },
+                        { type: 'linkedin', label: 'LinkedIn', icon: LinkIcon, color: 'text-blue-600' },
+                        { type: 'whatsapp', label: 'WhatsApp', icon: MessageSquare, color: 'text-green-600' },
+                      ].map((c) => {
+                        const Icon = c.icon;
+                        const isActive = communicationFilter === (c.type as any);
+                        return (
+                          <button
+                            key={c.type}
+                            onClick={() => setCommunicationFilter(c.type as any)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-sm ${isActive ? 'bg-white border-gray-300 text-gray-900' : 'bg-transparent border-transparent text-gray-600 hover:text-gray-800'}`}
+                            title={c.label}
+                          >
+                            <Icon className={`h-4 w-4 ${c.color}`} />
+                            <span className="hidden sm:inline">{c.label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
-                  </div>
 
-                  {/* Communication Stats - Clickable Tabs */}
-                  <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
-                    {[
-                      { type: 'email', count: mockCommunications.filter(c => c.type === 'email').length, color: 'bg-blue-500', icon: Mail },
-                      { type: 'linkedin', count: mockCommunications.filter(c => c.type === 'linkedin').length, color: 'bg-blue-700', icon: LinkIcon },
-                      { type: 'whatsapp', count: mockCommunications.filter(c => c.type === 'whatsapp').length, color: 'bg-green-500', icon: MessageSquare },
-                      { type: 'phone', count: mockCommunications.filter(c => c.type === 'phone').length, color: 'bg-purple-500', icon: Phone },
-                      { type: 'sms', count: mockCommunications.filter(c => c.type === 'sms').length, color: 'bg-gray-500', icon: MessageCircle }
-                    ].map((stat) => {
-                      const IconComponent = stat.icon;
-                      return (
-                        <button
-                          key={stat.type}
-                          onClick={() => setCommunicationFilter(stat.type as any)}
-                          className={`text-center p-2 bg-gradient-to-br from-neutral-50 to-neutral-100 rounded-lg hover:shadow-md transition-all duration-200 ${
-                            communicationFilter === stat.type ? 'ring-2 ring-primary-500' : ''
-                          }`}
-                        >
-                          <div className={`w-6 h-6 ${stat.color} rounded-md flex items-center justify-center mx-auto mb-1`}>
-                            <IconComponent className="h-3 w-3 text-white" />
-                          </div>
-                          <div className="text-sm font-bold text-gray-900">{stat.count}</div>
-                          <div className="text-xs text-gray-600 capitalize">{stat.type}</div>
-                        </button>
-                      );
-                    })}
+                    {/* Search */}
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                      <input
+                        type="text"
+                        placeholder="Search conversations..."
+                        value={communicationSearch}
+                        onChange={(e) => setCommunicationSearch(e.target.value)}
+                        className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm w-full sm:w-64"
+                      />
+                    </div>
+
+                    {/* Filter */}
+                    <div className="relative">
+                      <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                      <select
+                        value={communicationFilter}
+                        onChange={(e) => setCommunicationFilter(e.target.value as any)}
+                        className="pl-10 pr-8 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm appearance-none bg-white"
+                      >
+                        <option value="all">All Channels</option>
+                        <option value="email">Email</option>
+                        <option value="linkedin">LinkedIn</option>
+                        <option value="whatsapp">WhatsApp</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
 
@@ -709,7 +646,7 @@ export function CandidateProfileDrawer({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <button 
                       onClick={() => setShowEmailModal(true)}
-                      className="flex items-center justify-center px-3 py-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-lg hover:from-blue-600 hover:to-blue-700 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                      className="flex items-center justify-center px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
                     >
                       <Mail className="h-3 w-3 mr-2" />
                       Send Email
@@ -717,7 +654,7 @@ export function CandidateProfileDrawer({
                     
                     <button 
                       onClick={() => window.open(candidate.linkedinUrl, '_blank')}
-                      className="flex items-center justify-center px-3 py-2 bg-gradient-to-r from-blue-700 to-blue-800 text-white rounded-lg hover:from-blue-800 hover:to-blue-900 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                      className="flex items-center justify-center px-3 py-2 bg-blue-700 text-white rounded-lg hover:bg-blue-800 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
                     >
                       <LinkIcon className="h-3 w-3 mr-2" />
                       LinkedIn
@@ -725,7 +662,7 @@ export function CandidateProfileDrawer({
                     
                     <button 
                       onClick={() => window.open(`https://wa.me/${candidate.phone.replace(/\D/g, '')}`, '_blank')}
-                      className="flex items-center justify-center px-3 py-2 bg-gradient-to-r from-green-500 to-green-600 text-white rounded-lg hover:from-green-600 hover:to-green-700 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                      className="flex items-center justify-center px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
                     >
                       <MessageSquare className="h-3 w-3 mr-2" />
                       WhatsApp
@@ -743,12 +680,12 @@ export function CandidateProfileDrawer({
                     Activity Timeline
                   </h3>
                   <div className="space-y-4">
-                    {candidate.timeline.map((event, index) => {
+                    {(candidate.timeline || []).map((event, index) => {
                       const IconComponent = getTimelineIcon(event.type);
                       const colorClass = getTimelineColor(event.type);
                       
                       return (
-                        <div key={index} className="flex items-start space-x-3 p-4 bg-gradient-to-r from-neutral-50 to-neutral-100 rounded-xl hover:from-neutral-100 hover:to-neutral-200 transition-all duration-200">
+                        <div key={index} className="flex items-start space-x-3 p-4 bg-gray-50 rounded-xl hover:bg-gray-100 transition-all duration-200">
                           <div className={`p-2 rounded-lg ${colorClass} shadow-soft`}>
                             <IconComponent className="h-4 w-4 text-white" />
                           </div>
@@ -818,16 +755,44 @@ export function CandidateProfileDrawer({
                     </div>
                   ) : (
                     <div className="text-center py-12">
-                      <div className="bg-gradient-to-br from-neutral-100 to-neutral-200 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-4 shadow-soft">
+                      <div className="bg-gray-200 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-4 shadow-soft">
                         <FileText className="h-10 w-10 text-gray-400" />
                       </div>
                       <p className="text-gray-500 mb-4">No documents uploaded yet</p>
-                      <button className="bg-gradient-to-r from-primary-600 to-primary-700 text-white px-6 py-2 rounded-xl hover:from-primary-700 hover:to-primary-800 transition-all duration-200 shadow-soft hover:shadow-medium transform hover:-translate-y-0.5">
+                      <button className="bg-teal-600 text-white px-6 py-2 rounded-xl hover:bg-teal-700 transition-all duration-200 shadow-soft hover:shadow-medium transform hover:-translate-y-0.5">
                         Upload Document
                       </button>
                     </div>
                   )}
                 </div>
+              </div>
+            )}
+
+            {activeTab === 'profile' && (
+              <div className="p-6">
+                <CandidateFieldDisplay 
+                  candidate={isEditMode ? editedCandidate : candidate} 
+                  isEditMode={isEditMode}
+                  onFieldChange={(field, value) => {
+                    if (isEditMode) {
+                      setEditedCandidate({...editedCandidate, [field]: value});
+                    }
+                  }}
+                />
+              </div>
+            )}
+
+            {activeTab === 'preferences' && (
+              <div className="p-6">
+                <CandidateFieldDisplay 
+                  candidate={isEditMode ? editedCandidate : candidate} 
+                  isEditMode={isEditMode}
+                  onFieldChange={(field, value) => {
+                    if (isEditMode) {
+                      setEditedCandidate({...editedCandidate, [field]: value});
+                    }
+                  }}
+                />
               </div>
             )}
 
@@ -840,9 +805,9 @@ export function CandidateProfileDrawer({
                   </h3>
                   
                   {/* Add New Note */}
-                  <div className="mb-6 p-4 bg-gradient-to-r from-neutral-50 to-neutral-100 rounded-xl">
+                  <div className="mb-6 p-4 bg-gray-50 rounded-xl">
                     <div className="flex items-start space-x-3">
-                      <div className="w-8 h-8 bg-gradient-to-br from-primary-500 to-primary-600 rounded-full flex items-center justify-center text-white text-sm font-bold">
+                      <div className="w-8 h-8 bg-gray-600 rounded-full flex items-center justify-center text-white text-sm font-bold">
                         AD
                       </div>
                       <div className="flex-1">
@@ -874,7 +839,7 @@ export function CandidateProfileDrawer({
                                 // Add note logic here
                                 setNewNote('');
                               }}
-                              className="px-4 py-1 bg-gradient-to-r from-primary-600 to-primary-700 text-white text-sm rounded-lg hover:from-primary-700 hover:to-primary-800 transition-all duration-200 shadow-soft"
+                              className="px-4 py-1 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-all duration-200 shadow-soft"
                             >
                               Add Note
                             </button>
@@ -888,7 +853,7 @@ export function CandidateProfileDrawer({
                   <div className="space-y-4">
                     <div className="p-4 bg-white border border-gray-200 rounded-xl shadow-soft">
                       <div className="flex items-start space-x-3">
-                        <div className="w-8 h-8 bg-gradient-to-br from-teal-500 to-teal-600 rounded-full flex items-center justify-center text-white text-sm font-bold">
+                        <div className="w-8 h-8 bg-gray-600 rounded-full flex items-center justify-center text-white text-sm font-bold">
                           JD
                         </div>
                         <div className="flex-1">
@@ -903,7 +868,7 @@ export function CandidateProfileDrawer({
 
                     <div className="p-4 bg-white border border-gray-200 rounded-xl shadow-soft">
                       <div className="flex items-start space-x-3">
-                        <div className="w-8 h-8 bg-gradient-to-br from-accent-500 to-accent-600 rounded-full flex items-center justify-center text-white text-sm font-bold">
+                        <div className="w-8 h-8 bg-gray-600 rounded-full flex items-center justify-center text-white text-sm font-bold">
                           MS
                         </div>
                         <div className="flex-1">
@@ -967,7 +932,7 @@ export function CandidateProfileDrawer({
                       setShowAddToJobModal(false);
                       // Add success notification logic here
                     }}
-                    className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                    className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700"
                   >
                     Add to Job
                   </button>

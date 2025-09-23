@@ -1,9 +1,7 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
-
 // Schema for creating/updating competence file templates
 const CompetenceFileTemplateSchema = z.object({
   name: z.string().min(1, 'Template name is required'),
@@ -83,7 +81,7 @@ export async function GET(request: NextRequest) {
       where.isActive = true;
     }
 
-    const templates = await prisma.competenceFileTemplate.findMany({
+    const templates = await db.competenceFileTemplate.findMany({
       where,
       orderBy: [
         { isDefault: 'desc' },
@@ -126,13 +124,13 @@ export async function POST(request: NextRequest) {
 
     // If this is set as default, unset other defaults
     if (validatedData.isDefault) {
-      await prisma.competenceFileTemplate.updateMany({
+      await db.competenceFileTemplate.updateMany({
         where: { isDefault: true },
         data: { isDefault: false }
       });
     }
 
-    const template = await prisma.competenceFileTemplate.create({
+    const template = await db.competenceFileTemplate.create({
       data: {
         ...validatedData,
         colorScheme: validatedData.colorScheme as any,
@@ -187,7 +185,7 @@ export async function PUT(request: NextRequest) {
 
     // If this is set as default, unset other defaults
     if (validatedData.isDefault) {
-      await prisma.competenceFileTemplate.updateMany({
+      await db.competenceFileTemplate.updateMany({
         where: { 
           isDefault: true,
           id: { not: templateId }
@@ -196,7 +194,7 @@ export async function PUT(request: NextRequest) {
       });
     }
 
-    const template = await prisma.competenceFileTemplate.update({
+    const template = await db.competenceFileTemplate.update({
       where: { id: templateId },
       data: {
         ...validatedData,
@@ -246,7 +244,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Check if template is being used
-    const usageCount = await prisma.competenceFile.count({
+    const usageCount = await db.competenceFile.count({
       where: { templateId }
     });
 
@@ -260,7 +258,7 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    await prisma.competenceFileTemplate.delete({
+    await db.competenceFileTemplate.delete({
       where: { id: templateId }
     });
 

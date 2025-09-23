@@ -1,6 +1,7 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs';
-import { prisma } from '@/lib/prisma';
 import OpenAI from 'openai';
 
 const openai = new OpenAI({
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
 
     if (mode === 'single' && candidateId) {
       // Rate a single candidate by ID
-      const candidate = await prisma.candidate.findUnique({
+      const candidate = await db.candidate.findUnique({
         where: { id: candidateId },
         select: {
           id: true,
@@ -84,7 +85,7 @@ export async function POST(request: NextRequest) {
       const rating = await generateCandidateRating(candidate);
       
       // Update candidate rating in database
-      await prisma.candidate.update({
+      await db.candidate.update({
         where: { id: candidateId },
         data: { 
           matchingScore: rating.rating,
@@ -99,7 +100,7 @@ export async function POST(request: NextRequest) {
 
     } else if (mode === 'batch') {
       // Rate multiple candidates
-      const candidates = await prisma.candidate.findMany({
+      const candidates = await db.candidate.findMany({
         where: { archived: false },
         select: {
           id: true,
@@ -130,7 +131,7 @@ export async function POST(request: NextRequest) {
           ratings.push(rating);
           
           // Update in database
-          await prisma.candidate.update({
+          await db.candidate.update({
             where: { id: candidate.id },
             data: { 
               matchingScore: rating.rating,

@@ -332,6 +332,7 @@ export interface SegmentState {
   addSegment: (segment: Segment) => void;
   removeSegment: (id: string) => void;
   reorderSegments: (fromIndex: number, toIndex: number) => void;
+  seedFromData: (jobData: JobDescription, candidateData: CandidateData) => Promise<void>;
   loadFromAI: (jobData: JobDescription, candidateData: CandidateData) => Promise<void>;
   loadFromExisting: (existingData: any) => void;
   regenerateSegment: (segmentId: string, jobData: JobDescription, candidateData: CandidateData) => Promise<void>;
@@ -391,6 +392,42 @@ export const useSegmentStore = create<SegmentState>()(
           };
         }, false, 'reorderSegments'),
       
+      seedFromData: async (jobData, candidateData) => {
+        // Initializes the static + dynamic sections without generating content
+        try {
+          const lang = (jobData as any)?.language;
+          const getLocalizedTitle = (englishTitle: string, lang?: string): string => {
+            if (!lang || lang === 'en') return englishTitle;
+            const translations: Record<string, Record<string, string>> = {
+              'fr': { 'HEADER': 'EN-TÊTE', 'EXECUTIVE SUMMARY': 'RÉSUMÉ EXÉCUTIF', 'CORE COMPETENCIES': 'COMPÉTENCES CLÉS', 'ACADEMIC QUALIFICATIONS': 'QUALIFICATIONS ACADÉMIQUES', 'PROFESSIONAL CERTIFICATIONS': 'CERTIFICATIONS PROFESSIONNELLES', 'PROFESSIONAL EXPERIENCE SUMMARY': "RÉSUMÉ DE L'EXPÉRIENCE PROFESSIONNELLE", 'TECHNICAL EXPERTISE': 'EXPERTISE TECHNIQUE', 'FUNCTIONAL SKILLS': 'COMPÉTENCES FONCTIONNELLES', 'LANGUAGES & SKILLS': 'LANGUES ET COMPÉTENCES' },
+            };
+            return translations[lang]?.[englishTitle] || englishTitle;
+          };
+          const staticSections: Segment[] = [
+            { id: 'header', title: getLocalizedTitle('HEADER', lang), type: 'HEADER', content: '', status: 'idle', editable: true, order: 0, visible: true },
+            { id: 'summary', title: getLocalizedTitle('EXECUTIVE SUMMARY', lang), type: 'PROFESSIONAL SUMMARY', content: '', status: 'idle', editable: true, order: 1, visible: true },
+            { id: 'core-competencies', title: getLocalizedTitle('CORE COMPETENCIES', lang), type: 'AREAS OF EXPERTISE', content: '', status: 'idle', editable: true, order: 2, visible: true },
+            { id: 'education', title: getLocalizedTitle('ACADEMIC QUALIFICATIONS', lang), type: 'EDUCATION', content: '', status: 'idle', editable: true, order: 3, visible: true },
+            { id: 'certifications', title: getLocalizedTitle('PROFESSIONAL CERTIFICATIONS', lang), type: 'CERTIFICATIONS', content: '', status: 'idle', editable: true, order: 4, visible: true },
+            { id: 'experiences-summary', title: getLocalizedTitle('PROFESSIONAL EXPERIENCE SUMMARY', lang), type: 'PROFESSIONAL EXPERIENCES SUMMARY', content: '', status: 'idle', editable: true, order: 5, visible: true },
+            { id: 'technical', title: getLocalizedTitle('TECHNICAL EXPERTISE', lang), type: 'TECHNICAL SKILLS', content: '', status: 'idle', editable: true, order: 6, visible: true },
+            { id: 'skills', title: getLocalizedTitle('FUNCTIONAL SKILLS', lang), type: 'FUNCTIONAL SKILLS', content: '', status: 'idle', editable: true, order: 7, visible: true },
+            { id: 'languages', title: getLocalizedTitle('LANGUAGES & SKILLS', lang), type: 'LANGUAGES', content: '', status: 'idle', editable: true, order: 8, visible: true },
+          ];
+          const experienceSections: Segment[] = [];
+          const candidateExperiences = Array.isArray(candidateData.experience) ? candidateData.experience : [];
+          if (candidateExperiences.length > 0) {
+            candidateExperiences.forEach((exp: any, index: number) => {
+              const experienceTitle = `PROFESSIONAL EXPERIENCE ${index + 1}`;
+              experienceSections.push({ id: `experience-${index}`, title: experienceTitle, type: experienceTitle, content: '', status: 'idle', editable: true, order: 9 + index, visible: true, experienceData: exp });
+            });
+          }
+          set({ segments: [...staticSections, ...experienceSections].sort((a, b) => a.order - b.order) });
+        } catch (e) {
+          console.error('seedFromData failed:', e);
+        }
+      },
+
       loadFromAI: async (jobData, candidateData) => {
         set({ isLoading: true, error: null });
         

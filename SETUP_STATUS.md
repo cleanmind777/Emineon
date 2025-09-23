@@ -36,31 +36,17 @@
 ## ⚠️ Current Issue
 
 ### Database Connection Problem
-**Error**: "The provided API Key is invalid. Reason: Validation of API Key failed."
-
-**Cause**: The Prisma Accelerate API key in the DATABASE_URL appears to be invalid or expired.
+**Error** examples: invalid connection string, server unreachable
 
 ## 🔧 Next Steps to Fix
 
-### Option 1: Update Prisma Accelerate Connection (Recommended)
+### Fix: Use Direct PostgreSQL Connection
 
-1. **Go to Prisma Cloud Console**: https://cloud.prisma.io/
-2. **Navigate to your project**
-3. **Go to "Accelerate" section**
-4. **Generate a new API key or copy the existing connection string**
-5. **Update your `.env` file**:
-   ```env
-   DATABASE_URL="prisma+postgres://accelerate.prisma-data.net/?api_key=NEW_API_KEY"
-   ```
-
-### Option 2: Use Direct PostgreSQL Connection
-
-If Prisma Accelerate is not working, you can use a direct database connection:
-
-1. **Set up a PostgreSQL database** (locally or on Railway/etc.)
+1. **Set up a PostgreSQL database** (locally or managed)
 2. **Update your `.env` file**:
    ```env
    DATABASE_URL="postgresql://username:password@host:port/database"
+   DIRECT_DATABASE_URL="postgresql://username:password@host:port/database"
    ```
 
 ### After Fixing the Database URL:

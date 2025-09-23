@@ -1,7 +1,7 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs';
-import { prisma } from '@/lib/prisma';
-
 // Mock data store (in real implementation, this would be a database)
 const mockCompetenceFiles = [
   {
@@ -123,7 +123,7 @@ export async function GET(
     }
 
     const { id } = params;
-    const competenceFile = await prisma.competenceFile.findUnique({
+    const competenceFile = await db.competenceFile.findUnique({
       where: { id },
       include: {
         candidate: {
@@ -230,7 +230,7 @@ export async function PUT(
     const { sections, status, isAnonymized, ...updateData } = body;
 
     // First check if the file exists
-    const existingFile = await prisma.competenceFile.findUnique({
+    const existingFile = await db.competenceFile.findUnique({
       where: { id },
       include: {
         candidate: {
@@ -250,7 +250,7 @@ export async function PUT(
     }
 
     // Update the file in the database
-    const updatedFile = await prisma.competenceFile.update({
+    const updatedFile = await db.competenceFile.update({
       where: { id },
       data: {
         sectionsConfig: sections || existingFile.sectionsConfig,
@@ -319,7 +319,7 @@ export async function DELETE(
     const { id } = params;
     
     // First check if the file exists in the database
-    const competenceFile = await prisma.competenceFile.findUnique({
+    const competenceFile = await db.competenceFile.findUnique({
       where: { id },
       include: {
         candidate: {
@@ -339,7 +339,7 @@ export async function DELETE(
     }
 
     // Delete the file from the database
-    await prisma.competenceFile.delete({
+    await db.competenceFile.delete({
       where: { id }
     });
 

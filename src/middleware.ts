@@ -5,6 +5,16 @@ const devPublicExtras = process.env.NODE_ENV === 'development'
   ? [
       '/api/ai/search',
       '/api/ai/search/reindex',
+      '/api/search/entities',
+      '/api/search/(.*)',
+      '/api/agent/execute',
+      // Uncomment locally if you want to hit these without auth
+      '/api/jobs',
+      '/api/jobs/(.*)',
+      '/api/candidates',
+      '/api/candidates/(.*)',
+      '/api/candidates/vector-search',
+      // '/api/places/(.*)'
     ]
   : [];
 
@@ -22,7 +32,7 @@ export default authMiddleware({
     '/outlook-addin/(.*)',
     '/api/projects/parse-email',
     '/api/ai/candidate-matching', // For demo purposes
-    '/api/candidates', // Temporarily public for debugging
+    '/api/places/(.*)',
     ...devPublicExtras,
   ],
 
@@ -73,7 +83,7 @@ export default authMiddleware({
 export const config = {
   matcher: [
     // Skip Next.js internals and all static files, unless found in search params
-    '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
+    '/((?!_next|[^?]*\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
     // Always run for API routes
     '/(api|trpc)(.*)',
   ],

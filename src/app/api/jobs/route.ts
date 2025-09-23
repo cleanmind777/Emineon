@@ -1,236 +1,226 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs';
-import { prisma } from '@/lib/prisma';
+import { handleAuth } from '@/lib/auth-utils';
+import { logger } from '@/lib/logger';
+import { jobQueries, clientQueries } from '@/lib/db/queries';
 import { z } from 'zod';
-import { indexJobById } from '@/lib/ai/search-index';
+import { reindexJob } from '@/lib/embeddings/reindex-service';
 
 export const runtime = 'nodejs';
 
-// GET /api/jobs - List all jobs with filtering and pagination
+// GET /api/jobs - List all jobs
 export async function GET(request: NextRequest) {
   try {
-    // Temporarily bypass auth for development (like main candidates API)
-    console.log('🔓 Bypassing auth for jobs GET endpoint in development...');
-    
-    // TODO: Re-enable authentication after testing
-    // const { userId } = auth();
-    // if (!userId) {
-    //   return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    // }
+    // Handle authentication
+    const authResult = await handleAuth();
+    if (!authResult.isAuthenticated && authResult.response) {
+      return authResult.response;
+    }
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
+    const urgency = searchParams.get('urgency');
     const search = searchParams.get('search');
-    const department = searchParams.get('department');
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '10');
 
-    const where: any = {};
-
-    if (status && status !== 'all') {
-      where.status = status.toUpperCase();
-    }
-
-    if (search) {
-      where.OR = [
-        { title: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
-        { location: { contains: search, mode: 'insensitive' } },
-        { department: { contains: search, mode: 'insensitive' } },
-      ];
-    }
-
-    if (department) {
-      where.department = department;
-    }
-
-    const jobs = await prisma.job.findMany({
-      where,
-      include: {
-        client: { select: { id: true, name: true, logoUrl: true } },
-        applications: true,
-        _count: {
-          select: {
-            applications: true,
-          }
-        }
-      },
-      orderBy: { createdAt: 'desc' },
-      skip: (page - 1) * limit,
-      take: limit,
+    // Get all jobs with optional filters
+    const jobs = await jobQueries.findAll({ 
+      status: status || undefined, 
+      urgency: urgency || undefined, 
+      search: search || undefined 
     });
-
-    const total = await prisma.job.count({ where });
-
-    // Cache tag for jobs list
-    // @ts-ignore
-    (NextResponse as any).revalidateTag?.('jobs:list');
+    
+    // Get related data for each job
+    const jobsWithRelations = await Promise.all(
+      jobs.map(async (job) => {
+        // Get client info if available
+        let client = null;
+        if (job.client_id) {
+          client = await clientQueries.findById(job.client_id);
+        }
+        
+        // Get application count
+        const applications = await jobQueries.getCandidates(job.id);
+        
+        return {
+          ...job,
+          client,
+          applications,
+          _count: { applications: applications.length }
+        };
+      })
+    );
 
     return NextResponse.json({
       success: true,
-      jobs,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit)
-      }
+      jobs: jobsWithRelations
     });
+
   } catch (error) {
-    console.error('Error fetching jobs:', error);
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
+    logger.error('Error fetching jobs:', error);
+    return NextResponse.json({
+      success: false,
+      error: 'Failed to fetch jobs'
+    }, { status: 500 });
   }
 }
 
+// Schema for creating a job
 const createJobSchema = z.object({
+  // Basic fields
   title: z.string().min(1, 'Job title is required'),
-  company: z.string().optional(),
-  location: z.string().min(1, 'Location is required'),
-  contractType: z.enum(['permanent', 'freelance', 'fixed-term', 'internship']),
-  workMode: z.enum(['on-site', 'remote', 'hybrid']).optional(),
-  startDate: z.string().optional(),
-  duration: z.string().optional(),
-  salary: z.string().optional(),
-  status: z.enum(['draft', 'active']).default('draft'),
   description: z.string().min(10, 'Description must be at least 10 characters'),
-  skills: z.array(z.string()).default([]),
-  languages: z.array(z.string()).default([]),
-  department: z.string().optional(),
-  priority: z.enum(['low', 'medium', 'high']).default('medium'),
-  owner: z.string().min(1, 'Job owner is required'),
-  requirements: z.array(z.string()).optional(),
-  responsibilities: z.array(z.string()).optional(),
-  benefits: z.array(z.string()).optional(),
-  experienceLevel: z.string().optional(),
+  location: z.string().min(1, 'Location is required'),
+  
+  // Client/Project
+  clientId: z.string().optional(),
   projectId: z.string().optional(),
   
-  // Pipeline and SLA fields
-  pipelineStages: z.array(z.string()).default(['Sourced', 'Screened', 'Interviewing', 'Offer', 'Hired']),
-  slaDays: z.number().optional().default(10),
+  // Job details
+  jobType: z.string().optional(),
+  experienceLevel: z.string().optional(),
+  contractType: z.string().optional(),
+  remotePreference: z.string().optional(),
+  
+  // Compensation
+  salary: z.string().optional(),
+  salaryMin: z.number().optional(),
+  salaryMax: z.number().optional(),
+  salaryCurrency: z.string().default('EUR'),
+  
+  // Requirements & Skills
+  requirements: z.array(z.string()).default([]),
+  responsibilities: z.array(z.string()).default([]),
+  benefits: z.array(z.string()).default([]),
+  requiredSkills: z.array(z.string()).default([]),
+  preferredSkills: z.array(z.string()).default([]),
+  
+  // Status
+  status: z.enum(['draft', 'published', 'active']).default('draft'),
+  urgency: z.enum(['low', 'medium', 'high', 'critical']).default('medium'),
+  
+  // Pipeline
+  pipelineStages: z.array(z.string()).default(['Applied', 'Screening', 'Interview', 'Offer', 'Hired']),
+  
+  // People
+  hiringManagerId: z.string().optional(),
+  recruiterId: z.string().optional(),
+  
+  // Notes
+  notes: z.string().optional(),
 });
 
 // POST /api/jobs - Create a new job
 export async function POST(request: NextRequest) {
   try {
-    // Temporarily bypass auth for development (like main candidates API)
-    console.log('🔓 Bypassing auth for jobs POST endpoint in development...');
-    
-    // TODO: Re-enable authentication after testing
-    // const { userId } = auth();
-    // if (!userId) {
-    //   return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    // }
+    // Handle authentication
+    const authResult = await handleAuth();
+    if (!authResult.isAuthenticated && authResult.response) {
+      return authResult.response;
+    }
 
     const body = await request.json();
-    console.log('Creating job with data:', body);
+    logger.info('Creating job with data:', body);
     
     const validatedData = createJobSchema.parse(body);
 
     // Parse salary range if provided
-    let salaryMin: number | undefined;
-    let salaryMax: number | undefined;
-    let salaryCurrency = 'CHF';
-
-    if (validatedData.salary) {
-      const salaryMatch = validatedData.salary.match(/(\w+)?\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:[-–to]\s*(\d+(?:,\d+)*(?:\.\d+)?))?/i);
+    let salaryMin = validatedData.salaryMin;
+    let salaryMax = validatedData.salaryMax;
+    
+    if (!salaryMin && !salaryMax && validatedData.salary) {
+      const salaryMatch = validatedData.salary.match(/(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:[-–to]\s*(\d+(?:,\d+)*(?:\.\d+)?))?/i);
       if (salaryMatch) {
-        if (salaryMatch[1]) salaryCurrency = salaryMatch[1];
-        salaryMin = parseFloat(salaryMatch[2].replace(/,/g, '')) * 1000; // Assume values are in thousands
-        if (salaryMatch[3]) {
-          salaryMax = parseFloat(salaryMatch[3].replace(/,/g, '')) * 1000;
+        salaryMin = parseFloat(salaryMatch[1].replace(/,/g, ''));
+        if (salaryMatch[2]) {
+          salaryMax = parseFloat(salaryMatch[2].replace(/,/g, ''));
         }
       }
     }
 
-    // Map employment type
-    const employmentTypeMap: Record<string, string> = {
-      'permanent': 'FULL_TIME',
-      'freelance': 'FREELANCE',
-      'fixed-term': 'CONTRACT',
-      'internship': 'INTERNSHIP'
+    // Map status
+    const statusMap: Record<string, string> = {
+      'draft': 'DRAFT',
+      'published': 'PUBLISHED',
+      'active': 'PUBLISHED'
     };
 
-    // Generate public token for job applications
-    const publicToken = `job_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    // Map urgency
+    const urgencyMap: Record<string, string> = {
+      'low': 'LOW',
+      'medium': 'MEDIUM',
+      'high': 'HIGH',
+      'critical': 'CRITICAL'
+    };
 
-    // Calculate SLA deadline based on slaDays
-    const slaDeadline = validatedData.slaDays 
-      ? new Date(Date.now() + (validatedData.slaDays * 24 * 60 * 60 * 1000))
-      : new Date(Date.now() + (10 * 24 * 60 * 60 * 1000)); // Default 10 days
-
-    // Create job data matching Prisma schema
-    const jobData = {
+    // Create job data matching the database schema
+    const jobData: any = {
       title: validatedData.title,
       description: validatedData.description,
-      department: validatedData.department || 'General',
       location: validatedData.location,
-      status: validatedData.status === 'active' ? 'ACTIVE' as const : 'DRAFT' as const,
-      salaryMin,
-      salaryMax,
-      salaryCurrency,
-      experienceLevel: validatedData.experienceLevel,
-      benefits: validatedData.benefits || [],
-      requirements: [
-        ...(validatedData.requirements || []),
-        ...(validatedData.skills || []).map(skill => `Skill: ${skill}`),
-        ...(validatedData.languages || []).map(lang => `Language: ${lang}`)
-      ],
-      responsibilities: validatedData.responsibilities || [],
-      isRemote: validatedData.workMode === 'remote',
-      publicToken,
-      employmentType: [employmentTypeMap[validatedData.contractType] || 'FULL_TIME'],
-      projectId: validatedData.projectId || undefined,
-      publishedAt: validatedData.status === 'active' ? new Date() : undefined,
-      
-      // Pipeline and SLA fields
-      pipelineStages: validatedData.pipelineStages,
-      slaDeadline,
-      slaDays: validatedData.slaDays,
+      client_id: validatedData.clientId,
+      project_id: validatedData.projectId,
+      department: validatedData.department,
+      contract_type: (() => {
+        const ct = validatedData.contractType?.toLowerCase();
+        if (ct === 'permanent' || ct === 'full-time' || ct === 'full_time') return 'FULL_TIME';
+        if (ct === 'part-time' || ct === 'part_time') return 'PART_TIME';
+        if (ct === 'contract') return 'CONTRACT';
+        if (ct === 'freelance') return 'FREELANCE';
+        if (ct === 'internship') return 'INTERNSHIP';
+        if (ct === 'temporary') return 'TEMPORARY';
+        return undefined;
+      })(),
+      remote_preference: validatedData.remotePreference?.toUpperCase(),
+      salary_min: salaryMin,
+      salary_max: salaryMax,
+      salary_currency: validatedData.salaryCurrency,
+      requirements: [...(validatedData.requirements || []), ...(validatedData.requiredSkills || [])],
+      responsibilities: validatedData.responsibilities,
+      benefits: validatedData.benefits,
+      nice_to_have: validatedData.preferredSkills,
+      status: (statusMap[validatedData.status] || 'DRAFT') as any,
+      urgency_level: urgencyMap[validatedData.urgency] || 'MEDIUM',
+      pipeline_stages: validatedData.pipelineStages,
+      hiring_manager: validatedData.hiringManagerId,
+      internal_notes: validatedData.notes,
+      published_at: validatedData.status !== 'draft' ? new Date() : undefined,
     };
 
-    console.log('Creating job with processed data:', jobData);
-
-    const job = await prisma.job.create({
-      data: jobData,
-      include: {
-        applications: true,
-        _count: {
-          select: {
-            applications: true,
-          }
-        }
-      }
+    // Remove undefined values
+    Object.keys(jobData).forEach(key => {
+      if (jobData[key] === undefined) delete jobData[key];
     });
 
-    console.log('Job created successfully:', job.id);
+    // Create the job
+    const job = await jobQueries.create(jobData);
 
-    // Incremental indexing (non-blocking)
-    indexJobById(job.id).catch(err => console.error('Index job failed:', err));
+    logger.info('Job created successfully:', job.id);
 
-    // Revalidate caches on write
-    try {
-      const { revalidateTag } = await import('next/cache');
-      revalidateTag('jobs:list');
-      revalidateTag(`job:${job.id}`);
-    } catch {}
-
-    return NextResponse.json(job, { status: 201 });
-  } catch (error) {
-    console.error('Error creating job:', error);
-    
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: 'Validation error', details: error.errors },
-        { status: 400 }
-      );
+    // Reindex for search (non-blocking)
+    if (process.env.OPENAI_API_KEY) {
+      reindexJob(job.id, 'create').catch(err => {
+        logger.error('Failed to index job:', err);
+      });
     }
 
-    return NextResponse.json(
-      { error: 'Internal server error', details: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
-    );
+    return NextResponse.json({
+      success: true,
+      data: job
+    }, { status: 201 });
+
+  } catch (error: any) {
+    logger.error('Error creating job:', error);
+
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({
+        success: false,
+        error: 'Invalid input',
+        details: error.errors
+      }, { status: 400 });
+    }
+
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'Failed to create job'
+    }, { status: 500 });
   }
-} 
+}

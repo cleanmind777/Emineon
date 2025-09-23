@@ -1,6 +1,7 @@
+// PRISMA_REMOVED: This file needs to be updated to use new database queries
+import { db } from '@/lib/db/queries';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleAuth } from '@/lib/auth-utils';
-import { prisma } from '@/lib/prisma';
 import OpenAI from 'openai';
 
 export const runtime = 'nodejs';
@@ -105,7 +106,7 @@ async function findCandidatesForJob({ jobId, jobDescription, limit, candidateIds
   // Get job details if jobId provided
   let job: any = null;
   if (jobId) {
-    job = await prisma.job.findUnique({
+    job = await db.job.findUnique({
       where: { id: jobId },
       select: {
         title: true,
@@ -136,7 +137,7 @@ Type: ${(job.employmentType || []).join(', ')}` :
   let candidates: any[] = [];
   const uniqueIds = (candidateIds || []).filter(Boolean);
   if (uniqueIds.length > 0) {
-    candidates = await prisma.candidate.findMany({
+    candidates = await db.candidate.findMany({
       where: { id: { in: uniqueIds }, archived: false },
       select: {
         id: true, firstName: true, lastName: true, email: true,
@@ -148,7 +149,7 @@ Type: ${(job.employmentType || []).join(', ')}` :
       }
     });
   } else if (scope === 'jobCandidatesOnly' && jobId) {
-    const apps = await prisma.application.findMany({
+    const apps = await db.application.findMany({
       where: { jobId },
       select: {
         candidate: {
@@ -165,7 +166,7 @@ Type: ${(job.employmentType || []).join(', ')}` :
     });
     candidates = apps.map(a => a.candidate).filter(Boolean);
   } else {
-    candidates = await prisma.candidate.findMany({
+    candidates = await db.candidate.findMany({
       where: { archived: false },
       select: {
         id: true, firstName: true, lastName: true, email: true,
@@ -295,7 +296,7 @@ async function findJobsForCandidate({ candidateId, candidateProfile, limit }: {
 
   let candidate = null;
   if (candidateId) {
-    candidate = await prisma.candidate.findUnique({
+    candidate = await db.candidate.findUnique({
       where: { id: candidateId },
       select: {
         firstName: true,
@@ -322,7 +323,7 @@ async function findJobsForCandidate({ candidateId, candidateProfile, limit }: {
      Summary: ${candidate.summary}` :
     candidateProfile;
 
-  const jobs = await prisma.job.findMany({
+  const jobs = await db.job.findMany({
     where: { status: 'ACTIVE' },
     select: {
       id: true,

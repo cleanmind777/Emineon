@@ -68,7 +68,7 @@ npm ci
 print_status "Syncing database schema..."
 npx prisma db push
 
-# Run optimized build (includes Prisma generate --no-engine)
+# Build
 print_status "Building application with optimizations..."
 npm run build
 
@@ -99,6 +99,4 @@ echo "  ✅ Railway Database"
 echo "  ✅ AI-Powered Features"
 echo "  ✅ Production Build (Warning-Free)"
 echo "  ✅ Optimized Prisma Client"
-echo "  ✅ Node.js Runtime Configuration"
-echo ""
-print_status "Access your application at: http://localhost:3000" 
+echo "  ✅ Node.js Runtime Configuration" 

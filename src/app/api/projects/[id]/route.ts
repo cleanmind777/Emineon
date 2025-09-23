@@ -1,40 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { handleAuth } from '@/lib/auth-utils';
+import { logger } from '@/lib/logger';
+import { projectQueries, clientQueries, jobQueries } from '@/lib/db/queries';
 import { z } from 'zod';
 
 // Schema for updating a project
 const updateProjectSchema = z.object({
   name: z.string().min(1).optional(),
   description: z.string().optional(),
-  clientName: z.string().min(1).optional(),
-  clientContact: z.string().optional(),
-  clientEmail: z.string().email().optional(),
-  clientPhone: z.string().optional(),
-  totalPositions: z.number().min(1).optional(),
-  filledPositions: z.number().min(0).optional(),
-  urgencyLevel: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).optional(),
-  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).optional(),
-  status: z.enum(['ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED', 'PLANNING']).optional(),
+  clientId: z.string().optional(),
+  status: z.enum(['ACTIVE', 'COMPLETED', 'ARCHIVED']).optional(),
   startDate: z.string().transform(str => new Date(str)).optional(),
   endDate: z.string().transform(str => new Date(str)).optional(),
-  budgetEndDate: z.string().transform(str => new Date(str)).optional(),
-  budgetRange: z.string().optional(),
-  hourlyRateMin: z.number().optional(),
-  hourlyRateMax: z.number().optional(),
-  currency: z.string().optional(),
-  location: z.string().optional(),
-  isRemote: z.boolean().optional(),
-  isHybrid: z.boolean().optional(),
-  skillsRequired: z.array(z.string()).optional(),
-  experienceRequired: z.array(z.string()).optional(),
-  industryBackground: z.string().optional(),
-  languageRequirements: z.array(z.string()).optional(),
-  assignedRecruiter: z.string().optional(),
-  lastClientUpdate: z.string().transform(str => new Date(str)).optional(),
-  nextFollowUp: z.string().transform(str => new Date(str)).optional(),
-  clientFeedback: z.string().optional(),
-  internalNotes: z.array(z.string()).optional(),
-  tags: z.array(z.string()).optional(),
+  budget: z.number().optional(),
 });
 
 // GET /api/projects/[id] - Get project details
@@ -43,228 +21,164 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
-    const project = await prisma.project.findUnique({
-      where: { id: params.id },
-      include: {
-        jobs: {
-          include: {
-            applications: {
-              select: {
-                id: true,
-                status: true,
-                candidate: {
-                  select: {
-                    id: true,
-                    firstName: true,
-                    lastName: true,
-                    email: true,
-                    currentTitle: true,
-                  }
-                }
-              }
-            },
-            _count: {
-              select: {
-                applications: true,
-              }
-            }
-          }
-        },
-        candidates: {
-          include: {
-            candidate: {
-              select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                email: true,
-                phone: true,
-                currentTitle: true,
-                currentLocation: true,
-                technicalSkills: true,
-                experienceYears: true,
-                expectedSalary: true,
-                status: true,
-                linkedinUrl: true,
-                portfolioUrl: true,
-                createdAt: true,
-                lastUpdated: true,
-              }
-            }
-          }
-        },
-        activities: {
-          orderBy: { createdAt: 'desc' },
-          take: 50
-        },
-        documents: {
-          orderBy: { createdAt: 'desc' }
-        },
-        _count: {
-          select: {
-            jobs: true,
-            candidates: true,
-            activities: true,
-            documents: true,
-          }
-        }
-      }
-    });
-
-    if (!project) {
-      return NextResponse.json(
-        { error: 'Project not found' },
-        { status: 404 }
-      );
+    // Handle authentication
+    const authResult = await handleAuth();
+    if (!authResult.isAuthenticated && authResult.response) {
+      return authResult.response;
     }
 
-    return NextResponse.json(project);
+    const projectId = params.id;
+    const project = await projectQueries.findById(projectId);
+
+    if (!project) {
+      return NextResponse.json({
+        success: false,
+        error: 'Project not found'
+      }, { status: 404 });
+    }
+
+    // Get related data
+    let client = null;
+    if (project.client_id) {
+      client = await clientQueries.findById(project.client_id);
+    }
+
+    // Get jobs for this project
+    const jobs = await projectQueries.getJobs(projectId);
+
+    const projectWithRelations = {
+      ...project,
+      client,
+      jobs,
+      _count: { jobs: jobs.length }
+    };
+
+    return NextResponse.json({
+      success: true,
+      data: projectWithRelations
+    });
+
   } catch (error) {
-    console.error('Error fetching project:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch project' },
-      { status: 500 }
-    );
+    logger.error('Error fetching project:', error);
+    return NextResponse.json({
+      success: false,
+      error: 'Failed to fetch project'
+    }, { status: 500 });
   }
 }
 
-// PUT /api/projects/[id] - Update project
+// PUT /api/projects/[id] - Update a project
 export async function PUT(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    // Handle authentication
+    const authResult = await handleAuth();
+    if (!authResult.isAuthenticated && authResult.response) {
+      return authResult.response;
+    }
+
+    const projectId = params.id;
     const body = await request.json();
+    
     const validatedData = updateProjectSchema.parse(body);
 
-    // Check if project exists
-    const existingProject = await prisma.project.findUnique({
-      where: { id: params.id }
-    });
+    // Map field names to database columns
+    const updateData: any = {};
+    
+    if (validatedData.name !== undefined) updateData.name = validatedData.name;
+    if (validatedData.description !== undefined) updateData.description = validatedData.description;
+    if (validatedData.clientId !== undefined) updateData.client_id = validatedData.clientId;
+    if (validatedData.status !== undefined) updateData.status = validatedData.status;
+    if (validatedData.startDate !== undefined) updateData.start_date = validatedData.startDate;
+    if (validatedData.endDate !== undefined) updateData.end_date = validatedData.endDate;
+    if (validatedData.budget !== undefined) updateData.budget = validatedData.budget;
 
-    if (!existingProject) {
-      return NextResponse.json(
-        { error: 'Project not found' },
-        { status: 404 }
-      );
+    // Update the project
+    const updatedProject = await projectQueries.update(projectId, updateData);
+
+    if (!updatedProject) {
+      return NextResponse.json({
+        success: false,
+        error: 'Project not found'
+      }, { status: 404 });
     }
 
-    // Track what fields are being updated for activity log
-    const updatedFields = Object.keys(validatedData).filter(
-      key => validatedData[key as keyof typeof validatedData] !== undefined
-    );
-
-    const project = await prisma.project.update({
-      where: { id: params.id },
-      data: {
-        ...validatedData,
-        activities: {
-          create: {
-            type: 'STATUS_UPDATED',
-            title: 'Project Updated',
-            description: `Project updated. Modified fields: ${updatedFields.join(', ')}`,
-            metadata: {
-              updatedFields,
-              previousStatus: existingProject.status,
-              newStatus: validatedData.status || existingProject.status,
-            }
-          }
-        }
-      },
-      include: {
-        jobs: true,
-        candidates: {
-          include: {
-            candidate: {
-              select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                email: true,
-                currentTitle: true,
-              }
-            }
-          }
-        },
-        activities: {
-          orderBy: { createdAt: 'desc' },
-          take: 10
-        },
-        _count: {
-          select: {
-            jobs: true,
-            candidates: true,
-            activities: true,
-            documents: true,
-          }
-        }
-      }
+    return NextResponse.json({
+      success: true,
+      data: updatedProject
     });
 
-    try { const { revalidateTag } = await import('next/cache'); revalidateTag('projects:list'); revalidateTag(`project:${params.id}`); } catch {}
-    return NextResponse.json(project);
-  } catch (error) {
+  } catch (error: any) {
+    logger.error('Error updating project:', error);
+
     if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: 'Validation failed', details: error.errors },
-        { status: 400 }
-      );
+      return NextResponse.json({
+        success: false,
+        error: 'Invalid input',
+        details: error.errors
+      }, { status: 400 });
     }
 
-    console.error('Error updating project:', error);
-    return NextResponse.json(
-      { error: 'Failed to update project' },
-      { status: 500 }
-    );
+    return NextResponse.json({
+      success: false,
+      error: error.message || 'Failed to update project'
+    }, { status: 500 });
   }
 }
 
-// DELETE /api/projects/[id] - Delete project
+// DELETE /api/projects/[id] - Delete a project
 export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
-    // Check if project exists
-    const existingProject = await prisma.project.findUnique({
-      where: { id: params.id },
-      include: {
-        jobs: true,
-        candidates: true,
-      }
-    });
-
-    if (!existingProject) {
-      return NextResponse.json(
-        { error: 'Project not found' },
-        { status: 404 }
-      );
+    // Handle authentication
+    const authResult = await handleAuth();
+    if (!authResult.isAuthenticated && authResult.response) {
+      return authResult.response;
     }
 
-    // Check if project has active jobs or candidates
-    if (existingProject.jobs.length > 0 || existingProject.candidates.length > 0) {
-      return NextResponse.json(
-        { 
-          error: 'Cannot delete project with active jobs or candidates',
-          details: {
-            jobsCount: existingProject.jobs.length,
-            candidatesCount: existingProject.candidates.length
-          }
-        },
-        { status: 400 }
-      );
+    const projectId = params.id;
+    
+    // Check if project exists and has jobs
+    const project = await projectQueries.findById(projectId);
+    if (!project) {
+      return NextResponse.json({
+        success: false,
+        error: 'Project not found'
+      }, { status: 404 });
     }
 
-    await prisma.project.delete({
-      where: { id: params.id }
+    const jobs = await projectQueries.getJobs(projectId);
+    if (jobs.length > 0) {
+      return NextResponse.json({
+        success: false,
+        error: 'Cannot delete project with existing jobs'
+      }, { status: 400 });
+    }
+
+    // Soft delete by archiving
+    const archivedProject = await projectQueries.update(projectId, { status: 'ARCHIVED' });
+
+    if (!archivedProject) {
+      return NextResponse.json({
+        success: false,
+        error: 'Failed to archive project'
+      }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: 'Project archived successfully'
     });
-    try { const { revalidateTag } = await import('next/cache'); revalidateTag('projects:list'); } catch {}
-    return NextResponse.json({ message: 'Project deleted successfully' });
+
   } catch (error) {
-    console.error('Error deleting project:', error);
-    return NextResponse.json(
-      { error: 'Failed to delete project' },
-      { status: 500 }
-    );
+    logger.error('Error deleting project:', error);
+    return NextResponse.json({
+      success: false,
+      error: 'Failed to delete project'
+    }, { status: 500 });
   }
-} 
+}

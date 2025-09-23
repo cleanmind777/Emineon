@@ -250,7 +250,7 @@ export class PdfGenerator {
         ${sortedSections.map(section => this.renderSection(section)).join('')}
 
         <div class="footer">
-          ${customization.footerText || template.footerText || `Generated on ${new Date().toLocaleDateString()} by ${template.client || 'Emineon ATS'}`}
+          ${customization.footerText || template.footerText || `Generated on ${new Date().toLocaleDateString()} by ${template.client || 'Emineon'}`}
         </div>
       </body>
       </html>

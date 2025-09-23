@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -29,8 +29,8 @@ interface JobDescription {
 interface JobDescriptionStepProps {
   jobDescription: JobDescription;
   onJobDescriptionUpdate: (jobDescription: JobDescription) => void;
-  jobInputMethod: 'text' | 'file' | 'voice';
-  onJobInputMethodChange: (method: 'text' | 'file' | 'voice') => void;
+  jobInputMethod: 'existing' | 'text' | 'file' | 'voice';
+  onJobInputMethodChange: (method: 'existing' | 'text' | 'file' | 'voice') => void;
   isRecording: boolean;
   onStartRecording: () => void;
   onStopRecording: () => void;
@@ -71,13 +71,45 @@ export function JobDescriptionStep({
   // Hidden file input (same pattern as CV upload)
   const jobFileInputRef = useRef<HTMLInputElement>(null);
 
+  // Existing jobs state
+  const [jobs, setJobs] = useState<any[]>([]);
+  const [jobsLoading, setJobsLoading] = useState(false);
+  const [jobSearch, setJobSearch] = useState('');
+
+  useEffect(() => {
+    if (jobInputMethod === 'existing') {
+      const controller = new AbortController();
+      const load = async () => {
+        setJobsLoading(true);
+        try {
+          const params = new URLSearchParams();
+          params.set('limit', '25');
+          if (jobSearch.trim()) params.set('search', jobSearch.trim());
+          const res = await fetch(`/api/jobs?${params.toString()}`, { signal: controller.signal });
+          if (res.ok) {
+            const data = await res.json();
+            setJobs(data.jobs || []);
+          }
+        } catch (e) {
+          // ignore abort or network errors here
+        } finally {
+          setJobsLoading(false);
+        }
+      };
+      load();
+      return () => controller.abort();
+    }
+  }, [jobInputMethod, jobSearch]);
+
   // Job description file dropzone
   const { getRootProps: getJobRootProps, getInputProps: getJobInputProps, isDragActive: isJobDragActive, isDragReject: isJobDragReject } = useDropzone({
     noClick: true,
     accept: {
       'application/pdf': ['.pdf'],
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
-      'text/plain': ['.txt']
+      'text/plain': ['.txt'],
+      'text/markdown': ['.md'],
+      'text/html': ['.html']
     },
     maxSize: 25 * 1024 * 1024, // 25MB
     onDrop: (acceptedFiles) => {
@@ -113,7 +145,7 @@ export function JobDescriptionStep({
   return (
     <div className="h-full overflow-y-auto">
       <div className="p-8">
-        <div className="max-w-2xl mx-auto space-y-6">
+        <div className="max-w-2xl mx-auto space-y-6 bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
           <div className="text-center">
             <h3 className="text-lg font-semibold text-gray-900 mb-2">Job Description & Manager Details</h3>
             <p className="text-gray-600">Add job requirements and manager contact information</p>
@@ -123,6 +155,14 @@ export function JobDescriptionStep({
           <div>
             <h4 className="text-md font-semibold text-gray-900 mb-4">Add Job Description</h4>
             <div className="flex gap-2 justify-center mb-4">
+              <Button
+                onClick={() => onJobInputMethodChange('existing')}
+                variant={jobInputMethod === 'existing' ? 'primary' : 'outline'}
+                className="flex-1 max-w-[150px]"
+              >
+                <FileText className="h-4 w-4 mr-2" />
+                Existing Job
+              </Button>
               <Button
                 onClick={() => onJobInputMethodChange('text')}
                 variant={jobInputMethod === 'text' ? 'primary' : 'outline'}
@@ -163,6 +203,55 @@ export function JobDescriptionStep({
                 />
               </div>
             )}
+
+            {/* Existing Job Selection */}
+            {jobInputMethod === 'existing' && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Select Existing Job
+                </label>
+                <input
+                  type="text"
+                  value={jobSearch}
+                  onChange={(e) => setJobSearch(e.target.value)}
+                  placeholder="Search by title, description, location..."
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3"
+                />
+                <div className="max-h-72 overflow-y-auto border rounded-md divide-y">
+                  {jobsLoading ? (
+                    <div className="p-4 text-sm text-gray-600">Loading jobs...</div>
+                  ) : jobs.length === 0 ? (
+                    <div className="p-4 text-sm text-gray-600">No jobs found.</div>
+                  ) : (
+                    jobs.map((job) => (
+                      <button
+                        key={job.id}
+                        type="button"
+                        className="w-full text-left p-3 hover:bg-gray-50"
+                        onClick={() => {
+                          onJobDescriptionUpdate({
+                            text: job.description || '',
+                            requirements: job.requirements || [],
+                            skills: [],
+                            responsibilities: Array.isArray(job.responsibilities) ? job.responsibilities.join('\n') : (job.responsibilities || ''),
+                            title: job.title || '',
+                            company: job.client?.name || ''
+                          });
+                        }}
+                      >
+                        <div className="font-medium text-gray-900">{job.title}</div>
+                        <div className="text-xs text-gray-500">
+                          {job.client?.name ? `${job.client.name} • ` : ''}{job.location}
+                        </div>
+                        {job.description && (
+                          <div className="text-xs text-gray-600 line-clamp-2 mt-1">{job.description}</div>
+                        )}
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
             
             {/* File Upload with Drag & Drop */}
             {jobInputMethod === 'file' && (
@@ -192,14 +281,14 @@ export function JobDescriptionStep({
                     }
                   </p>
                   <p className="text-xs text-gray-500 mb-3">
-                    Supports PDF, DOCX, TXT (max 25MB)
+                    Supports PDF, DOCX, TXT, MD, HTML (max 25MB)
                   </p>
                   {/* Hidden input mirroring CV upload behavior */}
                   <input
                     ref={jobFileInputRef}
                     type="file"
                     multiple
-                    accept=".pdf,.docx,.txt"
+                    accept=".pdf,.docx,.txt,.md,.html"
                     className="hidden"
                     onChange={onJobFileSelect}
                   />
@@ -295,13 +384,15 @@ export function JobDescriptionStep({
               </div>
               
                              {jobDescription.title && (
-                 <div className="mb-2">
-                   <Badge variant="default">{jobDescription.title}</Badge>
-                   {jobDescription.company && (
-                     <Badge variant="secondary" className="ml-2">{jobDescription.company}</Badge>
-                   )}
-                 </div>
-               )}
+                <div className="mb-2">
+                  <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-blue-600 text-white">
+                    {jobDescription.title}
+                  </span>
+                  {jobDescription.company && (
+                    <Badge variant="secondary" className="ml-2">{jobDescription.company}</Badge>
+                  )}
+                </div>
+              )}
               
               <div className={`${isJobDescriptionExpanded ? '' : 'line-clamp-3'}`}>
                 <p className="text-sm text-gray-600">{jobDescription.text}</p>

@@ -1,38 +1,38 @@
-# 🏢 Emineon ATS - Applicant Tracking System
+# Emineon OS (formerly Emineon ATS)
 
-A modern, AI-powered Applicant Tracking System built with Next.js, featuring enhanced candidate management, CV parsing, and intelligent job matching.
+A focused Consulting OS that unifies candidate intelligence, delivery operations, and client collaboration in one product. Built on Next.js with a strong emphasis on data quality, speed, and pragmatic AI.
 
-## ✨ Features
+## What this is
 
-### 🎯 **Enhanced Candidate Management**
-- **40+ Comprehensive Fields**: Complete candidate profiles with personal info, contact details, education, experience, skills, and more
-- **CV Upload & Parsing**: Drag & drop CV upload with AI-powered data extraction
-- **LinkedIn Integration**: Parse LinkedIn profiles automatically
-- **Skills Assessment**: Track technical and soft skills with proficiency levels
-- **Document Management**: Upload and manage resumes, cover letters, portfolios
+- A single system for consulting workflows: intake, profiles, matching, delivery, feedback, and reporting
+- Opinionated design: fast to use, minimal clicks, readable UI, consistent components
+- Extensible: clean boundaries, API-first, simple deployment
 
-### 🤖 **AI-Powered Features**
-- **CV Parsing**: Extract candidate information from uploaded CVs
-- **Job Description Generation**: AI-generated job descriptions
-- **Candidate Matching**: Intelligent candidate-job matching algorithms
-- **Email Templates**: AI-assisted recruitment email generation
+## Core capabilities
 
-### 🔐 **Authentication & Security**
-- **Clerk Integration**: Secure authentication with multi-provider support
-- **Protected Routes**: API and page-level authentication
-- **User Management**: Role-based access control
+- Candidate intelligence: parsing, profiling, skills taxonomy, language and mobility, documents
+- Delivery operations: notes and timeline, communications, assignments to jobs, competence files, document preview
+- Matching and search: structured profiles, filters, and planned semantic search
+- Admin and controls: authentication, roles, environments, configuration via environment variables
 
-### 📊 **Database & Performance**
-- **Railway PostgreSQL**: Cloud-hosted database
-- **Prisma ORM**: Type-safe database operations
-- **Prisma Accelerate**: Connection pooling and query optimization
+## Features (current)
 
-## 🚀 Quick Start
+- Candidate profiles with 80+ user-facing fields grouped by category
+- CV and LinkedIn parsing (server endpoint + client orchestrator)
+- Multi-step create/edit modal with inline editing in modal and drawer
+- Documents: upload, original CV preview, competence file preview
+- Communications: email, LinkedIn, WhatsApp quick actions
+- Assign to job, create competence file, timelines, notes
+- Solid, accessible UI components with Tailwind and lucide-react
+- PostgreSQL + Prisma; API routes on Next.js App Router
+- Authentication via Clerk (can be swapped)
+
+## Quick start
 
 ### Prerequisites
 - Node.js 18+ 
 - npm or yarn
-- Railway account (for database)
+- PostgreSQL instance (local or managed)
 - Clerk account (for authentication)
 - OpenAI API key (for AI features)
 
@@ -56,8 +56,9 @@ A modern, AI-powered Applicant Tracking System built with Next.js, featuring enh
    
    Update `.env` with your credentials:
    ```env
-   # Database - Railway PostgreSQL with Prisma Accelerate
-   DATABASE_URL="prisma+postgres://accelerate.prisma-data.net/?api_key=YOUR_PRISMA_ACCELERATE_KEY"
+   # Database - Standard PostgreSQL connection string
+   DATABASE_URL="postgresql://username:password@host:5432/database"
+   DIRECT_DATABASE_URL="postgresql://username:password@host:5432/database"
    
    # Clerk Authentication
    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="pk_test_..."
@@ -70,6 +71,7 @@ A modern, AI-powered Applicant Tracking System built with Next.js, featuring enh
 
 4. **Database Setup**
    ```bash
+   npx prisma generate
    npx prisma db push
    npx prisma db seed
    ```
@@ -79,18 +81,18 @@ A modern, AI-powered Applicant Tracking System built with Next.js, featuring enh
    npm run dev
    ```
 
-## 🏗️ Architecture
+## Architecture
 
-### Tech Stack
+### Tech stack
 - **Frontend**: Next.js 14, React, TailwindCSS
 - **Backend**: Next.js API Routes
-- **Database**: PostgreSQL (Railway) + Prisma
+- **Database**: PostgreSQL + Prisma
 - **Authentication**: Clerk
 - **AI**: OpenAI GPT
 - **UI Components**: Radix UI, Lucide Icons
 - **Form Management**: React Hook Form + Zod
 
-### Project Structure
+### Project structure
 ```
 ├── src/
 │   ├── app/                    # Next.js App Router
@@ -105,9 +107,9 @@ A modern, AI-powered Applicant Tracking System built with Next.js, featuring enh
 └── public/                   # Static assets
 ```
 
-## 🌐 Deployment
+## Deployment
 
-### Vercel Deployment (Recommended)
+### Vercel deployment (recommended)
 
 1. **Push to GitHub**
    ```bash
@@ -124,13 +126,14 @@ A modern, AI-powered Applicant Tracking System built with Next.js, featuring enh
 3. **Environment Variables for Vercel**
    ```
    DATABASE_URL
+   DIRECT_DATABASE_URL
    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
    CLERK_SECRET_KEY
    CLERK_JWT_KEY
    OPENAI_API_KEY
    ```
 
-### Manual Deployment
+### Manual deployment
 
 1. **Build Production**
    ```bash
@@ -150,7 +153,7 @@ A modern, AI-powered Applicant Tracking System built with Next.js, featuring enh
    CMD ["npm", "start"]
    ```
 
-## 📝 API Endpoints
+## API endpoints
 
 ### Candidates
 - `GET /api/candidates` - List all candidates
@@ -171,7 +174,7 @@ A modern, AI-powered Applicant Tracking System built with Next.js, featuring enh
 - `POST /api/jobs` - Create new job
 - `GET /api/public/jobs.json` - Public job listings
 
-## 🧪 Testing
+## Testing
 
 ```bash
 # Run development server
@@ -189,9 +192,9 @@ npx prisma db push
 npx prisma generate
 ```
 
-## 🔧 Configuration
+## Configuration
 
-### Database Schema
+### Database schema
 The application uses a comprehensive candidate schema with 40+ fields organized into:
 - Personal Information
 - Contact Details
@@ -201,13 +204,13 @@ The application uses a comprehensive candidate schema with 40+ fields organized 
 - Preferences & Availability
 - Documents & References
 
-### Authentication Flow
+### Authentication flow
 1. Users land on protected routes
 2. Clerk middleware redirects to sign-in
 3. After authentication, users access the dashboard
 4. API routes are protected with Clerk authentication
 
-## 🚨 Troubleshooting
+## Troubleshooting
 
 ### Common Issues
 
@@ -221,7 +224,7 @@ The application uses a comprehensive candidate schema with 40+ fields organized 
    ```
    Can't reach database server
    ```
-   **Solution**: Verify `DATABASE_URL` and Railway database status
+   **Solution**: Verify `DATABASE_URL` and PostgreSQL server status
 
 3. **Build Warnings**
    ```
@@ -229,21 +232,39 @@ The application uses a comprehensive candidate schema with 40+ fields organized 
    ```
    **Solution**: These are warnings from dependencies and don't affect functionality
 
-## 📄 License
+## Roadmap
+
+The detailed roadmap with milestones for the next three years is maintained in `docs/ROADMAP.md`.
+
+High level
+
+- Year 1: foundation and data quality; consulting workflows end to end
+- Year 2: scale and automation; integrations; advanced matching
+- Year 3: ecosystem; marketplace; analytics and benchmarks
+
+## Financial plan
+
+A practical, realistic financial plan with assumptions, cost model, and revenue projections is in `docs/FINANCIAL_PLAN.md`.
+
+## Business development
+
+Our go-to-market and growth plan is in `docs/BUSINESS_DEVELOPMENT.md`. It aligns targets and cadence with the roadmap and financial plan.
+
+## License
 
 MIT License - see LICENSE file for details
 
-## 🤝 Contributing
+## Contributing
 
 1. Fork the repository
 2. Create a feature branch
 3. Make your changes
 4. Submit a pull request
 
-## 📞 Support
+## Support
 
 For issues and questions, please create an issue in the repository or contact the development team.
 
 ---
 
-**Built with ❤️ by the Emineon Team** 
+Built by the Emineon team

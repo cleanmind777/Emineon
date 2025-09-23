@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { useAuth } from '@clerk/nextjs';
 import { useRouter } from 'next/navigation';
-import { X, Upload, FileText, Linkedin, User, Brain, CheckCircle, UserPlus, Loader2, Paperclip, Mic, MicOff, Eye, EyeOff, Plus, Trash2, Tag, Briefcase, Users, Star, Save, AlertCircle } from 'lucide-react';
+import { X, Upload, FileText, Linkedin, User, Brain, CheckCircle, UserPlus, Loader2, Paperclip, Mic, MicOff, Eye, EyeOff, Plus, Trash2, Tag, Briefcase, Users, Star, Save, AlertCircle, Building, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
 interface Job {
@@ -43,77 +43,232 @@ interface CreateCandidateModalProps {
 type Step = 'intake' | 'parsing' | 'review' | 'assign';
 
 interface ParsedCandidate {
+  // Basic Information
   firstName: string;
   lastName: string;
   email: string;
   phone: string;
+  address?: string;
+  dateOfBirth?: string;
+  nationality?: string;
+  gender?: string;
+  timezone?: string;
+  
+  // Professional Profile
   currentTitle: string;
+  professionalHeadline?: string;
+  currentCompany?: string;
   currentLocation: string;
   summary: string;
   experienceYears: number;
+  seniorityLevel: string;
+  
+  // Skills & Expertise (6 categories)
   technicalSkills: string[];
   softSkills: string[];
-  spokenLanguages: string[];
-  linkedinUrl?: string;
-  githubUrl?: string;
-  portfolioUrl?: string;
-  seniorityLevel: string;
-  primaryIndustry: string;
-  availability: string;
-  expectedSalary: string;
-  remotePreference: string;
-  // Additional fields from Prisma schema
-  professionalHeadline?: string;
-  nationality?: string;
-  timezone?: string;
-  workPermitType?: string;
-  availableFrom?: string;
-  graduationYear?: number;
-  educationLevel?: string;
-  functionalDomain?: string;
-  preferredContractType?: string;
-  relocationWillingness?: boolean;
-  freelancer?: boolean;
   programmingLanguages: string[];
   frameworks: string[];
   toolsAndPlatforms: string[];
   methodologies: string[];
-  certifications: string[];
-  degrees: string[];
+  
+  // Extended skill categories
+  databases?: string[];
+  cloudPlatforms?: string[];
+  devOpsTools?: string[];
+  testingTools?: string[];
+  dataEngineeringTools?: string[];
+  mlFrameworks?: string[];
+  analyticsTools?: string[];
+  mobileTechnologies?: string[];
+  webTechnologies?: string[];
+  securityTools?: string[];
+  monitoringTools?: string[];
+  messagingSystems?: string[];
+  cmsPlatforms?: string[];
+  crmErp?: string[];
+  
+  // Education
+  educationLevel?: string;
   universities: string[];
+  degrees: string[];
+  graduationYear?: number;
+  certifications: string[];
+  education: Array<{
+    degree: string;
+    university: string;
+    year: string;
+    gpa?: string;
+  }>;
+  
+  // Work Preferences
+  expectedSalary: string;
+  preferredContractType?: string;
+  freelancer?: boolean;
+  remotePreference: string;
+  relocationWillingness?: boolean;
+  mobilityCountries?: string[];
+  mobilityCities?: string[];
+  workPermitType?: string;
+  availableFrom?: string;
+  noticePeriod?: string;
+  availability: string;
+  
+  // Industry & Experience
+  primaryIndustry: string;
+  functionalDomain?: string;
   notableProjects: string[];
+  
+  // Online Presence
+  linkedinUrl?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  personalWebsite?: string;
+  videoUrl?: string;
+  
+  // Languages
+  spokenLanguages: string[];
+  nativeLanguage?: string;
+  
+  // Work History
   workExperience: Array<{
     title: string;
     company: string;
     duration: string;
     description: string;
+    achievements?: string;
+    technologies?: string;
   }>;
-  education: Array<{
-    degree: string;
-    university: string;
-    year: string;
+  
+  // Additional Information
+  publications?: string[];
+  awards?: string[];
+  references?: Array<{
+    name: string;
+    title?: string;
+    company?: string;
+    email?: string;
+    phone?: string;
   }>;
+  hobbies?: string[];
+  volunteerWork?: string[];
+  projects?: any[];
 }
 
 interface ParsedData {
-  fullName?: string;
+  // Basic Information
+  firstName?: string;
+  lastName?: string;
   email?: string;
   phone?: string;
+  address?: string;
+  dateOfBirth?: string;
+  nationality?: string;
+  gender?: string;
+  timezone?: string;
+  
+  // Professional Profile
   currentTitle?: string;
-  location?: string;
+  professionalHeadline?: string;
+  currentCompany?: string;
+  currentLocation?: string;
   summary?: string;
-  yearsOfExperience?: number;
-  skills?: string[];
-  languages?: string[];
+  experienceYears?: number;
+  seniorityLevel?: string;
+  
+  // Skills (6 categories)
+  technicalSkills?: string[];
+  softSkills?: string[];
+  programmingLanguages?: string[];
+  frameworks?: string[];
+  toolsAndPlatforms?: string[];
+  methodologies?: string[];
+  
+  // Education
+  educationLevel?: string;
+  universities?: string[];
+  degrees?: string[];
+  graduationYear?: number;
+  education?: Array<{
+    degree: string;
+    institution: string;
+    year?: number;
+    gpa?: string;
+  }>;
   certifications?: string[];
-  education?: string[];
-  experience?: Array<{
-    title?: string;
-    company?: string;
+  
+  // Work Preferences
+  expectedSalary?: string;
+  preferredContractType?: string;
+  freelancer?: boolean;
+  remotePreference?: string;
+  relocationWillingness?: boolean;
+  mobilityCountries?: string[];
+  mobilityCities?: string[];
+  workPermitType?: string;
+  availableFrom?: string;
+  noticePeriod?: string;
+  
+  // Industry & Experience
+  primaryIndustry?: string;
+  functionalDomain?: string;
+  
+  // Online Presence
+  linkedinUrl?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  personalWebsite?: string;
+  videoUrl?: string;
+  
+  // Languages
+  languages?: string[];
+  nativeLanguage?: string;
+  
+  // Work History
+  workHistory?: Array<{
+    title: string;
+    company: string;
     startDate?: string;
     endDate?: string;
-    responsibilities?: string;
+    description?: string;
+    achievements?: string[];
+    technologies?: string[];
   }>;
+  
+  // Projects
+  projects?: Array<{
+    name: string;
+    description?: string;
+    role?: string;
+    technologies?: string[];
+    link?: string;
+  }>;
+  
+  // Additional fields
+  databases?: string[];
+  cloudPlatforms?: string[];
+  devOpsTools?: string[];
+  testingTools?: string[];
+  dataEngineeringTools?: string[];
+  mlFrameworks?: string[];
+  analyticsTools?: string[];
+  mobileTechnologies?: string[];
+  webTechnologies?: string[];
+  securityTools?: string[];
+  monitoringTools?: string[];
+  messagingSystems?: string[];
+  cmsPlatforms?: string[];
+  crmErp?: string[];
+  publications?: string[];
+  awards?: string[];
+  references?: Array<{
+    name: string;
+    title?: string;
+    company?: string;
+    email?: string;
+    phone?: string;
+  }>;
+  hobbies?: string[];
+  volunteerWork?: string[];
 }
 
 export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated, onViewCandidate, onRefreshCandidates }: CreateCandidateModalProps) {
@@ -123,9 +278,15 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
   const [inputMethod, setInputMethod] = useState<'upload' | 'linkedin' | 'manual' | null>(null);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [linkedinUrl, setLinkedinUrl] = useState('');
+  // Stage to assign when dropped from Kanban
+  const [assignStageId, setAssignStageId] = useState<string | null>(null);
+  // Auto-parse coordination for drag/drop from kanban
+  const [autoParseRequested, setAutoParseRequested] = useState(false);
   const [manualInput, setManualInput] = useState('');
   const [isRecording, setIsRecording] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
+  const [showMinimizeHint, setShowMinimizeHint] = useState(false);
   const [parsedCandidate, setParsedCandidate] = useState<ParsedCandidate | null>(null);
   const [selectedJobs, setSelectedJobs] = useState<string[]>([]);
   const [selectedTalentPools, setSelectedTalentPools] = useState<string[]>([]);
@@ -133,6 +294,139 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdCandidate, setCreatedCandidate] = useState<CreatedCandidate | null>(null);
+  // Address & mobility
+  const [address, setAddress] = useState('');
+  const [placePredictions, setPlacePredictions] = useState<any[]>([]);
+  const [placesLoading, setPlacesLoading] = useState(false);
+  const [placesSession, setPlacesSession] = useState<string>('');
+  const [mobilityCountries, setMobilityCountries] = useState<string[]>([]);
+  const [mobilityCities, setMobilityCities] = useState<string[]>([]);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const ensureSession = () => {
+    if (!placesSession) setPlacesSession(crypto.randomUUID());
+  };
+  // Glow the minimize button only while parsing
+  useEffect(() => {
+    if (isParsing) {
+      setShowMinimizeHint(true);
+      const t = setTimeout(() => setShowMinimizeHint(false), 2200);
+      try {
+        localStorage.setItem('ccPill', JSON.stringify({ active: true, status: 'extracting' }));
+      } catch {}
+      return () => clearTimeout(t);
+    } else {
+      // parsing finished -> mark ready, keep pill visible if minimized
+      try {
+        localStorage.setItem('ccPill', JSON.stringify({ active: true, status: 'ready' }));
+      } catch {}
+    }
+  }, [isParsing]);
+
+  const [dateOfBirth, setDateOfBirth] = useState<string>('');
+  const calcAge = (dob?: string) => {
+    if (!dob) return '';
+    const d = new Date(dob); const t = new Date();
+    let age = t.getFullYear() - d.getFullYear();
+    const m = t.getMonth() - d.getMonth();
+    if (m < 0 || (m === 0 && t.getDate() < d.getDate())) age--;
+    return `${age}`;
+  };
+  const industries = [
+    'Industrial Expertise','Banking','Insurance','Pharma & Biotech','Public Sector','Healthcare','Energy','Utilities','Telecommunications','Technology','Consumer Goods','Retail','Transportation','Logistics','Manufacturing','Automotive','Aerospace','Real Estate','Hospitality','Education','Media & Entertainment','Financial Services'
+  ] as const;
+  const practiceCatalog = [
+    'Analytics',
+    'Business Process Outsourcing (BPO)',
+    'Change Management',
+    'Cloud & Infrastructure',
+    'Corporate Finance',
+    'Customer & Marketing',
+    'Cybersecurity',
+    'Data & Analytics',
+    'Digital Transformation',
+    'Finance Transformation',
+    'Human Capital',
+    'Innovation & Design',
+    'IT Strategy',
+    'Mergers & Acquisitions (M&A)',
+    'Operations',
+    'Organization Design',
+    'Pricing & Revenue Management',
+    'Procurement',
+    'Product Management',
+    'Program/Project Management Office (PMO)',
+    'Risk & Compliance',
+    'Sales & Go-To-Market',
+    'Strategy',
+    'Supply Chain',
+    'Sustainability / ESG',
+    'Technology Consulting',
+    'Process Excellence (Lean / Six Sigma)'
+  ] as const;
+  const functionalSkillsCatalog = [
+    'Agile',
+    'Scrum',
+    'Kanban',
+    'SAFe',
+    'Waterfall',
+    'Project Management',
+    'Program Management',
+    'PMO',
+    'Business Analysis',
+    'Requirements Engineering',
+    'Stakeholder Management',
+    'Change Management',
+    'Organizational Change',
+    'Process Improvement',
+    'Lean',
+    'Six Sigma',
+    'Lean Six Sigma',
+    'ITIL',
+    'Service Management',
+    'Quality Assurance',
+    'Risk Management',
+    'Governance',
+    'Design Thinking',
+    'Customer Journey Mapping',
+    'Product Management',
+    'OKRs',
+    'KPIs'
+  ] as const;
+  const [selectedIndustry, setSelectedIndustry] = useState<string>('');
+  const [practiceAreas, setPracticeAreas] = useState<string[]>([]);
+  const [suggestedPools, setSuggestedPools] = useState<string[]>([]);
+  // Mobility dropdown states
+  const [countryQuery, setCountryQuery] = useState('');
+  const countries: Array<{ code: string; name: string }> = [
+    { code: 'CH', name: 'Switzerland' },
+    { code: 'DE', name: 'Germany' },
+    { code: 'FR', name: 'France' },
+    { code: 'IT', name: 'Italy' },
+    { code: 'ES', name: 'Spain' },
+    { code: 'GB', name: 'United Kingdom' },
+    { code: 'NL', name: 'Netherlands' },
+    { code: 'BE', name: 'Belgium' },
+    { code: 'AT', name: 'Austria' },
+    { code: 'IE', name: 'Ireland' },
+  ];
+  const [countrySuggestions, setCountrySuggestions] = useState<Array<{ code: string; name: string }>>([]);
+  const [selectedCountryCode, setSelectedCountryCode] = useState<string>('');
+  const [cityQuery, setCityQuery] = useState('');
+  const [citySuggestions, setCitySuggestions] = useState<any[]>([]);
+  // UI toggles
+  const [summaryExpanded, setSummaryExpanded] = useState(false);
+  const [showAssignJobs, setShowAssignJobs] = useState(false);
+  // Practice Areas section is always expanded
+  const [age, setAge] = useState<string>('');
+  const [practiceSearch, setPracticeSearch] = useState('');
+  const [showPracticeDropdown, setShowPracticeDropdown] = useState(false);
+  const [industrySearch, setIndustrySearch] = useState('');
+  const [showIndustryDropdown, setShowIndustryDropdown] = useState(false);
+  // Skills section collapsibles (default collapsed)
+  const [showSoftwareEngineering, setShowSoftwareEngineering] = useState(false);
+  const [showDataAI, setShowDataAI] = useState(false);
+  const [showPlatformsTools, setShowPlatformsTools] = useState(false);
+  const [showFunctionalSkills, setShowFunctionalSkills] = useState(false);
   
   // Real data states
   const [availableJobs, setAvailableJobs] = useState<Job[]>([]);
@@ -144,8 +438,25 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
   const [tagInput, setTagInput] = useState('');
   const [showTagSuggestions, setShowTagSuggestions] = useState(false);
   const [availableTags, setAvailableTags] = useState<string[]>([]);
+  // Dropdown visibility
+  const [showCountryDropdown, setShowCountryDropdown] = useState(false);
+  const [showCityDropdown, setShowCityDropdown] = useState(false);
+  // Structured address fields
+  const [addressStreet, setAddressStreet] = useState('');
+  const [addressCity, setAddressCity] = useState('');
+  const [addressPostalCode, setAddressPostalCode] = useState('');
+  const [addressCountry, setAddressCountry] = useState('');
+  const [addressCountryCode, setAddressCountryCode] = useState('');
+  const [addressCountryQuery, setAddressCountryQuery] = useState('');
+  const [addressCountrySuggestions, setAddressCountrySuggestions] = useState<Array<{ code: string; name: string }>>([]);
+  const [showAddressCountryDropdown, setShowAddressCountryDropdown] = useState(false);
+  const [addressCityQuery, setAddressCityQuery] = useState('');
+  const [addressCitySuggestions, setAddressCitySuggestions] = useState<any[]>([]);
+  const [showAddressCityDropdown, setShowAddressCityDropdown] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const industryBoxRef = useRef<HTMLDivElement>(null);
+  const practiceBoxRef = useRef<HTMLDivElement>(null);
 
   // Fetch real jobs and talent pools when modal opens
   useEffect(() => {
@@ -165,6 +476,24 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
       }
     }
   }, [jobId, availableJobs, selectedJobs]);
+
+  // Close industry/practice dropdowns on outside click
+  useEffect(() => {
+    const handleDocClick = (e: MouseEvent) => {
+      if (showIndustryDropdown) {
+        if (industryBoxRef.current && !industryBoxRef.current.contains(e.target as Node)) {
+          setShowIndustryDropdown(false);
+        }
+      }
+      if (showPracticeDropdown) {
+        if (practiceBoxRef.current && !practiceBoxRef.current.contains(e.target as Node)) {
+          setShowPracticeDropdown(false);
+        }
+      }
+    };
+    document.addEventListener('mousedown', handleDocClick);
+    return () => document.removeEventListener('mousedown', handleDocClick);
+  }, [showIndustryDropdown, showPracticeDropdown]);
 
   const fetchJobs = async () => {
     setLoadingJobs(true);
@@ -234,70 +563,9 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
     }
   };
 
-  const quickStartTemplates = [
-    {
-      role: 'Software Engineer',
-      preview: 'Full-stack developer with React, Node.js, and cloud experience.',
-      text: `Experienced Software Engineer with 6+ years in full-stack development. Proficient in React, Node.js, and AWS. Strong background in building scalable web applications, collaborating in agile teams, and delivering high-quality code. Passionate about learning new technologies and mentoring junior developers.`
-    },
-    {
-      role: 'Product Manager',
-      preview: 'Leads cross-functional teams to deliver product vision.',
-      text: `Results-driven Product Manager with a proven track record in SaaS and fintech. Skilled at defining product strategy, gathering requirements, and leading cross-functional teams from ideation to launch. Adept at stakeholder management and data-driven decision making.`
-    },
-    {
-      role: 'UX Designer',
-      preview: 'Designs intuitive, user-centered digital experiences.',
-      text: `Creative UX Designer with 5+ years of experience designing web and mobile interfaces. Expert in user research, wireframing, prototyping, and usability testing. Strong portfolio of projects improving user satisfaction and engagement.`
-    },
-    {
-      role: 'Data Scientist',
-      preview: 'Builds predictive models and data-driven insights.',
-      text: `Analytical Data Scientist with expertise in Python, machine learning, and data visualization. Experienced in building predictive models, analyzing large datasets, and communicating actionable insights to business stakeholders.`
-    },
-    {
-      role: 'DevOps Engineer',
-      preview: 'Automates CI/CD and cloud infrastructure.',
-      text: `DevOps Engineer with hands-on experience in AWS, Docker, Kubernetes, and CI/CD pipelines. Skilled at automating deployments, monitoring systems, and ensuring high availability for mission-critical applications.`
-    },
-    {
-      role: 'Business Analyst',
-      preview: 'Bridges business needs and technical solutions.',
-      text: `Business Analyst with strong analytical and communication skills. Experienced in requirements gathering, process mapping, and delivering actionable recommendations to improve business performance.`
-    },
-    {
-      role: 'Project Manager',
-      preview: 'Delivers projects on time and within budget.',
-      text: `Certified Project Manager (PMP) with 8+ years leading cross-functional teams in IT and consulting. Adept at project planning, risk management, and stakeholder communication. Consistently delivers projects on time and within budget.`
-    },
-    {
-      role: 'Sales Representative',
-      preview: 'Drives revenue growth and client relationships.',
-      text: `Dynamic Sales Representative with a strong record of exceeding targets in B2B environments. Skilled in lead generation, client relationship management, and closing deals. Excellent communication and negotiation abilities.`
-    },
-    {
-      role: 'Accountant',
-      preview: 'Manages financial records and reporting.',
-      text: `Detail-oriented Accountant with expertise in financial reporting, budgeting, and compliance. Proficient in SAP and QuickBooks. Strong analytical skills and a commitment to accuracy and integrity.`
-    },
-    {
-      role: 'Graphic Designer',
-      preview: 'Creates compelling visual content and branding.',
-      text: `Innovative Graphic Designer with 4+ years of experience in branding, digital, and print design. Proficient in Adobe Creative Suite. Strong portfolio of work for startups and established brands.`
-    },
-    {
-      role: 'Marketing Specialist',
-      preview: 'Executes campaigns and grows brand awareness.',
-      text: `Marketing Specialist with a focus on digital marketing, content creation, and campaign analytics. Experienced in SEO, SEM, and social media strategy. Proven ability to increase brand engagement and lead generation.`
-    },
-    {
-      role: 'HR Manager',
-      preview: 'Leads talent acquisition and employee engagement.',
-      text: `HR Manager with 7+ years in talent acquisition, employee relations, and HR policy development. Skilled at building positive workplace cultures and supporting organizational growth.`
-    }
-  ];
+  // Quick Start Templates removed per UX request
 
-  if (!open) return null;
+  // Moved early return below all hooks to avoid changing hooks order
 
   const handleClose = () => {
     // Reset all state
@@ -393,21 +661,25 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
       let parsedData: ParsedData | null = null;
       
       if (inputMethod === 'upload' && uploadedFile) {
-        // Parse uploaded file
+        // Read file content for parsing
+        const fileContent = await uploadedFile.text();
+        
+        // Use the CV parser API endpoint directly
         const formData = new FormData();
         formData.append('file', uploadedFile);
-        
-        const response = await fetch('/api/competence-files/parse-resume', {
+        const token = await getToken();
+        const response = await fetch('/api/candidates/parse-cv', {
           method: 'POST',
+          headers: token ? { 'Authorization': `Bearer ${token}` } : undefined,
           body: formData,
         });
-        
         if (!response.ok) {
-          throw new Error('Failed to parse uploaded file');
+          const errText = await response.text().catch(()=> '');
+          throw new Error(errText || 'Failed to parse uploaded file');
         }
-        
         const result = await response.json();
-        if (result.success) {
+        if (result.success && result.data) {
+          // The upload-cv endpoint returns a full candidate object, extract the parsed fields
           parsedData = result.data;
         } else {
           throw new Error(result.message || 'Failed to parse file');
@@ -463,73 +735,173 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
       }
 
       if (parsedData) {
-        // Map the parsed data to our candidate structure
+        // Sanitizers to clean parsing artifacts like '***'
+        const sanitizeText = (s?: string) => (s || '').replace(/\*\*\*+/g, '').replace(/\s{2,}/g, ' ').trim();
+        const sanitizeArray = (arr?: string[]) => (arr || [])
+          .map(sanitizeText)
+          .filter(v => v && v !== '-' && v !== '—' && v !== '–');
+        
+        // Map the parsed data to our candidate structure with ALL fields
         const mappedCandidate: ParsedCandidate = {
-          // Split fullName into first and last name
-          firstName: parsedData.fullName?.split(' ')[0] || '',
-          lastName: parsedData.fullName?.split(' ').slice(1).join(' ') || '',
-          email: parsedData.email || '',
-          phone: parsedData.phone || '',
-          currentTitle: parsedData.currentTitle || '',
-          currentLocation: parsedData.location || '',
-          summary: parsedData.summary || '',
-          experienceYears: parsedData.yearsOfExperience || 0,
-          technicalSkills: parsedData.skills || [],
-          softSkills: [], // Will be filled from skills analysis
-          spokenLanguages: parsedData.languages || [],
-          linkedinUrl: linkedinUrl || '',
-          seniorityLevel: (parsedData.yearsOfExperience && parsedData.yearsOfExperience > 5) ? 'SENIOR' : 
-                         (parsedData.yearsOfExperience && parsedData.yearsOfExperience > 2) ? 'MID_LEVEL' : 'JUNIOR',
-          primaryIndustry: 'Technology', // Default - could be enhanced with AI classification
+          // Basic Information
+          firstName: sanitizeText(parsedData.firstName || ''),
+          lastName: sanitizeText(parsedData.lastName || ''),
+          email: sanitizeText(parsedData.email || ''),
+          phone: sanitizeText(parsedData.phone || ''),
+          address: sanitizeText(parsedData.address || ''),
+          dateOfBirth: sanitizeText(parsedData.dateOfBirth || ''),
+          nationality: sanitizeText(parsedData.nationality || ''),
+          gender: parsedData.gender || '',
+          timezone: parsedData.timezone || '',
+          
+          // Professional Profile
+          currentTitle: sanitizeText(parsedData.currentTitle || ''),
+          currentCompany: sanitizeText(parsedData.currentCompany || ''),
+          currentLocation: sanitizeText(parsedData.currentLocation || ''),
+          summary: sanitizeText(parsedData.summary || ''),
+          experienceYears: parsedData.experienceYears || 0,
+          
+          
+          // Skills - all 6 main categories plus additional ones
+          technicalSkills: sanitizeArray(parsedData.technicalSkills),
+          softSkills: sanitizeArray(parsedData.softSkills),
+          programmingLanguages: sanitizeArray(parsedData.programmingLanguages),
+          frameworks: sanitizeArray(parsedData.frameworks),
+          toolsAndPlatforms: sanitizeArray(parsedData.toolsAndPlatforms),
+          methodologies: sanitizeArray(parsedData.methodologies),
+          
+          
+          // Languages
+          spokenLanguages: sanitizeArray(parsedData.languages),
+          nativeLanguage: sanitizeText(parsedData.nativeLanguage || ''),
+          
+          // Online presence
+          linkedinUrl: sanitizeText(parsedData.linkedinUrl || linkedinUrl || ''),
+          githubUrl: sanitizeText(parsedData.githubUrl || ''),
+          portfolioUrl: sanitizeText(parsedData.portfolioUrl || ''),
+          personalWebsite: sanitizeText(parsedData.personalWebsite || ''),
+          videoUrl: sanitizeText(parsedData.videoUrl || ''),
+          
+          // Professional profile
+          seniorityLevel: parsedData.seniorityLevel || 
+                         ((parsedData.experienceYears || 0) > 10 ? 'LEAD' :
+                          (parsedData.experienceYears || 0) > 5 ? 'SENIOR' : 
+                          (parsedData.experienceYears || 0) > 2 ? 'MID_LEVEL' : 'JUNIOR'),
+          professionalHeadline: sanitizeText(parsedData.professionalHeadline || parsedData.currentTitle || ''),
+          
+          // Industry & domain
+          primaryIndustry: sanitizeText(parsedData.primaryIndustry || 'Technology'),
+          functionalDomain: sanitizeText(parsedData.functionalDomain || ''),
+          
+          // Work preferences
           availability: 'Available',
-          expectedSalary: '',
-          remotePreference: 'HYBRID',
-          // Additional fields matching Prisma schema
-          professionalHeadline: parsedData.currentTitle || '',
-          nationality: '',
-          timezone: '',
-          workPermitType: '',
-          availableFrom: '',
-          graduationYear: new Date().getFullYear(),
-          educationLevel: 'BACHELOR',
-          functionalDomain: '',
-          preferredContractType: 'PERMANENT',
-          relocationWillingness: false,
-          freelancer: false,
-          programmingLanguages: parsedData.skills?.filter((skill: string) => 
-            ['javascript', 'typescript', 'python', 'java', 'c#', 'php', 'ruby', 'go', 'rust', 'swift', 'kotlin'].includes(skill.toLowerCase())
+          expectedSalary: sanitizeText(parsedData.expectedSalary || ''),
+          remotePreference: parsedData.remotePreference || 'HYBRID',
+          preferredContractType: parsedData.preferredContractType || 'PERMANENT',
+          relocationWillingness: parsedData.relocationWillingness || false,
+          freelancer: parsedData.freelancer || false,
+          workPermitType: sanitizeText(parsedData.workPermitType || ''),
+          availableFrom: sanitizeText(parsedData.availableFrom || ''),
+          noticePeriod: sanitizeText(parsedData.noticePeriod || ''),
+          mobilityCountries: parsedData.mobilityCountries || [],
+          mobilityCities: parsedData.mobilityCities || [],
+          
+          
+          
+          // Education - use parsed educationLevel or determine from education array
+          educationLevel: parsedData.educationLevel || (() => {
+            if (!parsedData.education || parsedData.education.length === 0) return 'OTHER';
+            const degrees = parsedData.education.map(e => e.degree?.toLowerCase() || '');
+            if (degrees.some(d => d.includes('phd') || d.includes('doctorate'))) return 'PHD';
+            if (degrees.some(d => d.includes('master') || d.includes('mba'))) return 'MASTERS';
+            if (degrees.some(d => d.includes('bachelor') || d.includes('ba') || d.includes('bs'))) return 'BACHELORS';
+            if (degrees.some(d => d.includes('high school') || d.includes('secondary'))) return 'HIGH_SCHOOL';
+            return 'OTHER';
+          })(),
+          graduationYear: parsedData.graduationYear || 
+                         (parsedData.education && parsedData.education.length > 0 ? 
+                          parsedData.education[0].year : undefined) || 
+                         new Date().getFullYear(),
+          
+          // Arrays
+          certifications: sanitizeArray(parsedData.certifications),
+          degrees: parsedData.degrees || parsedData.education?.map(e => e.degree).filter(Boolean) || [],
+          universities: parsedData.universities || parsedData.education?.map(e => e.institution).filter(Boolean) || [],
+          notableProjects: parsedData.projects?.map(p => p.name) || [],
+          publications: sanitizeArray(parsedData.publications),
+          awards: parsedData.awards || [],
+          hobbies: sanitizeArray(parsedData.hobbies),
+          
+          // Work experience - enhanced with achievements and technologies
+          workExperience: (parsedData.workHistory || []).map((exp: any) => ({
+            title: sanitizeText(exp.title || ''),
+            company: sanitizeText(exp.company || ''),
+            duration: `${sanitizeText(exp.startDate || '')} - ${sanitizeText(exp.endDate || '')}`.trim(),
+            description: sanitizeText(exp.description || ''),
+            achievements: exp.achievements?.join('. ') || '',
+            technologies: exp.technologies?.join(', ') || ''
+          })),
+          
+          // Education array - enhanced with GPA
+          education: (parsedData.education || []).map((edu: any) => ({
+            degree: sanitizeText(edu.degree || ''),
+            university: sanitizeText(edu.institution || ''),
+            year: String(edu.year || new Date().getFullYear()),
+            gpa: edu.gpa || ''
+          })),
+          
+          // Projects - complete structure
+          projects: parsedData.projects || [],
+          
+          // References
+          references: parsedData.references || [],
+          
+          // Volunteer work
+          volunteerWork: parsedData.volunteerWork || [],
+          
+          // Extended skill categories (fallback to intelligent filtering if not parsed)
+          databases: parsedData.databases || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['postgresql','mysql','mariadb','sql server','oracle','mongodb','redis','elasticsearch','dynamodb','sqlite','cassandra','neo4j'].includes(s.toLowerCase())
           ) || [],
-          frameworks: parsedData.skills?.filter((skill: string) => 
-            ['react', 'angular', 'vue', 'spring', 'django', 'express', 'laravel', 'rails'].includes(skill.toLowerCase())
+          cloudPlatforms: parsedData.cloudPlatforms || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['aws','amazon web services','azure','gcp','google cloud','oracle cloud','alibaba cloud','cloudflare','digitalocean','linode'].includes(s.toLowerCase())
           ) || [],
-          toolsAndPlatforms: parsedData.skills?.filter((skill: string) => 
-            ['aws', 'azure', 'gcp', 'docker', 'kubernetes', 'jenkins', 'git'].includes(skill.toLowerCase())
+          devOpsTools: parsedData.devOpsTools || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['docker','kubernetes','terraform','ansible','puppet','chef','helm','argo cd','flux','jenkins','github actions','gitlab ci','circleci','travis ci'].includes(s.toLowerCase())
           ) || [],
-          methodologies: parsedData.skills?.filter((skill: string) => 
-            ['agile', 'scrum', 'devops', 'tdd', 'ci/cd'].includes(skill.toLowerCase())
+          testingTools: parsedData.testingTools || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['jest','mocha','jasmine','cypress','playwright','selenium','junit','pytest','karma','enzyme','vitest','testng','cucumber'].includes(s.toLowerCase())
           ) || [],
-          certifications: parsedData.certifications || [],
-          degrees: parsedData.education || [],
-          universities: parsedData.education?.map((edu: string) => {
-            // Extract university name from education string
-            const parts = edu.split(' - ');
-            return parts.length > 1 ? parts[1] : edu;
-          }) || [],
-          notableProjects: [],
-          workExperience: parsedData.experience?.map((exp: any) => ({
-            title: exp.title || '',
-            company: exp.company || '',
-            duration: `${exp.startDate} - ${exp.endDate}`,
-            description: exp.responsibilities || ''
-          })) || [],
-          education: parsedData.education?.map((edu: string) => {
-            const parts = edu.split(' - ');
-            return {
-              degree: parts[0] || edu,
-              university: parts[1] || '',
-              year: new Date().getFullYear().toString()
-            };
-          }) || []
+          dataEngineeringTools: parsedData.dataEngineeringTools || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['apache spark','hadoop','kafka','airflow','dbt','snowflake','redshift','bigquery','databricks','flink','storm','nifi'].includes(s.toLowerCase())
+          ) || [],
+          mlFrameworks: parsedData.mlFrameworks || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['tensorflow','pytorch','scikit-learn','xgboost','lightgbm','keras','mlflow','hugging face','opencv','spacy','nltk'].includes(s.toLowerCase())
+          ) || [],
+          analyticsTools: parsedData.analyticsTools || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['tableau','power bi','looker','google analytics','mixpanel','amplitude','segment','heap','datadog'].includes(s.toLowerCase())
+          ) || [],
+          mobileTechnologies: parsedData.mobileTechnologies || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['react native','flutter','swift','kotlin','android','ios','xamarin','capacitor','cordova','ionic'].includes(s.toLowerCase())
+          ) || [],
+          webTechnologies: parsedData.webTechnologies || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['next.js','nuxt','svelte','astro','webpack','vite','rollup','tailwind','sass','less','graphql','rest','websocket'].includes(s.toLowerCase())
+          ) || [],
+          securityTools: parsedData.securityTools || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['owasp','burp suite','nessus','metasploit','sonarqube','snyk','veracode','checkmarx'].includes(s.toLowerCase())
+          ) || [],
+          monitoringTools: parsedData.monitoringTools || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['prometheus','grafana','datadog','new relic','elastic apm','splunk','cloudwatch','appdynamics','dynatrace'].includes(s.toLowerCase())
+          ) || [],
+          messagingSystems: parsedData.messagingSystems || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['kafka','rabbitmq','activemq','sqs','sns','pub/sub','mqtt','zeromq','nats'].includes(s.toLowerCase())
+          ) || [],
+          cmsPlatforms: parsedData.cmsPlatforms || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['wordpress','drupal','joomla','strapi','contentful','sanity','ghost','directus'].includes(s.toLowerCase())
+          ) || [],
+          crmErp: parsedData.crmErp || sanitizeArray(parsedData.technicalSkills)?.filter((s: string) => 
+            ['salesforce','hubspot','sap','oracle erp','netsuite','microsoft dynamics','zoho','pipedrive'].includes(s.toLowerCase())
+          ) || []
         };
 
         setParsedCandidate(mappedCandidate);
@@ -544,6 +916,228 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
     }
   };
 
+  // Google Places Autocomplete handlers
+  useEffect(() => {
+    const run = async () => {
+      if (!address || address.length < 3) { setPlacePredictions([]); return; }
+      ensureSession();
+      setPlacesLoading(true);
+      try {
+        const url = new URL('/api/places/autocomplete', location.origin);
+        url.searchParams.set('input', address);
+        if (placesSession) url.searchParams.set('sessiontoken', placesSession);
+        const res = await fetch(url.toString());
+        const js = await res.json();
+        setPlacePredictions(js.predictions || []);
+      } catch { setPlacePredictions([]); }
+      finally { setPlacesLoading(false); }
+    };
+    const t = setTimeout(run, 200);
+    return () => clearTimeout(t);
+  }, [address, placesSession]);
+
+  // Initialize address from parsed candidate when entering review
+  useEffect(() => {
+    if (currentStep === 'review') {
+      setAddress(parsedCandidate?.currentLocation || '');
+    }
+  }, [currentStep, parsedCandidate]);
+
+  // Initialize editable age from date of birth when available
+  useEffect(() => {
+    const computed = calcAge(dateOfBirth);
+    if (!age && computed) setAge(computed);
+  }, [dateOfBirth]);
+
+  // Attempt to resolve parsed address into structured fields on entering review
+  useEffect(() => {
+    const run = async () => {
+      if (currentStep !== 'review') return;
+      if (!parsedCandidate?.currentLocation) return;
+      if (addressStreet || addressCity || addressCountry) return;
+      try {
+        ensureSession();
+        const url = new URL('/api/places/autocomplete', location.origin);
+        url.searchParams.set('input', parsedCandidate.currentLocation);
+        if (placesSession) url.searchParams.set('sessiontoken', placesSession);
+        const res = await fetch(url.toString());
+        const js = await res.json();
+        const first = js.predictions?.[0];
+        if (first) await choosePlace(first);
+      } catch {}
+    };
+    run();
+  }, [currentStep]);
+
+  // Ensure scroll is at top when arriving on Assign & Save step
+  useEffect(() => {
+    if (currentStep === 'assign') {
+      try { contentRef.current?.scrollTo({ top: 0, behavior: 'auto' }); } catch {}
+    }
+  }, [currentStep]);
+
+  const choosePlace = async (prediction: any) => {
+    try {
+      ensureSession();
+      const url = new URL('/api/places/details', location.origin);
+      url.searchParams.set('place_id', prediction.place_id);
+      if (placesSession) url.searchParams.set('sessiontoken', placesSession);
+      const res = await fetch(url.toString());
+      const js = await res.json();
+      const result = js.result;
+      if (result?.formatted_address) setAddress(result.formatted_address);
+      // Extract city/country for defaults and structured fields
+      const comps: Array<{ long_name: string; types: string[]; short_name?: string }> = result?.address_components || [];
+      const city = comps.find(c => c.types.includes('locality'))?.long_name;
+      const countryComp = comps.find(c => c.types.includes('country'));
+      const country = countryComp?.long_name;
+      const countryCode = countryComp?.short_name || '';
+      const streetNumber = comps.find(c => c.types.includes('street_number'))?.long_name || '';
+      const route = comps.find(c => c.types.includes('route'))?.long_name || '';
+      const postal = comps.find(c => c.types.includes('postal_code'))?.long_name || '';
+      setAddressStreet([route, streetNumber].filter(Boolean).join(' '));
+      if (city) setAddressCity(city);
+      if (postal) setAddressPostalCode(postal);
+      if (country) setAddressCountry(country);
+      if (countryCode) setAddressCountryCode(countryCode);
+      if (country && !mobilityCountries.includes(country)) setMobilityCountries([...mobilityCountries, country]);
+      if (city && !mobilityCities.includes(city)) setMobilityCities([...mobilityCities, city]);
+      setPlacePredictions([]);
+    } catch {}
+  };
+
+  // Infer industry, practice areas and talent pool suggestions from parsed data
+  useEffect(() => {
+    if (!parsedCandidate) return;
+    if (!selectedIndustry) {
+      const tx = `${parsedCandidate.primaryIndustry} ${parsedCandidate.currentTitle} ${(parsedCandidate.technicalSkills||[]).join(' ')}`.toLowerCase();
+      if (tx.includes('bank')) setSelectedIndustry('Banking');
+      else if (tx.includes('insur')) setSelectedIndustry('Insurance');
+      else if (tx.includes('pharma')||tx.includes('biotech')) setSelectedIndustry('Pharma & Biotech');
+      else if (tx.includes('health')) setSelectedIndustry('Healthcare');
+      else if (tx.includes('energy')) setSelectedIndustry('Energy');
+      else if (tx.includes('manufactur')) setSelectedIndustry('Manufacturing');
+      else if (tx.includes('retail')) setSelectedIndustry('Retail');
+      else setSelectedIndustry(parsedCandidate.primaryIndustry || 'Technology');
+    }
+    const suggestions: string[] = [];
+    const text = `${parsedCandidate.currentTitle} ${parsedCandidate.summary} ${(parsedCandidate.methodologies||[]).join(' ')} ${(parsedCandidate.technicalSkills||[]).join(' ')}`.toLowerCase();
+    if (text.includes('pmo')||text.includes('project')) suggestions.push('Project/Program Management Office (PMO)');
+    if (text.includes('change')) suggestions.push('Change Management');
+    if (text.includes('supply')) suggestions.push('Supply Chain');
+    if (text.includes('security')) suggestions.push('Cybersecurity');
+    if (text.includes('data')||text.includes('analytics')) suggestions.push('Data & Analytics');
+    if (text.includes('strategy')) suggestions.push('Strategy');
+    if (text.includes('process')||text.includes('lean')||text.includes('six sigma')) suggestions.push('Process Excellence (Lean/Six Sigma)');
+    if (practiceAreas.length === 0) setPracticeAreas(Array.from(new Set(suggestions)).slice(0,3));
+    const pools: string[] = [];
+    if (text.includes('react')||text.includes('frontend')) pools.push('Frontend Specialists');
+    if (text.includes('backend')||text.includes('java')||text.includes('node')) pools.push('Backend Engineers');
+    if (text.includes('full')) pools.push('Full Stack Developers');
+    if (parsedCandidate.seniorityLevel==='SENIOR'||parsedCandidate.seniorityLevel==='LEAD') pools.push('Senior Developers');
+    setSuggestedPools(Array.from(new Set(pools)));
+  }, [parsedCandidate]);
+
+  // Country search suggestions
+  useEffect(() => {
+    const q = countryQuery.trim().toLowerCase();
+    if (!q) { setCountrySuggestions([]); return; }
+    setCountrySuggestions(countries.filter(c => c.name.toLowerCase().includes(q)));
+  }, [countryQuery]);
+
+  const sortedPractices = useMemo(() => [...practiceCatalog].sort((a,b)=> a.localeCompare(b)), []);
+  const filteredPractices = useMemo(() => {
+    const q = practiceSearch.trim().toLowerCase();
+    if (!q) return sortedPractices;
+    return sortedPractices.filter(p => p.toLowerCase().includes(q));
+  }, [practiceSearch, sortedPractices]);
+  const sortedIndustries = useMemo(() => [...industries].sort((a,b)=> a.localeCompare(b)), []);
+  const filteredIndustries = useMemo(() => {
+    const q = industrySearch.trim().toLowerCase();
+    if (!q) return sortedIndustries;
+    return sortedIndustries.filter(i => i.toLowerCase().includes(q));
+  }, [industrySearch, sortedIndustries]);
+
+  // City search suggestions constrained by selected country
+  useEffect(() => {
+    const run = async () => {
+      if (!cityQuery || !selectedCountryCode) { setCitySuggestions([]); return; }
+      ensureSession();
+      try {
+        const url = new URL('/api/places/autocomplete', location.origin);
+        url.searchParams.set('input', cityQuery);
+        url.searchParams.set('types', '(cities)');
+        url.searchParams.set('components', `country:${selectedCountryCode}`);
+        if (placesSession) url.searchParams.set('sessiontoken', placesSession);
+        const res = await fetch(url.toString());
+        const js = await res.json();
+        setCitySuggestions(js.predictions || []);
+      } catch { setCitySuggestions([]); }
+    };
+    const t = setTimeout(run, 200);
+    return () => clearTimeout(t);
+  }, [cityQuery, selectedCountryCode, placesSession]);
+
+  // Address country suggestions
+  useEffect(() => {
+    const q = addressCountryQuery.trim().toLowerCase();
+    if (!q) { setAddressCountrySuggestions([]); return; }
+    setAddressCountrySuggestions(countries.filter(c => c.name.toLowerCase().includes(q)));
+  }, [addressCountryQuery]);
+
+  // Address city suggestions (country optional)
+  useEffect(() => {
+    const run = async () => {
+      if (!addressCityQuery) { setAddressCitySuggestions([]); return; }
+      ensureSession();
+      try {
+        const url = new URL('/api/places/autocomplete', location.origin);
+        url.searchParams.set('input', addressCityQuery);
+        url.searchParams.set('types', '(cities)');
+        if (addressCountryCode) url.searchParams.set('components', `country:${addressCountryCode}`);
+        if (placesSession) url.searchParams.set('sessiontoken', placesSession);
+        const res = await fetch(url.toString());
+        const js = await res.json();
+        setAddressCitySuggestions(js.predictions || []);
+      } catch { setAddressCitySuggestions([]); }
+    };
+    const t = setTimeout(run, 200);
+    return () => clearTimeout(t);
+  }, [addressCityQuery, addressCountryCode, placesSession]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const anyEvent = e as CustomEvent<{ file: File; stageId?: string; jobId?: string }>;
+      const detail = anyEvent.detail;
+      if (!detail?.file) return;
+      try {
+        setUploadedFile(detail.file);
+        setInputMethod('upload');
+        // Always normalize to 'sourced' per requirement
+        setAssignStageId('sourced');
+        if (detail.jobId && !jobId) {
+          setSelectedJobs([detail.jobId]);
+        }
+        // Defer parsing until state is committed and modal is open
+        setAutoParseRequested(true);
+      } catch {}
+    };
+    document.addEventListener('emineon:candidate-upload' as any, handler as any);
+    return () => document.removeEventListener('emineon:candidate-upload' as any, handler as any);
+  }, [jobId]);
+
+  // Run auto-parse once when prerequisites are satisfied
+  useEffect(() => {
+    if (open && autoParseRequested && inputMethod === 'upload' && uploadedFile) {
+      setAutoParseRequested(false);
+      // Allow one tick to ensure state batching has flushed
+      const t = setTimeout(() => { handleParse(); }, 0);
+      return () => clearTimeout(t);
+    }
+  }, [open, autoParseRequested, inputMethod, uploadedFile]);
+
+  if (!open) return null;
+
   const handleSubmit = async () => {
     setIsSubmitting(true);
     
@@ -555,8 +1149,18 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
       // Prepare candidate data for API
       const candidateData = {
         ...parsedCandidate,
+        // Ensure required fields are present with safe fallbacks
+        email: parsedCandidate.email || `${(parsedCandidate.firstName || 'candidate')}${(parsedCandidate.lastName || 'new')}`.replace(/\s+/g, '').toLowerCase() + '@temp.generated',
         tags: candidateTags,
         notes,
+        address,
+        dateOfBirth,
+        mobilityCountries,
+        mobilityCities,
+        primaryIndustry: selectedIndustry || parsedCandidate.primaryIndustry,
+        functionalDomain: practiceAreas.join(', '),
+        selectedJobs,
+        talentPools: availableTalentPools.filter(p=> selectedTalentPools.includes(p.id)).map(p=> p.name),
         source: inputMethod === 'upload' ? 'resume_upload' : 
                 inputMethod === 'linkedin' ? 'linkedin_import' : 'manual_entry'
       };
@@ -597,8 +1201,44 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
       }
 
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to create candidate');
+        const errorData = await response.json().catch(()=>({}));
+        if (response.status === 409) {
+          // If duplicate, link existing candidate to job context (no alert)
+          const existingId = errorData?.id;
+          const jobTargetId = (selectedJobs && selectedJobs[0]) || jobId;
+          if (existingId && jobTargetId) {
+            try {
+              const tokenDup = await getToken();
+              await fetch(`/api/jobs/${jobTargetId}/candidates`, {
+                method: 'POST',
+                headers: {
+                  'Authorization': `Bearer ${tokenDup}`,
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ candidateId: existingId })
+              });
+            } catch {}
+          }
+          // Notify parent (job page) to optimistically add card if handler provided
+          if (existingId && typeof onCandidateCreated === 'function') {
+            onCandidateCreated({
+              id: existingId,
+              firstName: parsedCandidate?.firstName || '',
+              lastName: parsedCandidate?.lastName || '',
+              email: parsedCandidate?.email || '',
+              phone: parsedCandidate?.phone || '',
+              currentTitle: parsedCandidate?.currentTitle || '',
+              currentLocation: parsedCandidate?.currentLocation || '',
+              experienceYears: parsedCandidate?.experienceYears || 0,
+              technicalSkills: parsedCandidate?.technicalSkills || [],
+            } as any);
+          }
+          if (onRefreshCandidates) onRefreshCandidates();
+          setIsSubmitting(false);
+          onClose();
+          return;
+        }
+        throw new Error(errorData.message || errorData.error || 'Failed to create candidate');
       }
 
       const result = await response.json();
@@ -610,7 +1250,8 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
           assignedJobs: selectedJobs,
           talentPools: selectedTalentPools,
           tags: candidateTags,
-          notes
+            notes,
+            stage: 'sourced'
         };
         
         // CV file is now handled directly by the candidate creation API
@@ -621,10 +1262,18 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
           onRefreshCandidates();
         }
         
-        // If jobId is provided, automatically assign candidate to job
-        if (jobId) {
+        // Determine all jobs to assign (selected in modal + current job context)
+        const targetJobIds = Array.from(new Set([
+          ...(Array.isArray(selectedJobs) ? selectedJobs : []),
+          ...(jobId ? [jobId] : []),
+        ].filter(Boolean))) as string[];
+
+        if (targetJobIds.length > 0) {
           try {
-            const assignResponse = await fetch(`/api/jobs/${jobId}/candidates`, {
+            // Assign candidate to each job, then set stage to 'sourced'
+            for (const jid of targetJobIds) {
+              try {
+                await fetch(`/api/jobs/${jid}/candidates`, {
               method: 'POST',
               headers: {
                 'Authorization': `Bearer ${token}`,
@@ -632,19 +1281,61 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
               },
               body: JSON.stringify({ candidateId: result.data.id }),
             });
+              } catch {}
 
-            if (assignResponse.ok) {
-              // Call the callback to refresh the candidates list
+              try {
+                await fetch(`/api/jobs/${jid}/candidates`, {
+                  method: 'PUT',
+                  headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({ candidateId: result.data.id, stage: 'sourced' })
+                });
+              } catch {}
+            }
+
+            // Add to job if jobId is provided
+            if (jobId && result.data?.id) {
+              try {
+                const addToJobResponse = await fetch(`/api/jobs/${jobId}/candidates`, {
+                  method: 'POST',
+                  headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({ 
+                    candidateId: result.data.id,
+                    stage: 'sourced',
+                    source: 'manual'
+                  })
+                });
+                
+                if (!addToJobResponse.ok) {
+                  const errorData = await addToJobResponse.json();
+                  console.error('Failed to add candidate to job:', errorData);
+                  alert('Candidate created but failed to add to job pipeline. Please add manually.');
+                } else {
+                  console.log('Successfully added candidate to job pipeline');
+                }
+              } catch (error) {
+                console.error('Error adding candidate to job:', error);
+                alert('Candidate created but failed to add to job pipeline. Please add manually.');
+              }
+            }
+            
+            // Notify parent and close
+            if (jobId) {
               onCandidateCreated?.(createdCandidateData);
-              return; // Skip going to assign step
-            } else {
-              console.error('Failed to assign candidate to job');
+              onClose();
+              return;
             }
           } catch (error) {
-            console.error('Error assigning candidate to job:', error);
+            console.error('Error assigning candidate to jobs:', error);
           }
         }
         
+        // Fall back to Assign step if no job context
         setCurrentStep('assign');
       } else {
         throw new Error(result.message || 'Failed to create candidate');
@@ -668,9 +1359,39 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
 
   const currentStepIndex = steps.findIndex(step => step.id === currentStep);
 
+  const isReady = isMinimized && !isParsing;
+
+  const Pill = (
+    <button
+      onClick={() => setIsMinimized(false)}
+      className={`fixed bottom-4 right-4 z-[60] px-4 py-2 rounded-full shadow-emineon flex items-center space-x-2 transition-colors ${isReady ? 'bg-green-600 hover:bg-green-700 text-white' : 'bg-[#0A2F5A] hover:bg-[#083248] text-white'}`}
+      title={isReady ? 'Ready - open editor' : 'Working - view progress'}
+    >
+      <div className={`w-6 h-6 rounded-full flex items-center justify-center ${isReady ? 'bg-white/20' : 'bg-white/10'}`}>
+        <Brain className={`h-4 w-4 ${isReady ? 'text-white' : 'text-white animate-pulse'}`} />
+      </div>
+      <span className="text-sm font-medium">
+        {isParsing ? 'Extracting…' : 'Ready'}
+      </span>
+    </button>
+  );
+
+  if (isMinimized) {
+    return <>{Pill}</>;
+  }
+
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[95vh] overflow-hidden">
+    <div
+      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          if (isParsing) {
+            setIsMinimized(true);
+          }
+        }
+      }}
+    >
+      <div data-test="create-candidate-modal" className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[95vh] overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50">
           <div className="flex items-center space-x-3">
@@ -687,12 +1408,26 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
               </p>
             </div>
           </div>
-          <button
-            onClick={handleClose}
-            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-          >
-            <X className="h-6 w-6" />
-          </button>
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={() => setIsMinimized(true)}
+              disabled={!isParsing}
+              className={`px-3 py-2 rounded-lg text-sm font-medium transition-all ${isParsing ? 'bg-[#0A2F5A] text-white hover:bg-[#083248]' : 'bg-gray-100 text-gray-500 cursor-not-allowed'} ${showMinimizeHint && isParsing ? 'ring-2 ring-primary-300 animate-pulse' : ''}`}
+              title={isParsing ? 'Minimize while extracting' : 'Available during extraction'}
+            >
+              <div className="flex items-center space-x-2">
+                <Brain className={`h-4 w-4 ${isParsing ? 'animate-pulse' : ''}`} />
+                <span>Minimize</span>
+              </div>
+            </button>
+            <button
+              onClick={handleClose}
+              className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+              title="Close"
+            >
+              <X className="h-6 w-6" />
+            </button>
+          </div>
         </div>
 
         {/* Progress Steps */}
@@ -725,7 +1460,7 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
         </div>
 
         {/* Content */}
-        <div className="p-6 overflow-y-auto max-h-[calc(95vh-220px)]">
+        <div ref={contentRef} className="p-6 overflow-y-auto max-h-[calc(95vh-220px)]">
           {/* Step 1: Smart Intake */}
           {currentStep === 'intake' && (
             <div className="space-y-6">
@@ -765,6 +1500,7 @@ export function CreateCandidateModal({ open, onClose, jobId, onCandidateCreated,
                     </div>
                   )}
                   <input
+                    data-test="cv-file-input"
                     ref={fileInputRef}
                     type="file"
                     accept=".pdf,.doc,.docx"
@@ -868,48 +1604,7 @@ Bachelor's in Computer Science from ETH Zurich"
                 </div>
               )}
 
-              {/* Quick Start Templates */}
-              <div className="space-y-3">
-                <h4 className="font-medium text-gray-900">Quick Start Templates</h4>
-                <div className="flex space-x-3 overflow-x-auto pb-2 scrollbar-visible">
-                  {quickStartTemplates.map((template) => {
-                    const isSelected = manualInput === template.text && inputMethod === 'manual';
-                    return (
-                      <button
-                        key={template.role}
-                        type="button"
-                        onClick={() => {
-                          setManualInput(template.text);
-                          setInputMethod('manual');
-                        }}
-                        className={`min-w-[180px] px-4 py-3 text-left border-2 rounded-lg transition-all duration-200 shadow-sm focus:outline-none ${
-                          isSelected 
-                            ? 'border-[#0A2F5A] bg-[#0A2F5A]/5 shadow-md ring-2 ring-[#0A2F5A]/20' 
-                            : 'border-gray-300 bg-white hover:border-[#0A2F5A]/30 hover:bg-[#0A2F5A]/5 hover:shadow-md'
-                        }`}
-                        aria-label={`Insert ${template.role} template`}
-                      >
-                        <div className={`font-semibold mb-1 ${
-                          isSelected ? 'text-[#0A2F5A]' : 'text-gray-800'
-                        }`}>
-                          {template.role}
-                        </div>
-                        <div className={`text-xs line-clamp-2 ${
-                          isSelected ? 'text-[#0A2F5A]/80' : 'text-gray-500'
-                        }`}>
-                          {template.preview}
-                        </div>
-                        {isSelected && (
-                          <div className="mt-2 flex items-center text-xs text-[#0A2F5A]">
-                            <CheckCircle className="h-3 w-3 mr-1" />
-                            Selected
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              {/* Quick Start Templates removed per UX request */}
 
               {/* Action Buttons */}
               <div className="flex justify-between pt-6">
@@ -960,8 +1655,24 @@ Bachelor's in Computer Science from ETH Zurich"
                 </p>
               </div>
 
-              {/* Personal Information */}
+              {/* Professional Summary at top */}
               <div className="bg-gray-50 rounded-lg p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <h4 className="font-semibold text-gray-900">Professional Summary</h4>
+                  <button type="button" onClick={()=> setSummaryExpanded(v=>!v)} className="text-sm text-[#0A2F5A] underline">
+                    {summaryExpanded ? 'Collapse' : 'Expand'}
+                  </button>
+                </div>
+                <textarea
+                  value={parsedCandidate.summary}
+                  onChange={(e) => setParsedCandidate({...parsedCandidate, summary: e.target.value})}
+                  className={`w-full px-3 py-2 border border-gray-300 rounded-lg ${summaryExpanded ? 'h-48 resize-y' : 'h-24 resize-none'}`}
+                  placeholder="Brief professional summary..."
+                />
+              </div>
+
+              {/* Personal Information */}
+              <div className="bg-gray-50 rounded-lg p-4 mt-4">
                 <h4 className="font-semibold text-gray-900 mb-4 flex items-center">
                   <User className="h-5 w-5 mr-2" />
                   Personal Information
@@ -970,6 +1681,7 @@ Bachelor's in Computer Science from ETH Zurich"
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">First Name</label>
                     <input
+                      data-test="candidate-firstname"
                       type="text"
                       value={parsedCandidate.firstName}
                       onChange={(e) => setParsedCandidate({...parsedCandidate, firstName: e.target.value})}
@@ -979,6 +1691,7 @@ Bachelor's in Computer Science from ETH Zurich"
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Last Name</label>
                     <input
+                      data-test="candidate-lastname"
                       type="text"
                       value={parsedCandidate.lastName}
                       onChange={(e) => setParsedCandidate({...parsedCandidate, lastName: e.target.value})}
@@ -988,6 +1701,7 @@ Bachelor's in Computer Science from ETH Zurich"
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
                     <input
+                      data-test="candidate-email"
                       type="email"
                       value={parsedCandidate.email}
                       onChange={(e) => setParsedCandidate({...parsedCandidate, email: e.target.value})}
@@ -997,6 +1711,7 @@ Bachelor's in Computer Science from ETH Zurich"
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
                     <input
+                      data-test="candidate-phone"
                       type="tel"
                       value={parsedCandidate.phone}
                       onChange={(e) => setParsedCandidate({...parsedCandidate, phone: e.target.value})}
@@ -1004,22 +1719,123 @@ Bachelor's in Computer Science from ETH Zurich"
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Current Title</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Date of Birth</label>
                     <input
-                      type="text"
-                      value={parsedCandidate.currentTitle}
-                      onChange={(e) => setParsedCandidate({...parsedCandidate, currentTitle: e.target.value})}
+                      type="date"
+                      value={dateOfBirth}
+                      onChange={(e) => setDateOfBirth(e.target.value)}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg"
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Location</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Age</label>
+                    <input
+                      type="number"
+                      value={age}
+                      onChange={(e) => setAge(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                      placeholder="Years"
+                      min={0}
+                      inputMode="numeric"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Nationality</label>
                     <input
                       type="text"
-                      value={parsedCandidate.currentLocation}
-                      onChange={(e) => setParsedCandidate({...parsedCandidate, currentLocation: e.target.value})}
+                      value={parsedCandidate.nationality || ''}
+                      onChange={(e) => setParsedCandidate({...parsedCandidate, nationality: e.target.value})}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg"
                     />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Timezone</label>
+                    <input
+                      type="text"
+                      value={parsedCandidate.timezone || ''}
+                      onChange={(e) => setParsedCandidate({...parsedCandidate, timezone: e.target.value})}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                      placeholder="e.g. Europe/Zurich"
+                    />
+                  </div>
+                  {/* Removed Full Address field per UX */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Street Address</label>
+                    <input
+                      type="text"
+                      value={addressStreet}
+                      onChange={(e) => setAddressStreet(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                      placeholder="e.g. Bahnhofstrasse 1"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">City</label>
+                    <div className="relative">
+                      <input
+                        value={addressCityQuery}
+                        onChange={(e)=> { setAddressCityQuery(e.target.value); setShowAddressCityDropdown(true); }}
+                        onFocus={()=> setShowAddressCityDropdown(true)}
+                        placeholder={addressCountryCode ? 'Search cities...' : 'Select a country first'}
+                        disabled={!addressCountryCode}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm disabled:bg-gray-100 disabled:text-gray-500"
+                      />
+                      {showAddressCityDropdown && addressCountryCode && addressCityQuery && addressCitySuggestions.length>0 && (
+                        <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow max-h-56 overflow-auto">
+                          {addressCitySuggestions.map((p)=> (
+                            <button
+                              key={p.place_id}
+                              type="button"
+                              className="block w-full text-left px-3 py-2 hover:bg-gray-50 text-sm"
+                              onClick={() => {
+                                const name = p.structured_formatting?.main_text || p.description;
+                                setAddressCity(name);
+                                setAddressCityQuery('');
+                                setShowAddressCityDropdown(false);
+                              }}
+                            >{p.structured_formatting?.main_text || p.description}</button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Postal Code</label>
+                    <input
+                      type="text"
+                      value={addressPostalCode}
+                      onChange={(e) => setAddressPostalCode(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Country</label>
+                    <div className="relative">
+                      <input
+                        value={addressCountryQuery}
+                        onChange={(e)=> { setAddressCountryQuery(e.target.value); setShowAddressCountryDropdown(true); }}
+                        onFocus={()=> setShowAddressCountryDropdown(true)}
+                        placeholder="Search countries..."
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                      />
+                      {showAddressCountryDropdown && addressCountryQuery && addressCountrySuggestions.length>0 && (
+                        <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow max-h-56 overflow-auto">
+                          {addressCountrySuggestions.map((c)=> (
+                            <button
+                              key={c.code}
+                              type="button"
+                              className="block w-full text-left px-3 py-2 hover:bg-gray-50 text-sm"
+                              onClick={() => {
+                                setAddressCountry(c.name);
+                                setAddressCountryCode(c.code);
+                                setAddressCountryQuery(c.name);
+                                setShowAddressCountryDropdown(false);
+                              }}
+                            >{c.name}</button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1027,8 +1843,15 @@ Bachelor's in Computer Science from ETH Zurich"
               {/* Enhanced Skills & Technologies */}
               <div className="bg-gray-50 rounded-lg p-4">
                 <h4 className="font-semibold text-gray-900 mb-4">Skills & Technologies</h4>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  
+                <div className="space-y-4">
+                  {/* Software Engineering */}
+                  <div>
+                    <button type="button" className="w-full flex items-center justify-between px-3 py-2 bg-white border rounded-lg" onClick={()=> setShowSoftwareEngineering(v=>!v)}>
+                      <span className="font-medium text-gray-900">Software Engineering</span>
+                      <span className="text-gray-500">{showSoftwareEngineering ? 'Hide' : 'Show'}</span>
+                    </button>
+                    {showSoftwareEngineering && (
+                      <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
                   {/* Programming Languages */}
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
@@ -1039,34 +1862,12 @@ Bachelor's in Computer Science from ETH Zurich"
                       {parsedCandidate.programmingLanguages?.map((skill, index) => (
                         <span key={index} className="px-3 py-1 bg-purple-100 text-purple-800 rounded-full text-sm flex items-center">
                           {skill}
-                          <button
-                            onClick={() => {
-                              const newSkills = parsedCandidate.programmingLanguages?.filter((_, i) => i !== index) || [];
-                              setParsedCandidate({...parsedCandidate, programmingLanguages: newSkills});
-                            }}
-                            className="ml-2 text-purple-600 hover:text-purple-800"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
+                                <button onClick={() => { const newSkills = parsedCandidate.programmingLanguages?.filter((_, i) => i !== index) || []; setParsedCandidate({...parsedCandidate, programmingLanguages: newSkills}); }} className="ml-2 text-purple-600 hover:text-purple-800"><X className="h-3 w-3" /></button>
                         </span>
                       ))}
                     </div>
-                    <input
-                      type="text"
-                      placeholder="Add programming language..."
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
-                      onKeyPress={(e) => {
-                        if (e.key === 'Enter' && e.currentTarget.value.trim()) {
-                          setParsedCandidate({
-                            ...parsedCandidate,
-                            programmingLanguages: [...(parsedCandidate.programmingLanguages || []), e.currentTarget.value.trim()]
-                          });
-                          e.currentTarget.value = '';
-                        }
-                      }}
-                    />
+                          <input type="text" placeholder="Add programming language..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e) => { if (e.key === 'Enter' && e.currentTarget.value.trim()) { setParsedCandidate({ ...parsedCandidate, programmingLanguages: [...(parsedCandidate.programmingLanguages || []), e.currentTarget.value.trim()] }); e.currentTarget.value = ''; } }} />
                   </div>
-
                   {/* Frameworks */}
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
@@ -1077,34 +1878,75 @@ Bachelor's in Computer Science from ETH Zurich"
                       {parsedCandidate.frameworks?.map((skill, index) => (
                         <span key={index} className="px-3 py-1 bg-[#0A2F5A]/10 text-[#0A2F5A] rounded-full text-sm flex items-center">
                           {skill}
-                          <button
-                            onClick={() => {
-                              const newSkills = parsedCandidate.frameworks?.filter((_, i) => i !== index) || [];
-                              setParsedCandidate({...parsedCandidate, frameworks: newSkills});
-                            }}
-                            className="ml-2 text-[#0A2F5A] hover:text-[#083248]"
-                          >
-                            <X className="h-3 w-3" />
+                                <button onClick={() => { const newSkills = parsedCandidate.frameworks?.filter((_, i) => i !== index) || []; setParsedCandidate({...parsedCandidate, frameworks: newSkills}); }} className="ml-2 text-[#0A2F5A] hover:text-[#083248]"><X className="h-3 w-3" /></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add framework..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e) => { if (e.key === 'Enter' && e.currentTarget.value.trim()) { setParsedCandidate({ ...parsedCandidate, frameworks: [...(parsedCandidate.frameworks || []), e.currentTarget.value.trim()] }); e.currentTarget.value = ''; } }} />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Data & AI */}
+                  <div>
+                    <button type="button" className="w-full flex items-center justify-between px-3 py-2 bg-white border rounded-lg" onClick={()=> setShowDataAI(v=>!v)}>
+                      <span className="font-medium text-gray-900">Data & AI</span>
+                      <span className="text-gray-500">{showDataAI ? 'Hide' : 'Show'}</span>
                           </button>
+                    {showDataAI && (
+                      <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        {/* Data Engineering Tools */}
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">Data Engineering</label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.dataEngineeringTools?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-teal-100 text-teal-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => setParsedCandidate({ ...parsedCandidate, dataEngineeringTools: parsedCandidate.dataEngineeringTools?.filter((_,i)=> i!==index) })} className="ml-2 text-teal-700 hover:text-teal-900"><X className="h-3 w-3"/></button>
                         </span>
                       ))}
                     </div>
-                    <input
-                      type="text"
-                      placeholder="Add framework..."
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
-                      onKeyPress={(e) => {
-                        if (e.key === 'Enter' && e.currentTarget.value.trim()) {
-                          setParsedCandidate({
-                            ...parsedCandidate,
-                            frameworks: [...(parsedCandidate.frameworks || []), e.currentTarget.value.trim()]
-                          });
-                          e.currentTarget.value = '';
-                        }
-                      }}
-                    />
+                          <input type="text" placeholder="Add data tool..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e)=>{ if(e.key==='Enter'&& e.currentTarget.value.trim()){ setParsedCandidate({ ...parsedCandidate, dataEngineeringTools: [...(parsedCandidate.dataEngineeringTools||[]), e.currentTarget.value.trim()] }); e.currentTarget.value=''; } }} />
+                        </div>
+                        {/* ML Frameworks */}
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">ML / AI Frameworks</label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.mlFrameworks?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-rose-100 text-rose-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => setParsedCandidate({ ...parsedCandidate, mlFrameworks: parsedCandidate.mlFrameworks?.filter((_,i)=> i!==index) })} className="ml-2 text-rose-700 hover:text-rose-900"><X className="h-3 w-3"/></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add ML framework..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e)=>{ if(e.key==='Enter'&& e.currentTarget.value.trim()){ setParsedCandidate({ ...parsedCandidate, mlFrameworks: [...(parsedCandidate.mlFrameworks||[]), e.currentTarget.value.trim()] }); e.currentTarget.value=''; } }} />
+                        </div>
+                        {/* Analytics Tools */}
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">Analytics Tools</label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.analyticsTools?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-indigo-100 text-indigo-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => setParsedCandidate({ ...parsedCandidate, analyticsTools: parsedCandidate.analyticsTools?.filter((_,i)=> i!==index) })} className="ml-2 text-indigo-700 hover:text-indigo-900"><X className="h-3 w-3"/></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add analytics tool..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e)=>{ if(e.key==='Enter'&& e.currentTarget.value.trim()){ setParsedCandidate({ ...parsedCandidate, analyticsTools: [...(parsedCandidate.analyticsTools||[]), e.currentTarget.value.trim()] }); e.currentTarget.value=''; } }} />
+                        </div>
+                      </div>
+                    )}
                   </div>
 
+                  {/* Platforms & Tools */}
+                  <div>
+                    <button type="button" className="w-full flex items-center justify-between px-3 py-2 bg-white border rounded-lg" onClick={()=> setShowPlatformsTools(v=>!v)}>
+                      <span className="font-medium text-gray-900">Platforms & Tools</span>
+                      <span className="text-gray-500">{showPlatformsTools ? 'Hide' : 'Show'}</span>
+                    </button>
+                    {showPlatformsTools && (
+                      <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
                   {/* Tools & Platforms */}
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
@@ -1115,34 +1957,167 @@ Bachelor's in Computer Science from ETH Zurich"
                       {parsedCandidate.toolsAndPlatforms?.map((skill, index) => (
                         <span key={index} className="px-3 py-1 bg-orange-100 text-orange-800 rounded-full text-sm flex items-center">
                           {skill}
-                          <button
-                            onClick={() => {
-                              const newSkills = parsedCandidate.toolsAndPlatforms?.filter((_, i) => i !== index) || [];
-                              setParsedCandidate({...parsedCandidate, toolsAndPlatforms: newSkills});
-                            }}
-                            className="ml-2 text-orange-600 hover:text-orange-800"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
+                                <button onClick={() => { const newSkills = parsedCandidate.toolsAndPlatforms?.filter((_, i) => i !== index) || []; setParsedCandidate({...parsedCandidate, toolsAndPlatforms: newSkills}); }} className="ml-2 text-orange-600 hover:text-orange-800"><X className="h-3 w-3" /></button>
                         </span>
                       ))}
                     </div>
-                    <input
-                      type="text"
-                      placeholder="Add tool or platform..."
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
-                      onKeyPress={(e) => {
-                        if (e.key === 'Enter' && e.currentTarget.value.trim()) {
-                          setParsedCandidate({
-                            ...parsedCandidate,
-                            toolsAndPlatforms: [...(parsedCandidate.toolsAndPlatforms || []), e.currentTarget.value.trim()]
-                          });
-                          e.currentTarget.value = '';
-                        }
-                      }}
-                    />
+                          <input type="text" placeholder="Add tool or platform..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e) => { if (e.key === 'Enter' && e.currentTarget.value.trim()) { setParsedCandidate({ ...parsedCandidate, toolsAndPlatforms: [...(parsedCandidate.toolsAndPlatforms || []), e.currentTarget.value.trim()] }); e.currentTarget.value = ''; } }} />
+                        </div>
+                        {/* Databases */}
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">Databases</label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.databases?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-gray-100 text-gray-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => setParsedCandidate({ ...parsedCandidate, databases: parsedCandidate.databases?.filter((_,i)=> i!==index) })} className="ml-2 text-gray-600 hover:text-gray-800"><X className="h-3 w-3"/></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add database..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e)=>{ if(e.key==='Enter'&& e.currentTarget.value.trim()){ setParsedCandidate({ ...parsedCandidate, databases: [...(parsedCandidate.databases||[]), e.currentTarget.value.trim()] }); e.currentTarget.value=''; } }} />
+                        </div>
+                        {/* Cloud Platforms */}
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">Cloud Platforms</label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.cloudPlatforms?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => setParsedCandidate({ ...parsedCandidate, cloudPlatforms: parsedCandidate.cloudPlatforms?.filter((_,i)=> i!==index) })} className="ml-2 text-blue-700 hover:text-blue-900"><X className="h-3 w-3"/></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add cloud platform..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e)=>{ if(e.key==='Enter'&& e.currentTarget.value.trim()){ setParsedCandidate({ ...parsedCandidate, cloudPlatforms: [...(parsedCandidate.cloudPlatforms||[]), e.currentTarget.value.trim()] }); e.currentTarget.value=''; } }} />
+                        </div>
+                        {/* DevOps Tools */}
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">DevOps Tools</label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.devOpsTools?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-amber-100 text-amber-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => setParsedCandidate({ ...parsedCandidate, devOpsTools: parsedCandidate.devOpsTools?.filter((_,i)=> i!==index) })} className="ml-2 text-amber-700 hover:text-amber-900"><X className="h-3 w-3"/></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add devops tool..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e)=>{ if(e.key==='Enter'&& e.currentTarget.value.trim()){ setParsedCandidate({ ...parsedCandidate, devOpsTools: [...(parsedCandidate.devOpsTools||[]), e.currentTarget.value.trim()] }); e.currentTarget.value=''; } }} />
+                        </div>
+                        {/* Testing Tools */}
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">Testing Tools</label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.testingTools?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-purple-100 text-purple-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => setParsedCandidate({ ...parsedCandidate, testingTools: parsedCandidate.testingTools?.filter((_,i)=> i!==index) })} className="ml-2 text-purple-700 hover:text-purple-900"><X className="h-3 w-3"/></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add testing tool..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e)=>{ if(e.key==='Enter'&& e.currentTarget.value.trim()){ setParsedCandidate({ ...parsedCandidate, testingTools: [...(parsedCandidate.testingTools||[]), e.currentTarget.value.trim()] }); e.currentTarget.value=''; } }} />
+                        </div>
+                      {/* Mobile Tech */}
+                        <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Mobile Tech</label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.mobileTechnologies?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-yellow-100 text-yellow-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => setParsedCandidate({ ...parsedCandidate, mobileTechnologies: parsedCandidate.mobileTechnologies?.filter((_,i)=> i!==index) })} className="ml-2 text-yellow-700 hover:text-yellow-900"><X className="h-3 w-3"/></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add mobile tech..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e)=>{ if(e.key==='Enter'&& e.currentTarget.value.trim()){ setParsedCandidate({ ...parsedCandidate, mobileTechnologies: [...(parsedCandidate.mobileTechnologies||[]), e.currentTarget.value.trim()] }); e.currentTarget.value=''; } }} />
+                        </div>
+                        {/* Web */}
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">Web</label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.webTechnologies?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-cyan-100 text-cyan-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => setParsedCandidate({ ...parsedCandidate, webTechnologies: parsedCandidate.webTechnologies?.filter((_,i)=> i!==index) })} className="ml-2 text-cyan-700 hover:text-cyan-900"><X className="h-3 w-3"/></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add web tech..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e)=>{ if(e.key==='Enter'&& e.currentTarget.value.trim()){ setParsedCandidate({ ...parsedCandidate, webTechnologies: [...(parsedCandidate.webTechnologies||[]), e.currentTarget.value.trim()] }); e.currentTarget.value=''; } }} />
+                        </div>
+                        {/* Security */}
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">Security</label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.securityTools?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-red-100 text-red-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => setParsedCandidate({ ...parsedCandidate, securityTools: parsedCandidate.securityTools?.filter((_,i)=> i!==index) })} className="ml-2 text-red-700 hover:text-red-900"><X className="h-3 w-3"/></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add security tool..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e)=>{ if(e.key==='Enter'&& e.currentTarget.value.trim()){ setParsedCandidate({ ...parsedCandidate, securityTools: [...(parsedCandidate.securityTools||[]), e.currentTarget.value.trim()] }); e.currentTarget.value=''; } }} />
+                        </div>
+                        {/* Monitoring */}
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">Monitoring & Observability</label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.monitoringTools?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-lime-100 text-lime-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => setParsedCandidate({ ...parsedCandidate, monitoringTools: parsedCandidate.monitoringTools?.filter((_,i)=> i!==index) })} className="ml-2 text-lime-700 hover:text-lime-900"><X className="h-3 w-3"/></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add monitoring tool..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e)=>{ if(e.key==='Enter'&& e.currentTarget.value.trim()){ setParsedCandidate({ ...parsedCandidate, monitoringTools: [...(parsedCandidate.monitoringTools||[]), e.currentTarget.value.trim()] }); e.currentTarget.value=''; } }} />
+                        </div>
+                        {/* Messaging */}
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">Messaging / Streaming</label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.messagingSystems?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-fuchsia-100 text-fuchsia-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => setParsedCandidate({ ...parsedCandidate, messagingSystems: parsedCandidate.messagingSystems?.filter((_,i)=> i!==index) })} className="ml-2 text-fuchsia-700 hover:text-fuchsia-900"><X className="h-3 w-3"/></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add messaging system..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e)=>{ if(e.key==='Enter'&& e.currentTarget.value.trim()){ setParsedCandidate({ ...parsedCandidate, messagingSystems: [...(parsedCandidate.messagingSystems||[]), e.currentTarget.value.trim()] }); e.currentTarget.value=''; } }} />
+                        </div>
+                        {/* CMS */}
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Enterprise Solutions — CMS</label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.cmsPlatforms?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-slate-100 text-slate-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => setParsedCandidate({ ...parsedCandidate, cmsPlatforms: parsedCandidate.cmsPlatforms?.filter((_,i)=> i!==index) })} className="ml-2 text-slate-700 hover:text-slate-900"><X className="h-3 w-3"/></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add CMS..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e)=>{ if(e.key==='Enter'&& e.currentTarget.value.trim()){ setParsedCandidate({ ...parsedCandidate, cmsPlatforms: [...(parsedCandidate.cmsPlatforms||[]), e.currentTarget.value.trim()] }); e.currentTarget.value=''; } }} />
+                        </div>
+                        {/* CRM / ERP */}
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Enterprise Solutions — CRM / ERP</label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.crmErp?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-stone-100 text-stone-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => setParsedCandidate({ ...parsedCandidate, crmErp: parsedCandidate.crmErp?.filter((_,i)=> i!==index) })} className="ml-2 text-stone-700 hover:text-stone-900"><X className="h-3 w-3"/></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add CRM/ERP..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e)=>{ if(e.key==='Enter'&& e.currentTarget.value.trim()){ setParsedCandidate({ ...parsedCandidate, crmErp: [...(parsedCandidate.crmErp||[]), e.currentTarget.value.trim()] }); e.currentTarget.value=''; } }} />
+                        </div>
+                      </div>
+                    )}
                   </div>
 
+                  {/* Functional Skills */}
+                  <div>
+                    <button type="button" className="w-full flex items-center justify-between px-3 py-2 bg-white border rounded-lg" onClick={()=> setShowFunctionalSkills(v=>!v)}>
+                      <span className="font-medium text-gray-900">Functional Skills</span>
+                      <span className="text-gray-500">{showFunctionalSkills ? 'Hide' : 'Show'}</span>
+                    </button>
+                    {showFunctionalSkills && (
+                      <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
                   {/* Soft Skills */}
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
@@ -1153,32 +2128,30 @@ Bachelor's in Computer Science from ETH Zurich"
                       {parsedCandidate.softSkills.map((skill, index) => (
                         <span key={index} className="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm flex items-center">
                           {skill}
-                          <button
-                            onClick={() => {
-                              const newSkills = parsedCandidate.softSkills.filter((_, i) => i !== index);
-                              setParsedCandidate({...parsedCandidate, softSkills: newSkills});
-                            }}
-                            className="ml-2 text-green-600 hover:text-green-800"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
+                                <button onClick={() => { const newSkills = parsedCandidate.softSkills.filter((_, i) => i !== index); setParsedCandidate({...parsedCandidate, softSkills: newSkills}); }} className="ml-2 text-green-600 hover:text-green-800"><X className="h-3 w-3" /></button>
                         </span>
                       ))}
                     </div>
-                    <input
-                      type="text"
-                      placeholder="Add soft skill..."
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
-                      onKeyPress={(e) => {
-                        if (e.key === 'Enter' && e.currentTarget.value.trim()) {
-                          setParsedCandidate({
-                            ...parsedCandidate,
-                            softSkills: [...parsedCandidate.softSkills, e.currentTarget.value.trim()]
-                          });
-                          e.currentTarget.value = '';
-                        }
-                      }}
-                    />
+                          <input type="text" placeholder="Add soft skill..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e) => { if (e.key === 'Enter' && e.currentTarget.value.trim()) { setParsedCandidate({ ...parsedCandidate, softSkills: [...parsedCandidate.softSkills, e.currentTarget.value.trim()] }); e.currentTarget.value = ''; } }} />
+                  </div>
+                        {/* Agile Methodologies */}
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center">
+                            <span className="w-3 h-3 bg-indigo-500 rounded-full mr-2"></span>
+                            Agile Methodologies
+                          </label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {parsedCandidate.methodologies?.map((skill, index) => (
+                              <span key={index} className="px-3 py-1 bg-indigo-100 text-indigo-800 rounded-full text-sm flex items-center">
+                                {skill}
+                                <button onClick={() => { const newSkills = parsedCandidate.methodologies?.filter((_, i) => i !== index) || []; setParsedCandidate({...parsedCandidate, methodologies: newSkills}); }} className="ml-2 text-indigo-600 hover:text-indigo-800"><X className="h-3 w-3" /></button>
+                              </span>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Add methodology..." className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onKeyPress={(e) => { if (e.key === 'Enter' && e.currentTarget.value.trim()) { setParsedCandidate({ ...parsedCandidate, methodologies: [...(parsedCandidate.methodologies || []), e.currentTarget.value.trim()] }); e.currentTarget.value = ''; } }} />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1227,12 +2200,16 @@ Bachelor's in Computer Science from ETH Zurich"
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Primary Industry</label>
-                    <input
-                      type="text"
-                      value={parsedCandidate.primaryIndustry}
-                      onChange={(e) => setParsedCandidate({...parsedCandidate, primaryIndustry: e.target.value})}
+                    <select
+                      value={selectedIndustry}
+                      onChange={(e)=> setSelectedIndustry(e.target.value)}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                    />
+                    >
+                      <option value="">Select...</option>
+                      {industries.map((i) => (
+                        <option key={i} value={i}>{i}</option>
+                      ))}
+                    </select>
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Functional Domain</label>
@@ -1298,15 +2275,81 @@ Bachelor's in Computer Science from ETH Zurich"
                       />
                       <span className="text-sm text-gray-700">Open to relocation</span>
                     </label>
-                    <label className="flex items-center space-x-2">
+                  </div>
+                </div>
+                {/* Mobility */}
+                <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Countries combobox */}
+                  <div className="relative">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Mobility Countries</label>
                       <input
-                        type="checkbox"
-                        checked={parsedCandidate.freelancer || false}
-                        onChange={(e) => setParsedCandidate({...parsedCandidate, freelancer: e.target.checked})}
-                        className="h-4 w-4 text-[#0A2F5A] focus:ring-[#0A2F5A] border-gray-300 rounded"
-                      />
-                      <span className="text-sm text-gray-700">Available for freelance</span>
-                    </label>
+                      value={countryQuery}
+                      onChange={(e)=> { setCountryQuery(e.target.value); setShowCountryDropdown(true); }}
+                      onFocus={()=> setShowCountryDropdown(true)}
+                      placeholder="Search countries..."
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                    />
+                    {showCountryDropdown && countryQuery && countrySuggestions.length > 0 && (
+                      <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow max-h-56 overflow-auto">
+                        {countrySuggestions.map((c)=> (
+                          <button
+                            key={c.code}
+                            type="button"
+                            className="block w-full text-left px-3 py-2 hover:bg-gray-50 text-sm"
+                            onClick={() => {
+                              if(!mobilityCountries.includes(c.name)) setMobilityCountries([...mobilityCountries, c.name]);
+                              setSelectedCountryCode(c.code);
+                              setCountryQuery(c.name);
+                              setCountrySuggestions([]);
+                              setShowCountryDropdown(false);
+                            }}
+                          >{c.name}</button>
+                        ))}
+                  </div>
+                    )}
+                    {mobilityCountries.length > 0 && (
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {mobilityCountries.map((c)=> (
+                          <span key={c} className="px-2 py-1 bg-gray-200 rounded-full text-xs">{c}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {/* Cities combobox (country optional) */}
+                  <div className="relative">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Mobility Cities</label>
+                    <input
+                      value={cityQuery}
+                      onChange={(e)=> { setCityQuery(e.target.value); setShowCityDropdown(true); }}
+                      onFocus={()=> setShowCityDropdown(true)}
+                      placeholder="Search cities..."
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                    />
+                    {showCityDropdown && citySuggestions.length > 0 && (
+                      <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow max-h-56 overflow-auto">
+                        {citySuggestions.map((p)=> (
+                          <button
+                            key={p.place_id}
+                            type="button"
+                            className="block w-full text-left px-3 py-2 hover:bg-gray-50 text-sm"
+                            onClick={() => {
+                              const name = p.structured_formatting?.main_text || p.description;
+                              if(!mobilityCities.includes(name)) setMobilityCities([...mobilityCities, name]);
+                              setCityQuery('');
+                              setCitySuggestions([]);
+                              setShowCityDropdown(false);
+                            }}
+                          >{p.structured_formatting?.main_text || p.description}</button>
+                        ))}
+                      </div>
+                    )}
+                    {mobilityCities.length > 0 && (
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {mobilityCities.map((c)=> (
+                          <span key={c} className="px-2 py-1 bg-gray-200 rounded-full text-xs">{c}</span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1332,42 +2375,6 @@ Bachelor's in Computer Science from ETH Zurich"
                       onChange={(e) => setParsedCandidate({...parsedCandidate, expectedSalary: e.target.value})}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg"
                       placeholder="e.g. CHF 100,000 - 120,000"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Personal Information */}
-              <div className="bg-gray-50 rounded-lg p-4">
-                <h4 className="font-semibold text-gray-900 mb-4">Personal Information</h4>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Nationality</label>
-                    <input
-                      type="text"
-                      value={parsedCandidate.nationality || ''}
-                      onChange={(e) => setParsedCandidate({...parsedCandidate, nationality: e.target.value})}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Timezone</label>
-                    <input
-                      type="text"
-                      value={parsedCandidate.timezone || ''}
-                      onChange={(e) => setParsedCandidate({...parsedCandidate, timezone: e.target.value})}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                      placeholder="e.g. Europe/Zurich"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Work Permit</label>
-                    <input
-                      type="text"
-                      value={parsedCandidate.workPermitType || ''}
-                      onChange={(e) => setParsedCandidate({...parsedCandidate, workPermitType: e.target.value})}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                      placeholder="e.g. EU Citizen, Work Permit B"
                     />
                   </div>
                 </div>
@@ -1477,16 +2484,7 @@ Bachelor's in Computer Science from ETH Zurich"
                 </div>
               </div>
 
-              {/* Summary */}
-              <div className="bg-gray-50 rounded-lg p-4">
-                <h4 className="font-semibold text-gray-900 mb-4">Professional Summary</h4>
-                <textarea
-                  value={parsedCandidate.summary}
-                  onChange={(e) => setParsedCandidate({...parsedCandidate, summary: e.target.value})}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg h-24 resize-none"
-                  placeholder="Brief professional summary..."
-                />
-              </div>
+              {/* Summary moved above */}
 
               {/* Action Buttons */}
               <div className="flex justify-between pt-6">
@@ -1511,13 +2509,14 @@ Bachelor's in Computer Science from ETH Zurich"
                   Assign & Save Candidate
                 </h3>
                 <p className="text-gray-600">
-                  Assign to jobs, add to talent pools, and configure settings
+                  Assign to jobs and configure settings
                 </p>
               </div>
 
-              {/* Job Assignments */}
+              {/* Job Assignments (expandable) */}
               <div className="bg-gray-50 rounded-lg p-4">
-                <h4 className="font-semibold text-gray-900 mb-4 flex items-center">
+                <div className="flex items-center justify-between mb-2">
+                  <h4 className="font-semibold text-gray-900 flex items-center">
                   <Briefcase className="h-5 w-5 mr-2" />
                   Assign to Jobs
                   {jobId && (
@@ -1526,6 +2525,10 @@ Bachelor's in Computer Science from ETH Zurich"
                     </span>
                   )}
                 </h4>
+                  <button type="button" onClick={()=> setShowAssignJobs(v=>!v)} className="text-sm text-[#0A2F5A] underline">{showAssignJobs ? 'Collapse' : 'Expand'}</button>
+                </div>
+                {showAssignJobs && (
+                  <> 
                 {loadingJobs ? (
                   <div className="flex items-center justify-center py-4">
                     <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
@@ -1577,50 +2580,95 @@ Bachelor's in Computer Science from ETH Zurich"
                       );
                     })}
                   </div>
+                    )}
+                  </>
                 )}
               </div>
 
-              {/* Talent Pools */}
+              {/* Industries (always visible with autocomplete) */}
               <div className="bg-gray-50 rounded-lg p-4">
-                <h4 className="font-semibold text-gray-900 mb-4 flex items-center">
-                  <Users className="h-5 w-5 mr-2" />
-                  Add to Talent Pools
-                </h4>
-                {loadingTalentPools ? (
-                  <div className="flex items-center justify-center py-4">
-                    <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
-                    <span className="ml-2 text-sm text-gray-600">Loading talent pools...</span>
+                <div className="flex items-center justify-between mb-2">
+                  <h4 className="font-semibold text-gray-900 flex items-center"><Building className="h-5 w-5 mr-2"/>Industries</h4>
                   </div>
-                ) : availableTalentPools.length === 0 ? (
-                  <div className="text-center py-4 text-gray-500">
-                    <p className="text-sm">No talent pools available</p>
-                  </div>
-                ) : (
-                  <div className="space-y-3 max-h-48 overflow-y-auto">
-                    {availableTalentPools.map((pool) => (
-                      <div key={pool.id} className="flex items-center justify-between p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
-                        <div className="flex items-center space-x-3">
+                <div className="relative" ref={industryBoxRef}>
                           <input
-                            type="checkbox"
-                            checked={selectedTalentPools.includes(pool.id)}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setSelectedTalentPools([...selectedTalentPools, pool.id]);
-                              } else {
-                                setSelectedTalentPools(selectedTalentPools.filter(id => id !== pool.id));
-                              }
-                            }}
-                            className="h-4 w-4 text-[#0A2F5A] focus:ring-[#0A2F5A] border-gray-300 rounded"
-                          />
-                          <div>
-                            <h5 className="font-medium text-gray-900">{pool.name}</h5>
-                            <p className="text-sm text-gray-600">{pool.count} candidates</p>
+                    value={industrySearch}
+                    onChange={(e)=> { setIndustrySearch(e.target.value); setShowIndustryDropdown(true); }}
+                    onFocus={()=> setShowIndustryDropdown(true)}
+                    placeholder="Search industries..."
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                  />
+                  {showIndustryDropdown && (
+                    <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow max-h-56 overflow-auto">
+                      {filteredIndustries.map((i)=> (
+                        <button
+                          key={i}
+                          type="button"
+                          className="block w-full text-left px-3 py-2 hover:bg-gray-50 text-sm"
+                          onClick={()=> { setSelectedIndustry(i); setIndustrySearch(''); setShowIndustryDropdown(false); }}
+                        >{i}</button>
+                      ))}
+                      {filteredIndustries.length===0 && (
+                        <div className="px-3 py-2 text-xs text-gray-500">No matches</div>
+                      )}
                           </div>
+                  )}
+                  {selectedIndustry && (
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      <span className="px-3 py-1 bg-indigo-100 text-indigo-800 rounded-full text-xs flex items-center">
+                        {selectedIndustry}
+                        <button className="ml-2 text-indigo-700" onClick={()=> setSelectedIndustry('')}><X className="h-3 w-3"/></button>
+                      </span>
                         </div>
+                  )}
                       </div>
-                    ))}
+              </div>
+
+              {/* Practice Areas (always visible with autocomplete) */}
+              <div className="bg-gray-50 rounded-lg p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <h4 className="font-semibold text-gray-900 flex items-center"><Tag className="h-5 w-5 mr-2"/>Practice Areas</h4>
+                </div>
+                <>
+                    <div className="relative mb-2" ref={practiceBoxRef}>
+                      <input
+                        value={practiceSearch}
+                        onChange={(e)=> { setPracticeSearch(e.target.value); setShowPracticeDropdown(true); }}
+                        onFocus={()=> setShowPracticeDropdown(true)}
+                        placeholder="Search practice areas..."
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                      />
+                      {showPracticeDropdown && (
+                        <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow max-h-56 overflow-auto">
+                          {filteredPractices.map((p)=> (
+                            <button
+                              key={p}
+                              type="button"
+                              className="block w-full text-left px-3 py-2 hover:bg-gray-50 text-sm"
+                              onClick={() => {
+                                setPracticeAreas(prev => prev.includes(p) ? prev : [...prev, p]);
+                                setPracticeSearch('');
+                                setShowPracticeDropdown(false);
+                              }}
+                            >{p}</button>
+                          ))}
+                          {filteredPractices.length===0 && (
+                            <div className="px-3 py-2 text-xs text-gray-500">No matches</div>
+                          )}
                   </div>
                 )}
+                    </div>
+                    {practiceAreas.length>0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {practiceAreas.map((p) => (
+                          <span key={p} className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-xs flex items-center">
+                            {p}
+                            <button className="ml-2 text-blue-700" onClick={()=> setPracticeAreas(prev => prev.filter(x=> x!==p))}><X className="h-3 w-3"/></button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </>
               </div>
 
               {/* Tags and Notes */}
@@ -1704,6 +2752,7 @@ Bachelor's in Computer Science from ETH Zurich"
                   Back
                 </Button>
                 <button
+                  data-test="submit-candidate"
                   onClick={handleSubmit}
                   disabled={isSubmitting}
                   className="btn-primary flex items-center space-x-2 disabled:opacity-50"

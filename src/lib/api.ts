@@ -1,6 +1,4 @@
-const BASE_URL = process.env.NODE_ENV === 'production' 
-  ? '' // Use relative URLs in production to work with any domain
-  : 'http://localhost:3000';
+const BASE_URL = '';
 
 export interface CreateCandidateRequest {
   firstName: string;
@@ -118,18 +116,53 @@ export interface LegacyCandidate {
   phone?: string;
   currentTitle?: string;
   currentCompany?: string;
-  experienceYears: number;
-  technicalSkills: string[];
+  currentLocation?: string;
   summary?: string;
+  experienceYears?: number;
+  technicalSkills?: string[];
+  softSkills?: string[];
+  toolsAndPlatforms?: string[];
+  frameworks?: string[];
+  programmingLanguages?: string[];
+  spokenLanguages?: string[];
+  methodologies?: string[];
+  notableProjects?: string[];
+  freelancer?: boolean;
+  degrees?: string[];
+  certifications?: string[];
+  universities?: string[];
+  graduationYear?: number;
+  educationLevel?: string;
   linkedinUrl?: string;
   portfolioUrl?: string;
-  currentLocation?: string;
+  githubUrl?: string;
   expectedSalary?: string;
   remotePreference?: string;
-  tags: string[];
-  status: string;
-  createdAt: Date;
-  updatedAt: Date;
+  preferredContractType?: string;
+  relocationWillingness?: boolean;
+  workPermitType?: string;
+  nationality?: string;
+  timezone?: string;
+  primaryIndustry?: string;
+  functionalDomain?: string;
+  seniorityLevel?: string;
+  professionalHeadline?: string;
+  availableFrom?: Date | null;
+  matchingScore?: number;
+  culturalFitScore?: number;
+  motivationalFitNotes?: string;
+  videoInterviewUrl?: string | null;
+  companies?: any;
+  referees?: any;
+  interviewScores?: any;
+  tags?: string[];
+  source?: string;
+  recruiterNotes?: string[];
+  archived?: boolean;
+  conversionStatus?: string;
+  status?: string;
+  createdAt?: string;
+  lastUpdated?: string;
 }
 
 export interface CandidateListResponse {
@@ -237,13 +270,32 @@ class ApiClient {
       headers.Authorization = `Bearer ${token}`;
     }
 
-    const response = await fetch(url, {
-      ...options,
-      headers,
-    });
+    // Add timeout using AbortController
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout to accommodate heavier queries
 
-    const data = await response.json();
-    return { ...data, status: response.status };
+    try {
+      const response = await fetch(url, {
+        ...options,
+        headers,
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+
+      const data = await response.json();
+      return { ...data, status: response.status };
+    } catch (error: any) {
+      clearTimeout(timeoutId);
+      
+      if (error.name === 'AbortError') {
+        console.error(`Request timeout for ${endpoint}`);
+        return { success: false, error: 'Request timeout', status: 408 };
+      }
+      
+      console.error(`Request failed for ${endpoint}:`, error);
+      return { success: false, error: error.message || 'Network error', status: 0 };
+    }
   }
 
   candidates = {
@@ -253,20 +305,28 @@ class ApiClient {
       skills?: string;
       location?: string;
       source?: string;
+      limit?: string;
     }) => {
       let url = '/api/candidates';
       
       if (searchParams) {
         const params = new URLSearchParams();
         Object.entries(searchParams).forEach(([key, value]) => {
-          if (value && value.trim()) {
+          if (typeof value === 'string' && value.trim()) {
             params.append(key, value);
           }
         });
         
+        if (!params.has('limit')) {
+          params.append('limit', '200');
+        }
+        
         if (params.toString()) {
           url += `?${params.toString()}`;
         }
+      } else {
+        // Default limit when no params are provided
+        url += '?limit=200';
       }
       
       return this.request(url, {}, token);

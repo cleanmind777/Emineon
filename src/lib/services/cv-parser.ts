@@ -2,39 +2,106 @@
 import { OpenAI } from 'openai';
 
 export interface ParsedCandidateData {
+  // Basic Information
   firstName?: string;
   lastName?: string;
   email?: string;
   phone?: string;
+  address?: string;
+  dateOfBirth?: string;
+  nationality?: string;
+  gender?: string;
+  timezone?: string;
+  
+  // Professional Profile
   currentTitle?: string;
+  professionalHeadline?: string;
   currentCompany?: string;
   currentLocation?: string;
-  linkedinUrl?: string;
-  portfolioUrl?: string;
-  githubUrl?: string;
   summary?: string;
   experienceYears?: number;
+  seniorityLevel?: string;
+  
+  // Skills (6 categories)
   technicalSkills?: string[];
   softSkills?: string[];
+  programmingLanguages?: string[];
+  frameworks?: string[];
+  toolsAndPlatforms?: string[];
+  methodologies?: string[];
+  
+  // Education
+  educationLevel?: string;
+  universities?: string[];
+  degrees?: string[];
+  graduationYear?: number;
   education?: Array<{
     degree: string;
     institution: string;
     year?: number;
+    gpa?: string;
   }>;
+  certifications?: string[];
+  
+  // Work Preferences
+  expectedSalary?: string;
+  preferredContractType?: string;
+  freelancer?: boolean;
+  remotePreference?: string;
+  relocationWillingness?: boolean;
+  mobilityCountries?: string[];
+  mobilityCities?: string[];
+  workPermitType?: string;
+  availableFrom?: string;
+  noticePeriod?: string;
+  
+  // Industry & Experience
+  primaryIndustry?: string;
+  functionalDomain?: string;
+  
+  // Online Presence
+  linkedinUrl?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  personalWebsite?: string;
+  videoUrl?: string;
+  
+  // Languages
+  languages?: string[];
+  nativeLanguage?: string;
+  
+  // Work History
   workHistory?: Array<{
     title: string;
     company: string;
     startDate?: string;
     endDate?: string;
     description?: string;
+    achievements?: string[];
+    technologies?: string[];
   }>;
-  certifications?: string[];
-  languages?: string[];
+  
+  // Projects
   projects?: Array<{
     name: string;
     description?: string;
+    role?: string;
     technologies?: string[];
+    link?: string;
   }>;
+  
+  // Additional Information
+  publications?: string[];
+  awards?: string[];
+  references?: Array<{
+    name: string;
+    title?: string;
+    company?: string;
+    email?: string;
+    phone?: string;
+  }>;
+  hobbies?: string[];
+  volunteerWork?: string[];
 }
 
 export class CVParserService {
@@ -76,73 +143,234 @@ export class CVParserService {
     }
   }
 
+  // Preferred path: Parse directly from file using OpenAI Responses API with input_file
+  async parseFromFile(fileBuffer: Buffer, fileName: string, mimeType?: string): Promise<ParsedCandidateData> {
+    try {
+      if (!process.env.OPENAI_API_KEY) {
+        throw new Error('OpenAI API key is required for CV parsing');
+      }
+      const client = this.getOpenAI();
+
+      // Build Responses API request with file and strict JSON schema via instruction
+      const base64 = Buffer.from(fileBuffer).toString('base64');
+      const instruction = `You are an expert CV/Resume parser. Read the uploaded document and return ONLY a JSON object that matches the comprehensive schema described. Do not include markdown fences. Use null for missing fields. Education level must be one of: HIGH_SCHOOL, BACHELORS, MASTERS, PHD, OTHER.`;
+
+      const resp: any = await (client as any).responses.create({
+        model: 'gpt-4o-mini',
+        input: [
+          {
+            role: 'user',
+            content: [
+              { type: 'input_file', filename: fileName, file_data: `data:${mimeType || 'application/octet-stream'};base64,${base64}` },
+              { type: 'input_text', text: `${instruction}\n\nNow output the JSON in the exact structure requested in our schema.` }
+            ]
+          }
+        ],
+        // Encourage JSON
+        max_output_tokens: 4000
+      });
+
+      const msg: any = resp?.output?.[0];
+      const out = msg?.content?.[0];
+      const raw = (out?.text || out?.output_text || '').trim();
+      if (!raw) throw new Error('Empty parse response');
+
+      const cleaned = this.cleanJsonResponse(raw);
+      const parsed = JSON.parse(cleaned);
+      return this.validateAndCleanData(parsed);
+    } catch (error) {
+      console.error('parseFromFile failed:', error);
+      // No fallback: caller must handle the error and report it to the user
+      throw error instanceof Error ? error : new Error('OpenAI parsing failed');
+    }
+  }
+
   private async parseWithOpenAI(content: string): Promise<ParsedCandidateData> {
     const prompt = `
-You are an expert CV/Resume parser. Analyze the following CV content and extract structured information with high accuracy.
+You are an expert CV/Resume parser. Analyze the following CV content and extract ALL structured information with high accuracy.
 
-EXTRACTION RULES:
-1. NAMES: Look for full names at the top of the document, in headers, or contact sections
-2. CONTACT: Extract email addresses (look for @ symbols), phone numbers (various formats), LinkedIn URLs
-3. CURRENT ROLE: Identify the most recent job title and company from work experience
-4. LOCATION: Look for addresses, city/state, or location mentions
-5. EXPERIENCE: Calculate total years based on work history dates, or look for explicit mentions
-6. SKILLS: Separate technical skills (programming languages, tools, frameworks) from soft skills (leadership, communication)
-7. EDUCATION: Extract degrees, institutions, and graduation years
-8. WORK HISTORY: Parse job titles, companies, dates, and descriptions chronologically
-9. CERTIFICATIONS: Look for professional certifications, licenses, or credentials
-10. PROJECTS: Extract notable projects with descriptions and technologies used
+COMPREHENSIVE EXTRACTION RULES:
+
+1. BASIC INFORMATION:
+   - Full name (split into firstName and lastName)
+   - Email address (look for @ symbols)
+   - Phone number (all formats - mobile, landline)
+   - Physical address (street, city, state, zip)
+   - Date of birth (if mentioned)
+   - Nationality/Citizenship
+   - Gender (if mentioned)
+   - Timezone
+
+2. PROFESSIONAL PROFILE:
+   - Current job title (most recent position)
+   - Professional headline/tagline
+   - Current company and location
+   - Professional summary/objective
+   - Total years of experience (calculate from work history)
+   - Seniority level (Junior: 0-2, Mid: 3-5, Senior: 6-10, Lead: 10+)
+
+3. SKILLS BREAKDOWN (ALL 6 CATEGORIES):
+   - Technical Skills: Programming languages, software, technical competencies
+   - Soft Skills: Leadership, communication, interpersonal skills
+   - Programming Languages: ALL programming languages mentioned
+   - Frameworks: Web frameworks, libraries, development frameworks
+   - Tools & Platforms: IDEs, project management tools, design tools
+   - Methodologies: Agile, Scrum, Waterfall, DevOps practices
+
+4. EDUCATION DETAILS:
+   - Education level: Detect EXACT level (HIGH_SCHOOL, BACHELORS, MASTERS, PHD, OTHER)
+   - Universities/Schools attended (ALL of them)
+   - Degrees obtained (Bachelor's → BACHELORS, Master's → MASTERS, etc.)
+   - Graduation years
+   - Certifications and professional licenses
+   - GPA/grades if mentioned
+   - Relevant coursework
+
+5. WORK PREFERENCES:
+   - Expected/desired salary (with currency)
+   - Preferred contract type (permanent, contract, freelance)
+   - Remote work preference (remote, hybrid, onsite)
+   - Willingness to relocate
+   - Preferred locations/cities
+   - Notice period
+   - Available start date
+   - Work permit/visa status
+
+6. INDUSTRY & DOMAIN:
+   - Primary industry (IT, Finance, Healthcare, etc.)
+   - Functional domain (Backend, Frontend, Data Science, etc.)
+   - Notable clients/projects
+   - Awards and achievements
+
+7. ONLINE PRESENCE:
+   - LinkedIn URL
+   - GitHub URL
+   - Portfolio/Personal website
+   - Twitter/X handle
+   - Other professional profiles
+
+8. LANGUAGES:
+   - All spoken languages with proficiency levels
+   - Native language
+   - Language certifications
+
+9. WORK HISTORY (DETAILED):
+   - ALL positions with titles, companies, dates
+   - Key responsibilities and achievements
+   - Technologies used in each role
+   - Team size managed (if applicable)
+   - Notable accomplishments with metrics
+
+10. ADDITIONAL DETAILS:
+    - Hobbies/interests
+    - Volunteer work
+    - Publications/research papers
+    - Conference talks/presentations
+    - Professional memberships
+    - References (if provided)
+
+EDUCATION LEVEL MAPPING:
+- High School/Secondary → HIGH_SCHOOL
+- Bachelor's/BA/BS/B.Tech/B.E. → BACHELORS
+- Master's/MA/MS/M.Tech/M.E./MBA → MASTERS
+- PhD/Doctorate/Ph.D. → PHD
+- Any other education → OTHER
 
 PARSING GUIDELINES:
-- Be precise with data extraction - only include information that is clearly stated
-- For dates, use MM/YYYY format or "Present" for current positions
-- Calculate experience years by analyzing work history date ranges
-- Distinguish between technical skills (hard skills) and soft skills (interpersonal skills)
-- Extract URLs exactly as written (LinkedIn, portfolio, GitHub)
-- For education, prioritize the highest degree or most recent education
-- Include only significant projects that demonstrate skills or achievements
-- Parse phone numbers in international format when possible
-- Extract location as city, state/country format
+- Extract EVERYTHING mentioned in the CV
+- For education level, use EXACT enum values (HIGH_SCHOOL, BACHELORS, MASTERS, PHD, OTHER)
+- Calculate experience years from work history dates
+- Parse all dates in MM/YYYY format
+- Extract salary with currency symbol
+- Identify seniority based on experience and titles
+- Separate all types of skills into correct categories
+- Extract complete work history with all details
 
-TECHNICAL SKILLS EXAMPLES:
-Programming Languages: JavaScript, Python, Java, C++, TypeScript, Go, Rust, PHP, Ruby, Swift, Kotlin
-Frameworks/Libraries: React, Angular, Vue.js, Node.js, Express, Django, Flask, Spring, Laravel, .NET
-Databases: PostgreSQL, MySQL, MongoDB, Redis, Elasticsearch, Oracle, SQL Server
-Cloud/DevOps: AWS, Azure, GCP, Docker, Kubernetes, Jenkins, GitLab CI, Terraform, Ansible
-Tools: Git, Jira, Confluence, Figma, Adobe Creative Suite, Postman, VS Code
-
-SOFT SKILLS EXAMPLES:
-Leadership, Communication, Problem Solving, Team Collaboration, Project Management, Critical Thinking, Adaptability, Time Management, Mentoring, Strategic Planning
-
-Return a JSON object with the following exact structure:
+Return a JSON object with the following comprehensive structure:
 
 {
   "firstName": "string or null",
-  "lastName": "string or null", 
+  "lastName": "string or null",
   "email": "string or null",
   "phone": "string or null",
+  "address": "string or null",
+  "dateOfBirth": "string or null",
+  "nationality": "string or null",
+  "gender": "string or null",
+  "timezone": "string or null",
   "currentTitle": "string or null",
+  "professionalHeadline": "string or null",
   "currentCompany": "string or null",
   "currentLocation": "string or null",
-  "linkedinUrl": "string or null",
-  "portfolioUrl": "string or null",
-  "githubUrl": "string or null",
   "summary": "string or null",
   "experienceYears": "number or null",
+  "seniorityLevel": "JUNIOR|MID_LEVEL|SENIOR|LEAD|EXECUTIVE or null",
   "technicalSkills": ["array of technical skills"],
   "softSkills": ["array of soft skills"],
-  "education": [{"degree": "string", "institution": "string", "year": number}],
-  "workHistory": [{"title": "string", "company": "string", "startDate": "MM/YYYY", "endDate": "MM/YYYY or Present", "description": "string"}],
+  "programmingLanguages": ["array of programming languages"],
+  "frameworks": ["array of frameworks"],
+  "toolsAndPlatforms": ["array of tools"],
+  "methodologies": ["array of methodologies"],
+  "educationLevel": "HIGH_SCHOOL|BACHELORS|MASTERS|PHD|OTHER or null",
+  "universities": ["array of all universities/schools"],
+  "degrees": ["array of all degrees"],
+  "education": [{"degree": "string", "institution": "string", "year": number, "gpa": "string or null"}],
+  "graduationYear": "number or null",
   "certifications": ["array of certifications"],
-  "languages": ["array of spoken languages"],
-  "projects": [{"name": "string", "description": "string", "technologies": ["array of technologies"]}]
+  "expectedSalary": "string with currency or null",
+  "preferredContractType": "PERMANENT|CONTRACT|FREELANCE|INTERNSHIP or null",
+  "freelancer": "boolean or null",
+  "remotePreference": "REMOTE|HYBRID|ONSITE|FLEXIBLE or null",
+  "relocationWillingness": "boolean or null",
+  "mobilityCountries": ["preferred countries"],
+  "mobilityCities": ["preferred cities"],
+  "workPermitType": "string or null",
+  "availableFrom": "MM/YYYY or null",
+  "noticePeriod": "string or null",
+  "primaryIndustry": "string or null",
+  "functionalDomain": "string or null",
+  "linkedinUrl": "string or null",
+  "githubUrl": "string or null",
+  "portfolioUrl": "string or null",
+  "personalWebsite": "string or null",
+  "videoUrl": "string or null",
+  "languages": ["array of spoken languages with proficiency"],
+  "nativeLanguage": "string or null",
+  "workHistory": [{
+    "title": "string",
+    "company": "string",
+    "startDate": "MM/YYYY",
+    "endDate": "MM/YYYY or Present",
+    "description": "string",
+    "achievements": ["array of achievements"],
+    "technologies": ["technologies used"]
+  }],
+  "projects": [{
+    "name": "string",
+    "description": "string",
+    "role": "string",
+    "technologies": ["array of technologies"],
+    "link": "string or null"
+  }],
+  "publications": ["array of publications"],
+  "awards": ["array of awards"],
+  "references": [{
+    "name": "string",
+    "title": "string",
+    "company": "string",
+    "email": "string",
+    "phone": "string"
+  }],
+  "hobbies": ["array of hobbies/interests"],
+  "volunteerWork": ["array of volunteer experiences"]
 }
 
 IMPORTANT: 
 - Return ONLY valid JSON without markdown formatting
-- Use null for missing information, not empty strings
-- Ensure all arrays are properly formatted
-- Double-check that technical and soft skills are correctly categorized
-- Verify that dates are in the correct MM/YYYY format
+- Use null for missing information
+- Education level MUST be one of: HIGH_SCHOOL, BACHELORS, MASTERS, PHD, OTHER
+- Extract ALL information available in the CV
+- Be thorough and comprehensive
 
 CV CONTENT TO PARSE:
 ${content}`;
@@ -196,13 +424,13 @@ ${content}`;
   private validateAndCleanData(data: any): ParsedCandidateData {
     const cleaned: ParsedCandidateData = {};
 
-    // Basic string fields with enhanced validation
-    const stringFields = [
-      'firstName', 'lastName', 'email', 'phone', 'currentTitle', 'currentCompany', 
-      'currentLocation', 'linkedinUrl', 'portfolioUrl', 'githubUrl', 'summary'
+    // Basic Information - Enhanced string fields
+    const basicStringFields = [
+      'firstName', 'lastName', 'email', 'phone', 'address', 'dateOfBirth', 
+      'nationality', 'gender', 'timezone'
     ];
     
-    stringFields.forEach(field => {
+    basicStringFields.forEach(field => {
       if (data[field] && typeof data[field] === 'string' && data[field].trim() !== '') {
         let value = data[field].trim();
         
@@ -213,11 +441,59 @@ ${content}`;
         if (field === 'phone') {
           value = this.cleanPhoneNumber(value);
         }
-        if (field.includes('Url') && !this.isValidUrl(value)) {
-          return; // Skip invalid URLs
-        }
         
         (cleaned as any)[field] = value;
+      }
+    });
+
+    // Professional Profile fields
+    const professionalFields = [
+      'currentTitle', 'professionalHeadline', 'currentCompany', 
+      'currentLocation', 'summary', 'seniorityLevel'
+    ];
+    
+    professionalFields.forEach(field => {
+      if (data[field] && typeof data[field] === 'string' && data[field].trim() !== '') {
+        (cleaned as any)[field] = data[field].trim();
+      }
+    });
+
+    // Work Preferences fields
+    const workPreferenceFields = [
+      'expectedSalary', 'preferredContractType', 'remotePreference',
+      'workPermitType', 'availableFrom', 'noticePeriod'
+    ];
+    
+    workPreferenceFields.forEach(field => {
+      if (data[field] && typeof data[field] === 'string' && data[field].trim() !== '') {
+        (cleaned as any)[field] = data[field].trim();
+      }
+    });
+
+    // Boolean fields
+    const booleanFields = ['freelancer', 'relocationWillingness'];
+    booleanFields.forEach(field => {
+      if (typeof data[field] === 'boolean') {
+        (cleaned as any)[field] = data[field];
+      }
+    });
+
+    // Industry & Domain fields  
+    const industryFields = ['primaryIndustry', 'functionalDomain'];
+    industryFields.forEach(field => {
+      if (data[field] && typeof data[field] === 'string' && data[field].trim() !== '') {
+        (cleaned as any)[field] = data[field].trim();
+      }
+    });
+
+    // Online Presence - validate URLs
+    const urlFields = ['linkedinUrl', 'githubUrl', 'portfolioUrl', 'personalWebsite', 'videoUrl'];
+    urlFields.forEach(field => {
+      if (data[field] && typeof data[field] === 'string' && data[field].trim() !== '') {
+        const url = data[field].trim();
+        if (this.isValidUrl(url)) {
+          (cleaned as any)[field] = url;
+        }
       }
     });
 
@@ -231,54 +507,97 @@ ${content}`;
           cleaned.lastName = nameParts.slice(1).join(' ');
         }
       }
-      // Try to extract from name field
-      else if (data.name && typeof data.name === 'string') {
-        const nameParts = data.name.trim().split(' ').filter((part: string) => part.length > 0);
-        if (nameParts.length >= 2) {
-          cleaned.firstName = nameParts[0];
-          cleaned.lastName = nameParts.slice(1).join(' ');
-        }
-      }
     }
 
-    // Enhanced array fields with better categorization
-    const arrayFields = ['technicalSkills', 'softSkills', 'certifications', 'languages'];
-    arrayFields.forEach(field => {
+    // All 6 skill categories
+    const skillCategories = [
+      'technicalSkills', 'softSkills', 'programmingLanguages', 
+      'frameworks', 'toolsAndPlatforms', 'methodologies'
+    ];
+    
+    skillCategories.forEach(field => {
       if (Array.isArray(data[field])) {
         (cleaned as any)[field] = data[field]
           .filter((item: any) => typeof item === 'string' && item.trim() && item.trim().length > 1)
           .map((item: string) => this.capitalizeSkill(item.trim()))
-          .filter((item: string, index: number, arr: string[]) => arr.indexOf(item) === index); // Remove duplicates
+          .filter((item: string, index: number, arr: string[]) => arr.indexOf(item) === index);
       } else {
         (cleaned as any)[field] = [];
       }
     });
 
-    // Enhanced experience years calculation
+    // Additional array fields
+    const additionalArrayFields = [
+      'certifications', 'languages', 'mobilityCountries', 'mobilityCities',
+      'universities', 'degrees', 'publications', 'awards', 'hobbies', 'volunteerWork'
+    ];
+    
+    additionalArrayFields.forEach(field => {
+      if (Array.isArray(data[field])) {
+        (cleaned as any)[field] = data[field]
+          .filter((item: any) => typeof item === 'string' && item.trim() && item.trim().length > 1)
+          .map((item: string) => item.trim())
+          .filter((item: string, index: number, arr: string[]) => arr.indexOf(item) === index);
+      } else {
+        (cleaned as any)[field] = [];
+      }
+    });
+
+    // Native language
+    if (data.nativeLanguage && typeof data.nativeLanguage === 'string') {
+      cleaned.nativeLanguage = data.nativeLanguage.trim();
+    }
+
+    // Experience years calculation
     if (typeof data.experienceYears === 'number' && data.experienceYears >= 0 && data.experienceYears <= 50) {
       cleaned.experienceYears = Math.round(data.experienceYears);
-    } else if (typeof data.experience === 'number' && data.experience >= 0 && data.experience <= 50) {
-      cleaned.experienceYears = Math.round(data.experience);
     } else if (Array.isArray(data.workHistory) && data.workHistory.length > 0) {
-      // Calculate from work history
       cleaned.experienceYears = this.calculateExperienceFromWorkHistory(data.workHistory);
     }
 
-    // Enhanced education parsing
+    // Education level - MUST be one of the valid enum values
+    if (data.educationLevel && typeof data.educationLevel === 'string') {
+      const validLevels = ['HIGH_SCHOOL', 'BACHELORS', 'MASTERS', 'PHD', 'OTHER'];
+      const level = data.educationLevel.toUpperCase();
+      if (validLevels.includes(level)) {
+        cleaned.educationLevel = level;
+      } else {
+        // Map common variations
+        const levelMap: Record<string, string> = {
+          'BACHELOR': 'BACHELORS',
+          'MASTER': 'MASTERS',
+          'DOCTORATE': 'PHD',
+          'HIGHSCHOOL': 'HIGH_SCHOOL',
+          'HIGH SCHOOL': 'HIGH_SCHOOL'
+        };
+        cleaned.educationLevel = levelMap[level] || 'OTHER';
+      }
+    }
+
+    // Graduation year
+    if (data.graduationYear) {
+      const year = this.validateYear(data.graduationYear);
+      if (year) {
+        cleaned.graduationYear = year;
+      }
+    }
+
+    // Enhanced education parsing with GPA
     if (Array.isArray(data.education)) {
       cleaned.education = data.education
         .filter((edu: any) => edu && typeof edu === 'object' && edu.degree && edu.institution)
         .map((edu: any) => ({
           degree: this.cleanDegree(edu.degree),
           institution: this.cleanInstitution(edu.institution),
-          year: this.validateYear(edu.year)
+          year: this.validateYear(edu.year),
+          gpa: edu.gpa ? String(edu.gpa).trim() : undefined
         }))
         .filter((edu: any) => edu.degree && edu.institution);
     } else {
       cleaned.education = [];
     }
 
-    // Enhanced work history parsing
+    // Enhanced work history with achievements and technologies
     if (Array.isArray(data.workHistory)) {
       cleaned.workHistory = data.workHistory
         .filter((work: any) => work && typeof work === 'object' && work.title && work.company)
@@ -287,30 +606,52 @@ ${content}`;
           company: work.company.trim(),
           startDate: this.cleanDate(work.startDate),
           endDate: this.cleanDate(work.endDate),
-          description: work.description ? work.description.trim() : undefined
+          description: work.description ? work.description.trim() : undefined,
+          achievements: Array.isArray(work.achievements) 
+            ? work.achievements.filter((a: any) => typeof a === 'string' && a.trim()).map((a: string) => a.trim())
+            : undefined,
+          technologies: Array.isArray(work.technologies)
+            ? work.technologies.filter((t: any) => typeof t === 'string' && t.trim()).map((t: string) => t.trim())
+            : undefined
         }))
         .filter((work: any) => work.title && work.company);
     } else {
       cleaned.workHistory = [];
     }
 
-    // Enhanced projects parsing
+    // Enhanced projects with role and link
     if (Array.isArray(data.projects)) {
       cleaned.projects = data.projects
         .filter((proj: any) => proj && typeof proj === 'object' && proj.name)
         .map((proj: any) => ({
           name: proj.name.trim(),
           description: proj.description ? proj.description.trim() : undefined,
+          role: proj.role ? proj.role.trim() : undefined,
           technologies: Array.isArray(proj.technologies) 
             ? proj.technologies
                 .filter((tech: any) => typeof tech === 'string' && tech.trim())
                 .map((tech: string) => this.capitalizeSkill(tech.trim()))
                 .filter((tech: string, index: number, arr: string[]) => arr.indexOf(tech) === index)
-            : []
+            : [],
+          link: proj.link && this.isValidUrl(proj.link) ? proj.link.trim() : undefined
         }))
         .filter((proj: any) => proj.name);
     } else {
       cleaned.projects = [];
+    }
+
+    // References parsing
+    if (Array.isArray(data.references)) {
+      cleaned.references = data.references
+        .filter((ref: any) => ref && typeof ref === 'object' && ref.name)
+        .map((ref: any) => ({
+          name: ref.name.trim(),
+          title: ref.title ? ref.title.trim() : undefined,
+          company: ref.company ? ref.company.trim() : undefined,
+          email: ref.email && this.isValidEmail(ref.email) ? ref.email.trim() : undefined,
+          phone: ref.phone ? this.cleanPhoneNumber(ref.phone) : undefined
+        }))
+        .filter((ref: any) => ref.name);
     }
 
     return cleaned;

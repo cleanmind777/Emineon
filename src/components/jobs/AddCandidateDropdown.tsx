@@ -8,9 +8,10 @@ interface AddCandidateDropdownProps {
   onCreateNew: () => void;
   onFindBestMatches?: () => void;
   className?: string;
+  buttonClassName?: string;
 }
 
-export function AddCandidateDropdown({ onAddExisting, onCreateNew, onFindBestMatches, className = '' }: AddCandidateDropdownProps) {
+export function AddCandidateDropdown({ onAddExisting, onCreateNew, onFindBestMatches, className = '', buttonClassName = '' }: AddCandidateDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [dropdownPosition, setDropdownPosition] = useState<'left' | 'right'>('left');
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -47,9 +48,10 @@ export function AddCandidateDropdown({ onAddExisting, onCreateNew, onFindBestMat
   return (
     <div className={`relative ${className}`} ref={dropdownRef}>
       <button
+        data-test="add-candidate-dropdown"
         ref={buttonRef}
         onClick={() => setIsOpen(!isOpen)}
-        className="inline-flex items-center justify-center px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-300 bg-transparent hover:bg-gray-50 text-gray-700 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 space-x-2"
+        className={`inline-flex items-center justify-center px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-300 bg-transparent hover:bg-gray-50 text-gray-700 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 space-x-2 ${buttonClassName}`}
       >
         <UserPlus className="h-4 w-4" />
         <span>Add Candidate</span>
@@ -62,6 +64,7 @@ export function AddCandidateDropdown({ onAddExisting, onCreateNew, onFindBestMat
         }`}>
           <div className="py-1">
             <button
+              data-test="add-existing-candidate"
               onClick={() => {
                 onAddExisting();
                 setIsOpen(false);
@@ -78,6 +81,7 @@ export function AddCandidateDropdown({ onAddExisting, onCreateNew, onFindBestMat
             </button>
             
             <button
+              data-test="create-new-candidate"
               onClick={() => {
                 onCreateNew();
                 setIsOpen(false);
@@ -95,6 +99,7 @@ export function AddCandidateDropdown({ onAddExisting, onCreateNew, onFindBestMat
 
             {onFindBestMatches && (
               <button
+                data-test="find-best-matches"
                 onClick={() => {
                   onFindBestMatches();
                   setIsOpen(false);

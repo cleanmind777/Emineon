@@ -8,7 +8,6 @@ import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import { CreateProjectModal } from '@/components/projects/CreateProjectModal';
-import { UniversalAlgoliaSearch } from '@/components/search/UniversalAlgoliaSearch';
 import { 
   Plus, 
   Search, 
@@ -29,6 +28,7 @@ import {
   Briefcase,
   MapPin
 } from 'lucide-react';
+import { AnimatedPageTitle } from '@/components/ui/AnimatedPageTitle';
 
 interface Project {
   id: string;
@@ -229,10 +229,8 @@ export default function ProjectsPage() {
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [urgencyFilter, setUrgencyFilter] = useState<string>('');
   
-  // Algolia search state
-  const [algoliaResults, setAlgoliaResults] = useState<any[]>([]);
-  const [algoliaLoading, setAlgoliaLoading] = useState(false);
-  const [hasSearchQuery, setHasSearchQuery] = useState(false);
+  // Search state
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     fetchProjects();
@@ -249,36 +247,24 @@ export default function ProjectsPage() {
       if (!response.ok) throw new Error('Failed to fetch projects');
       
       const data = await response.json();
-      setProjects(data.projects);
+      // The API returns { success: true, data: [...] }
+      setProjects(data.data || []);
     } catch (error) {
       console.error('Error fetching projects:', error);
+      setProjects([]); // Set empty array on error
     } finally {
       setLoading(false);
     }
   };
 
-  // Use Algolia results when searching, otherwise show all projects from API
-  const displayProjects = hasSearchQuery && algoliaResults.length > 0 
-    ? algoliaResults.map((hit, index) => ({
-        id: hit.objectID || hit.id,
-        name: hit.name,
-        clientName: hit.clientName,
-        description: hit.description,
-        status: hit.status,
-        urgency: hit.urgency,
-        skillsRequired: hit.skills || hit.skillsRequired || [],
-        startDate: hit.startDate,
-        endDate: hit.endDate,
-        budget: hit.budget,
-        progress: hit.progress || 0,
-        teamSize: hit.teamSize || 0,
-        _highlightResult: hit._highlightResult,
-      }))
-    : projects;
-
-  const filteredProjects = displayProjects.filter(project => {
-    // Remove search logic since Algolia handles it
-    const matchesSearch = true;
+  // Filter projects based on search query
+  const filteredProjects = (projects || []).filter(project => {
+    // Search logic
+    const matchesSearch = !searchQuery.trim() || 
+      project.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      project.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      project.clientName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      project.status?.toLowerCase().includes(searchQuery.toLowerCase());
     
     let matchesFilter = true;
     
@@ -333,7 +319,7 @@ export default function ProjectsPage() {
         <div className="mb-8">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">Projects</h1>
+              <AnimatedPageTitle title="Projects" Icon={Briefcase} />
               <p className="text-gray-600 mt-1">
                 Manage multi-position recruitment projects and track progress
               </p>
@@ -359,7 +345,7 @@ export default function ProjectsPage() {
           {[
             { 
               label: 'Active Projects', 
-              value: projects.filter(p => p.status === 'ACTIVE').length, 
+              value: (projects || []).filter(p => p.status === 'ACTIVE').length, 
               change: '+8%', 
               icon: CheckCircle2, 
               filter: 'active',
@@ -367,7 +353,7 @@ export default function ProjectsPage() {
             },
             { 
               label: 'Critical Projects', 
-              value: projects.filter(p => p.urgencyLevel === 'CRITICAL').length, 
+              value: (projects || []).filter(p => p.urgencyLevel === 'CRITICAL').length, 
               change: '+2 this week', 
               icon: AlertCircle, 
               filter: 'critical',
@@ -375,7 +361,7 @@ export default function ProjectsPage() {
             },
             { 
               label: 'Total Positions', 
-              value: projects.reduce((sum, p) => sum + p.totalPositions, 0), 
+              value: (projects || []).reduce((sum, p) => sum + p.totalPositions, 0), 
               change: '+23%', 
               icon: Users, 
               filter: null,
@@ -383,7 +369,7 @@ export default function ProjectsPage() {
             },
             { 
               label: 'Filled Positions', 
-              value: projects.reduce((sum, p) => sum + p.filledPositions, 0), 
+              value: (projects || []).reduce((sum, p) => sum + p.filledPositions, 0), 
               change: '-2 positions', 
               icon: TrendingUp, 
               filter: null,
@@ -431,16 +417,14 @@ export default function ProjectsPage() {
         {/* Search and Filters */}
         <div className="flex flex-col lg:flex-row gap-4 mb-6">
           {/* Search */}
-          <div className="flex-1">
-            <UniversalAlgoliaSearch
-              onResults={(results) => {
-                setAlgoliaResults(results);
-                setHasSearchQuery(results.length > 0);
-              }}
-              onLoading={setAlgoliaLoading}
+          <div className="flex-1 relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search projects, clients, or skills..."
-              searchType="projects"
-              className="w-full"
+              className="w-full pl-10 pr-8 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
           
@@ -526,7 +510,7 @@ export default function ProjectsPage() {
             </Card>
           ) : (
             filteredProjects.map((project) => (
-              <Card key={project.id} className="p-6 hover:shadow-lg transition-shadow">
+              <Card key={project.id} className="p-6 hover:shadow-lg glow-card transition-shadow">
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-2">
@@ -564,7 +548,7 @@ export default function ProjectsPage() {
                       </p>
                     )}
 
-                    {project.skillsRequired.length > 0 && (
+                    {Array.isArray(project.skillsRequired) && project.skillsRequired.length > 0 && (
                       <div className="flex flex-wrap gap-1 mb-3">
                         {project.skillsRequired.slice(0, 5).map((skill, index) => (
                           <span
@@ -641,7 +625,7 @@ export default function ProjectsPage() {
                     <div className="text-sm font-medium text-gray-900 mb-2">
                       Recent Activity
                     </div>
-                    {project.activities.length > 0 ? (
+                    {Array.isArray(project.activities) && project.activities.length > 0 ? (
                       <div className="space-y-1">
                         {project.activities.slice(0, 2).map((activity) => (
                           <div key={activity.id} className="text-xs text-gray-600">
