@@ -1,4 +1,12 @@
 import { OpenAI } from 'openai';
+// Lazy import for Google Document AI to avoid bundling in edge contexts
+let DocumentAI: any;
+try {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  DocumentAI = require('@google-cloud/documentai');
+} catch (_) {
+  DocumentAI = null;
+}
 import { z } from 'zod';
 
 // Complete schema matching all 80+ database fields
@@ -165,6 +173,7 @@ export type ParsedCandidateData = z.infer<typeof CandidateSchema>;
 
 export class EnhancedCVParserService {
   private openai: OpenAI | null = null;
+  private useDocAI: boolean = process.env.USE_GOOGLE_DOCAI === 'true';
   // Canonical JSON Schema for Responses API strict output
   private static readonly candidateJsonSchema: any = {
     $schema: 'http://json-schema.org/draft-07/schema#',
@@ -447,6 +456,14 @@ export class EnhancedCVParserService {
 
   async parseFromFile(fileBuffer: Buffer, fileName: string, mimeType?: string): Promise<ParsedCandidateData> {
     try {
+      // Feature-flagged Google Document AI path
+      if (this.useDocAI && DocumentAI && process.env.GOOGLE_PROJECT_ID && process.env.GOOGLE_LOCATION && process.env.GOOGLE_DOCAI_PROCESSOR_ID) {
+        const text = await this.extractTextWithDocAI(fileBuffer);
+        if (text && text.trim().length > 0) {
+          return await this.parseFromText(text);
+        }
+      }
+
       const client = this.getOpenAI();
       const base64File = fileBuffer.toString('base64');
       const dataUrl = `data:${mimeType || 'application/octet-stream'};base64,${base64File}`;
@@ -518,6 +535,27 @@ export class EnhancedCVParserService {
       
       throw new Error(`Failed to parse CV: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
+  }
+
+  private async extractTextWithDocAI(fileBuffer: Buffer): Promise<string> {
+    const projectId = process.env.GOOGLE_PROJECT_ID as string;
+    const location = process.env.GOOGLE_LOCATION as string; // e.g., 'eu' or 'us'
+    const processorId = process.env.GOOGLE_DOCAI_PROCESSOR_ID as string;
+    if (!DocumentAI) throw new Error('Document AI SDK not installed');
+    const { DocumentProcessorServiceClient } = DocumentAI.v1;
+    const client = new DocumentProcessorServiceClient();
+    const name = client.processorPath(projectId, location, processorId);
+    const request = {
+      name,
+      rawDocument: {
+        content: fileBuffer.toString('base64'),
+        mimeType: 'application/pdf', // DocAI accepts many types; pdf/docx/images auto-detected
+      },
+    } as any;
+    const [result] = await client.processDocument(request);
+    const doc = result.document;
+    const text = (doc?.text as string) || '';
+    return text;
   }
 
   async parseFromText(textContent: string): Promise<ParsedCandidateData> {
