@@ -116,6 +116,19 @@ You can help with:
 
 Provide detailed, actionable insights based on real data when available. If you found specific candidates or jobs, include them in your response with details. When working with uploaded documents, reference specific content and provide detailed analysis.`;
 
+    // Canned roadmap answers (for investor demo)
+    const q = String(message).toLowerCase();
+    const canned = [
+      {
+        test: (t: string) => /roadmap\s+overview|year\s*1|year\s*2|year\s*3/.test(t),
+        answer: 'Roadmap overview — Year 1: foundation and data quality; ship end‑to‑end consulting workflows and reliable deployment. Year 2: scale and automation; key integrations and matching v2; improve onboarding and low‑touch expansion. Year 3: ecosystem and analytics; partner add‑ons and delivery benchmarks.'
+      },
+    ];
+    const cannedHit = canned.find(c => c.test(q));
+    if (cannedHit) {
+      return NextResponse.json({ message: cannedHit.answer, role: 'assistant' });
+    }
+
     // Prepare messages array
     const messages: any[] = [
       { role: 'system', content: systemPrompt }

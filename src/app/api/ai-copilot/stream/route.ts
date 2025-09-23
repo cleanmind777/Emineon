@@ -204,6 +204,95 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // --- BEGIN: Pre-programmed roadmap FAQ ---
+    const extractText = (msg: any): string => {
+      if (typeof msg === 'string') return msg;
+      if (Array.isArray(msg) && msg.length > 0) {
+        const last = msg[msg.length - 1];
+        if (typeof last === 'string') return last;
+        if (last?.content) return String(last.content);
+      }
+      return '';
+    };
+
+    const q = extractText(input).toLowerCase();
+
+    const canned: Array<{ match: (t: string) => boolean; answer: string }> = [
+      {
+        match: (t) => /what\s+is\s+emineon|why\s+emineon|what\s+do\s+you\s+do|summary/.test(t),
+        answer:
+          'Emineon OS (formerly ATS) is a consulting operating system that unifies candidate intelligence, delivery operations, matching, client collaboration and reporting. Swiss‑engineered, privacy‑first, and intentionally simple. ROI is straightforward: one additional placement or project engagement covers the subscription.'
+      },
+      {
+        match: (t) => /target\s+market|launch\s+region|expansion|sam|tam|som/.test(t),
+        answer:
+          'Target market: Central & Western Europe with Switzerland as launchpad. Priority expansion: DACH + France + Benelux. Serviceable Available Market ≈ 40k firms. Strategic edge: Swiss credibility and data‑sovereignty posture.'
+      },
+      {
+        match: (t) => /customer\s+segments|who\s+are\s+your\s+customers|icp/.test(t),
+        answer:
+          'Customer segments: (1) Consulting companies (management/IT/engineering) with fragmented tools; (2) Staffing & recruitment agencies (SMB/mid); (3) Executive search firms needing better digital systems.'
+      },
+      {
+        match: (t) => /pricing|packages|plans|cost/.test(t),
+        answer:
+          'Pricing (monthly): Starter CHF 99 (1 manager + 15 resources); Growth CHF 198 (2 + 30); Professional CHF 297 (3 + 45); Enterprise CHF 495 (5 + 75+).'
+      },
+      {
+        match: (t) => /market\s+size|numbers|overview|penetration/.test(t),
+        answer:
+          'Market size overview: 40k target firms; average annual value ≈ CHF 3.6k per client; base penetration 2.5% by Year 7 → ~1k clients. TAM ≈ CHF 143M/yr, SAM ≈ CHF 71M/yr, SOM ≈ CHF 3.6M by Year 7.'
+      },
+      {
+        match: (t) => /roadmap|year\s*1|year\s*2|year\s*3/.test(t),
+        answer:
+          'Roadmap: Year 1 → foundation & data quality; end‑to‑end consulting workflows, performance, and deployment. Year 2 → scale, automation, and integrations; matching v2. Year 3 → ecosystem and analytics (plugins/marketplace, delivery metrics and benchmarks).'
+      },
+      {
+        match: (t) => /team\s+roadmap|hiring|fte|headcount/.test(t),
+        answer:
+          'Team plan: 2025–26 grow from 3 to 5 FTE (Founder + Engineers + CSMs). Years 2–7: 8 → 12 → 18 → 30 → 50 FTE as ARR scales (engineering, CSM, sales, product, marketing, finance/HR). CSMs commission‑only early to control fixed costs.'
+      },
+      {
+        match: (t) => /business\s+development|go\s*to\s*market|g2m|sales\s+strategy|leads/.test(t),
+        answer:
+          'BD strategy: founder‑led sales + referrals; advisor/partner intros in DACH/Benelux; demo briefs and fast trials. Illustrative targets: Y1 200–300 convos → 20–35 logos; Y2 400–600 → 60–100; Y3 800–1200 → 120–200. Lead→Trial 25–30%, Trial→Paid 35–45%.'
+      },
+      {
+        match: (t) => /financial\s+plan|revenue|costs|arr|runway/.test(t),
+        answer:
+          'Financials (orders of magnitude): Costs ≈ 260–320k (Y1), 320–420k (Y2), 420–520k (Y3). Revenue ≈ 60–120k (Y1), 250–500k (Y2), 600k–1.2M (Y3). Maintain 12+ months runway; optimize AI spend; keep infra variable.'
+      },
+      {
+        match: (t) => /why\s+now|differentiation|moat|advantage/.test(t),
+        answer:
+          'Differentiation: opinionated OS for consulting workflows (speed + readability), Swiss trust and compliance posture, pragmatic AI, and a clear time‑to‑value story. Competitive moats: data‑sovereignty, operational simplicity, and focus on outcomes.'
+      }
+    ];
+
+    const hit = canned.find(c => c.match(q));
+    if (hit) {
+      if (!stream) {
+        return NextResponse.json({ success: true, output: hit.answer });
+      }
+      const streamResponse = new ReadableStream({
+        start(controller) {
+          const payload = JSON.stringify({ type: 'final_result', data: { success: true, output: hit.answer } });
+          controller.enqueue(`data: ${payload}\n\n`);
+          controller.enqueue(`data: [DONE]\n\n`);
+          controller.close();
+        }
+      });
+      return new NextResponse(streamResponse as any, {
+        headers: {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+        },
+      });
+    }
+    // --- END: Pre-programmed roadmap FAQ ---
+
     console.log(`Streaming AI Copilot Query from ${userId}:`, typeof input === 'string' ? input : 'Messages array');
 
     if (stream) {
@@ -248,59 +337,28 @@ export async function POST(request: NextRequest) {
             controller.enqueue(`data: ${finalData}\n\n`);
             controller.enqueue(`data: [DONE]\n\n`);
             controller.close();
-          } catch (error) {
-            console.error('Error in streaming loop:', error);
-            const errorData = JSON.stringify({
-              type: 'error',
-              data: {
-                success: false,
-                error: error instanceof Error ? error.message : 'Unknown error',
-              }
-            });
-            controller.enqueue(`data: ${errorData}\n\n`);
-            controller.error(error);
+          } catch (err) {
+            console.error('Error in stream response:', err);
+            controller.error(err);
           }
-        },
-      });
-
-      // Return the ReadableStream as SSE
-      return new Response(streamResponse, {
-        headers: {
-          'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache',
-          'Connection': 'keep-alive',
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-        },
-      });
-    } else {
-      // Non-streaming response
-      const result = await run(streamingCopilotAgent, input, {
-        maxTurns,
-        stream: false,
-      });
-
-      return NextResponse.json({
-        success: true,
-        output: result.finalOutput,
-        metadata: {
-          turns: result.newItems?.length || 0,
-          timestamp: new Date().toISOString(),
         }
+      });
+
+      return new NextResponse(streamResponse as any, {
+        headers: {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+        },
       });
     }
 
+    // Non-stream fallback
+    const result = await run(streamingCopilotAgent, input, { maxTurns, stream: false });
+    return NextResponse.json({ success: true, output: result.finalOutput });
   } catch (error) {
     console.error('Streaming copilot API error:', error);
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Internal server error',
-        output: 'I apologize, but I encountered an issue processing your request. Please try again.'
-      },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: 'Copilot error' }, { status: 500 });
   }
 }
 
