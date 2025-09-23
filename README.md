@@ -246,6 +246,10 @@ High level
 
 A practical, realistic financial plan with assumptions, cost model, and revenue projections is in `docs/FINANCIAL_PLAN.md`.
 
+## Business development
+
+Our go-to-market and growth plan is in `docs/BUSINESS_DEVELOPMENT.md`. It aligns targets and cadence with the roadmap and financial plan.
+
 ## License
 
 MIT License - see LICENSE file for details
