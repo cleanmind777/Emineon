@@ -224,9 +224,14 @@ export async function POST(request: NextRequest) {
           'Emineon OS (formerly ATS) is a consulting operating system that unifies candidate intelligence, delivery operations, matching, client collaboration and reporting. Swiss‑engineered, privacy‑first, and intentionally simple. ROI is straightforward: one additional placement or project engagement covers the subscription.'
       },
       {
+        match: (t) => /vision|mission|purpose/.test(t),
+        answer:
+          'Purpose: build a focused consulting operating system with fast time‑to‑value, simple operations, and pragmatic AI. We eliminate fragmentation and make daily delivery predictable.'
+      },
+      {
         match: (t) => /target\s+market|launch\s+region|expansion|sam|tam|som/.test(t),
         answer:
-          'Target market: Central & Western Europe with Switzerland as launchpad. Priority expansion: DACH + France + Benelux. Serviceable Available Market ≈ 40k firms. Strategic edge: Swiss credibility and data‑sovereignty posture.'
+          'Target market: Central & Western Europe with Switzerland as launchpad. Priority expansion: DACH + France + Benelux. Serviceable Available Market ≈ 40k firms. TAM ≈ CHF 143M/yr, SAM ≈ CHF 71M/yr, SOM ≈ CHF 3.6M by Year 7.'
       },
       {
         match: (t) => /customer\s+segments|who\s+are\s+your\s+customers|icp/.test(t),
@@ -236,22 +241,37 @@ export async function POST(request: NextRequest) {
       {
         match: (t) => /pricing|packages|plans|cost/.test(t),
         answer:
-          'Pricing (monthly): Starter CHF 99 (1 manager + 15 resources); Growth CHF 198 (2 + 30); Professional CHF 297 (3 + 45); Enterprise CHF 495 (5 + 75+).'
+          'Pricing (monthly): Starter CHF 99 (1 manager + 15 resources); Growth CHF 198 (2 + 30); Professional CHF 297 (3 + 45); Enterprise CHF 495 (5 + 75+). All pricing is ex. VAT.'
       },
       {
         match: (t) => /market\s+size|numbers|overview|penetration/.test(t),
         answer:
-          'Market size overview: 40k target firms; average annual value ≈ CHF 3.6k per client; base penetration 2.5% by Year 7 → ~1k clients. TAM ≈ CHF 143M/yr, SAM ≈ CHF 71M/yr, SOM ≈ CHF 3.6M by Year 7.'
+          'Market size overview: 40k target firms; average annual value ≈ CHF 3.6k per client; base penetration 2.5% by Year 7 → ~1k clients. Conservative 1% → ~400 clients; aggressive 5% → ~2k clients.'
       },
       {
-        match: (t) => /roadmap|year\s*1|year\s*2|year\s*3/.test(t),
+        match: (t) => /roadmap\s+overview|year\s*1|year\s*2|year\s*3|milestones/.test(t),
         answer:
-          'Roadmap: Year 1 → foundation & data quality; end‑to‑end consulting workflows, performance, and deployment. Year 2 → scale, automation, and integrations; matching v2. Year 3 → ecosystem and analytics (plugins/marketplace, delivery metrics and benchmarks).'
+          'Roadmap: Year 1 → foundation & data quality; end‑to‑end consulting workflows, performance, deployment. Year 2 → scale, automation, and integrations; matching v2; onboarding and low‑touch expansion. Year 3 → ecosystem and analytics (plugins/marketplace, delivery metrics and benchmarks).'
+      },
+      {
+        match: (t) => /year\s*1\b|foundation|data\s+quality/.test(t),
+        answer:
+          'Year 1 focus: Candidate OS v1 (all fields visible/editable in modal + drawer), parsing pipeline (CV + LinkedIn), documents (upload/preview/competence files), notes/timeline/communications, assign to job, performance and observability, staging + production deployment.'
+      },
+      {
+        match: (t) => /year\s*2\b|scale|automation|integrations/.test(t),
+        answer:
+          'Year 2 focus: matching v2 (structured + semantic), selected integrations (email, calendar, storage; CRM/HRIS touchpoints), automation templates (outreach/follow‑ups), bulk operations with guardrails, reliability and low‑touch onboarding.'
+      },
+      {
+        match: (t) => /year\s*3\b|ecosystem|analytics|benchmark/.test(t),
+        answer:
+          'Year 3 focus: plugin interface and curated marketplace, delivery metrics (throughput, cycle times), analytics packages and benchmarks, enterprise rollouts (multi‑office/brand).'
       },
       {
         match: (t) => /team\s+roadmap|hiring|fte|headcount/.test(t),
         answer:
-          'Team plan: 2025–26 grow from 3 to 5 FTE (Founder + Engineers + CSMs). Years 2–7: 8 → 12 → 18 → 30 → 50 FTE as ARR scales (engineering, CSM, sales, product, marketing, finance/HR). CSMs commission‑only early to control fixed costs.'
+          'Team plan: 2025–26 grow from 3 to 5 FTE (Founder + Engineers + CSMs). Years 2–7: 8 → 12 → 18 → 30 → 50 FTE as ARR scales (engineering, CSM, sales, product, marketing, finance/HR). Early CSMs are commission‑only to control fixed costs.'
       },
       {
         match: (t) => /business\s+development|go\s*to\s*market|g2m|sales\s+strategy|leads/.test(t),
@@ -259,14 +279,34 @@ export async function POST(request: NextRequest) {
           'BD strategy: founder‑led sales + referrals; advisor/partner intros in DACH/Benelux; demo briefs and fast trials. Illustrative targets: Y1 200–300 convos → 20–35 logos; Y2 400–600 → 60–100; Y3 800–1200 → 120–200. Lead→Trial 25–30%, Trial→Paid 35–45%.'
       },
       {
-        match: (t) => /financial\s+plan|revenue|costs|arr|runway/.test(t),
+        match: (t) => /financial\s+plan|revenue|costs|arr|runway|spend/.test(t),
         answer:
-          'Financials (orders of magnitude): Costs ≈ 260–320k (Y1), 320–420k (Y2), 420–520k (Y3). Revenue ≈ 60–120k (Y1), 250–500k (Y2), 600k–1.2M (Y3). Maintain 12+ months runway; optimize AI spend; keep infra variable.'
+          'Financials (orders of magnitude): Costs ≈ 260–320k (Y1), 320–420k (Y2), 420–520k (Y3). Revenue ≈ 60–120k (Y1), 250–500k (Y2), 600k–1.2M (Y3). Maintain 12+ months runway; treat AI spend as COGS; keep infra variable.'
       },
       {
-        match: (t) => /why\s+now|differentiation|moat|advantage/.test(t),
+        match: (t) => /differentiation|moat|why\s+now|advantage|positioning/.test(t),
         answer:
-          'Differentiation: opinionated OS for consulting workflows (speed + readability), Swiss trust and compliance posture, pragmatic AI, and a clear time‑to‑value story. Competitive moats: data‑sovereignty, operational simplicity, and focus on outcomes.'
+          'Differentiation: opinionated OS for consulting workflows (speed + readability), Swiss trust and compliance, pragmatic AI, and a clear time‑to‑value story. Moats: data‑sovereignty, operational simplicity, and outcomes focus.'
+      },
+      {
+        match: (t) => /onboarding|first\s+value|trial|adoption/.test(t),
+        answer:
+          'Adoption: 2‑hour guided setup (data import, profiles, email/cloud). First value day one: competence file generation, candidate review, client share link. 30‑day checklist and office hours.'
+      },
+      {
+        match: (t) => /retention|expansion|csms|upsell|cross\s*sell/.test(t),
+        answer:
+          'Retention & expansion: CSM on commission‑only (early), quarterly usage reviews, propose modules (matching, analytics) and seats, playbooks for multi‑office/brand rollouts.'
+      },
+      {
+        match: (t) => /metrics|kpis|dashboard/.test(t),
+        answer:
+          'Core metrics: MRR, churn, logo churn, CAC payback, time to first value, active users. Cadence: monthly pipeline + financials, quarterly strategy + roadmap review.'
+      },
+      {
+        match: (t) => /governance|process|rfc|review/.test(t),
+        answer:
+          'Governance: quarterly reviews with re‑baselining by evidence; small RFCs for material changes; bias to shipping.'
       }
     ];
 
