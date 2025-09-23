@@ -227,87 +227,87 @@ export async function POST(request: NextRequest) {
       {
         match: (t) => /what\s+is\s+emineon|why\s+emineon|what\s+do\s+you\s+do|summary/.test(t),
         answer:
-          '**Overview**\nEmineon OS is a consulting operating system that unifies candidate intelligence, delivery operations, matching, client collaboration, and reporting. It is Swiss‑engineered, privacy‑first, and intentionally simple.\n\n**Problem We Solve**\nFragmented tool stacks (spreadsheets, legacy ATS/CRM/ERP, ad‑hoc files) create operational blind spots and slow delivery.\n\n**What You Get**\n- Candidate OS with complete, editable profiles\n- Parsing (CV + LinkedIn) and document workflows\n- Matching and search (structured now, semantic next)\n- Notes, timeline, communications, competence files\n\n**ROI**\nOne additional placement or project engagement typically covers the subscription."'
+          '**Overview**\nEmineon OS is a consulting operating system that unifies candidate intelligence, delivery operations, matching, client collaboration, and reporting. It is Swiss‑engineered, privacy‑first, and intentionally simple.\n\n**Problem We Solve**\nFragmented tool stacks (spreadsheets, legacy ATS/CRM/ERP, ad‑hoc files) create blind spots and slow delivery.\n\n**Scope**\n- Candidate OS with complete, editable profiles (80+ fields grouped by category)\n- Parsing (CV + LinkedIn), documents (upload, preview, competence files)\n- Matching and search (structured now, hybrid/vector next)\n- Communications timeline and quick actions; notes; assignments to jobs\n\n**Outcomes**\n- Faster, more reliable delivery operations in one system\n- Clear time‑to‑value: one additional placement or project engagement typically covers the subscription'
       },
       {
         match: (t) => /vision|mission|purpose/.test(t),
         answer:
-          '**Purpose**\nBuild a focused consulting OS with fast time‑to‑value, simple operations, and pragmatic AI.\n\n**Principles**\n- Ship outcomes, not features\n- Keep the UI readable and fast\n- Prefer pragmatic AI with human control\n- Optimize for operational reliability and data quality'
+          '**Purpose**\nBuild a focused consulting OS with fast time‑to‑value, simple operations, and pragmatic AI.\n\n**Principles**\n- Ship outcomes, not features\n- Keep the UI readable and fast\n- Prefer pragmatic AI with human control\n- Optimize for operational reliability and data quality\n\n**Positioning**\nSwiss credibility and data‑sovereignty posture, opinionated workflows, and a clear ROI narrative.'
       },
       {
         match: (t) => /target\s+market|launch\s+region|expansion|sam|tam|som/.test(t),
         answer:
-          '**Target Market**\n- Launch: Central & Western Europe with Switzerland\n- Priority expansion: DACH + France + Benelux\n\n**Market Size (indicative)**\n- SAM ≈ 40,000 firms\n- TAM ≈ CHF 143M/yr, SAM ≈ CHF 71M/yr, SOM ≈ CHF 3.6M by Year 7\n\n**Strategic Advantage**\nSwiss credibility, data‑sovereignty posture, and an opinionated OS that reduces complexity.'
+          '**Target Market**\n- Launch: Central and Western Europe with Switzerland\n- Priority expansion: DACH + France + Benelux\n\n**Market Size (indicative)**\n- SAM ≈ 40,000 firms\n- TAM ≈ CHF 143M/year, SAM ≈ CHF 71M/year, SOM ≈ CHF 3.6M by Year 7\n\n**Strategic Advantage**\nSwiss engineering credibility, regulatory and data‑sovereignty advantages, and an opinionated OS that reduces operational complexity.'
       },
       {
         match: (t) => /customer\s+segments|who\s+are\s+your\s+customers|icp/.test(t),
         answer:
-          '**Customer Segments / ICP**\n- Consulting companies (management/IT/engineering) with fragmented stacks\n- Staffing & recruitment agencies (SMB/mid) that need automation and unification\n- Executive search firms seeking better digital client experience and faster matching'
+          '**Customer Segments / ICP**\n- Consulting companies (management/IT/engineering) with fragmented stacks\n- Staffing and recruitment agencies (SMB/mid) overwhelmed by admin and tool sprawl\n- Executive search firms seeking better digital client experience and faster matching'
       },
       {
         match: (t) => /pricing|packages|plans|cost/.test(t),
         answer:
-          '**Pricing (monthly, excl. tax)**\n- Starter: CHF 99 (1 manager + 15 resources)\n- Growth: CHF 198 (2 + 30)\n- Professional: CHF 297 (3 + 45)\n- Enterprise: CHF 495 (5 + 75+)\n\n**Positioning**\nSimple tiers aligned to team size and operational complexity.'
+          '**Pricing (monthly, excl. tax)**\n- Starter: CHF 99 (1 manager + 15 resources)\n- Growth: CHF 198 (2 + 30)\n- Professional: CHF 297 (3 + 45)\n- Enterprise: CHF 495 (5 + 75+)\n\nAligned to team size and operational complexity; kept simple for low‑friction adoption.'
       },
       {
         match: (t) => /market\s+size|numbers|overview|penetration/.test(t),
         answer:
-          '**Market Size**\n- Target firms: ≈ 40k\n- Average annual value per client: ≈ CHF 3.6k\n\n**Penetration Scenarios (Year 7)**\n- Conservative: 1% → ~400 clients\n- Base case: 2.5% → ~1,000 clients\n- Aggressive: 5% → ~2,000 clients'
+          '**Market Size and Penetration**\n- Target firms: ≈ 40,000\n- Average annual value per client: ≈ CHF 3.6k\n\n**Scenarios by Year 7**\n- Conservative: 1% → ~400 clients\n- Base case: 2.5% → ~1,000 clients\n- Aggressive: 5% → ~2,000 clients'
       },
       {
         match: (t) => /roadmap\s+overview|year\s*1|year\s*2|year\s*3|milestones/.test(t),
         answer:
-          '**Roadmap Overview**\n- **Year 1**: Foundation and data quality; ship end‑to‑end consulting workflows; performance and deployment readiness.\n- **Year 2**: Scale and automation; matching v2; key integrations; onboarding and low‑touch expansion.\n- **Year 3**: Ecosystem and analytics; plugin interface/marketplace; delivery metrics and benchmarks.'
+          '**Roadmap Overview**\n\n**Year 1 — Foundation and Data Quality**\n- Candidate OS v1 (all fields visible/editable), Emineon UI\n- Parsing pipeline (CV + LinkedIn), documents upload/preview/competence files\n- Delivery ops: notes, timeline, communications; assignments to jobs\n- Platform: performance, error handling, observability; staging→prod deployment\n\n**Year 2 — Scale, Automation, Integrations**\n- Matching v2: hybrid + vector search; explainable ranking\n- Integrations: email, calendar, storage; selective CRM/HRIS touchpoints\n- Automation: outreach/follow‑up templates; bulk ops with guardrails\n- Onboarding: guided setup, presets, saved searches, permissioned sharing\n\n**Year 3 — Ecosystem and Analytics**\n- Ecosystem: plugin interface and curated marketplace\n- Analytics: delivery metrics (throughput, cycle time), analytics packages, benchmarks\n- Enterprise: multi‑office/brand rollouts'
       },
       {
         match: (t) => /year\s*1\b|foundation|data\s+quality/.test(t),
         answer:
-          '**Year 1 — Foundation & Data Quality**\n- Candidate OS v1 (all fields visible/editable in modal and drawer)\n- Parsing pipeline (CV + LinkedIn) with progressive enhancement\n- Documents (upload, preview, competence files)\n- Notes, timeline, communications (email/LinkedIn/WhatsApp actions)\n- Assign to job, quick actions, clean UI\n- Performance, error handling, observability; staging/production deployment'
+          '**Year 1 — Detailed Scope**\n- Profiles: 80+ user‑facing fields grouped by category; inline edit everywhere (modal + drawer)\n- Parsing: CV/LinkedIn endpoints; client‑side orchestration; manual entry and upload flows\n- Documents: original CV and competence file preview; reliable upload and storage\n- Ops: communications with quick actions; notes and timeline for auditability\n- UX: single OS for intake, profiles, matching, delivery, and reporting\n- SRE: performance hooks, logging, observability, and a clean path to production'
       },
       {
         match: (t) => /year\s*2\b|scale|automation|integrations/.test(t),
         answer:
-          '**Year 2 — Scale, Automation, Integrations**\n- Matching v2 (structured + semantic)\n- Email, calendar, storage; selected CRM/HRIS touchpoints\n- Automation templates (outreach, follow‑ups); bulk ops with guardrails\n- Reliability, onboarding improvements, low‑touch expansion'
+          '**Year 2 — Detailed Scope**\n- Matching v2: hybrid/vector backends; scoring that combines semantic and structured signals\n- Integrations: outbound email and calendar hooks; storage providers; selective CRM/HRIS syncs\n- Automation: templated outreach and follow‑ups; bulk edit flows with safety checks\n- Growth UX: guided onboarding with presets; saved searches and permissioned sharing'
       },
       {
         match: (t) => /year\s*3\b|ecosystem|analytics|benchmark/.test(t),
         answer:
-          '**Year 3 — Ecosystem & Analytics**\n- Plugin interface and curated marketplace\n- Delivery metrics (throughput, cycle times), analytics packages and benchmarks\n- Enterprise rollouts (multi‑office/brand)'
+          '**Year 3 — Detailed Scope**\n- Ecosystem: public interface for partners; curated marketplace for compliant add‑ons\n- Analytics: delivery dashboards, SLA tracking, throughput and cycle times; opt‑in cross‑client benchmarks\n- Enterprise: multi‑office and multi‑brand deployments; org‑level governance'
       },
       {
         match: (t) => /team\s+roadmap|hiring|fte|headcount/.test(t),
         answer:
-          '**Team Roadmap**\n- 2025–26: 3 → 5 FTE (Founder + Engineers + CSMs)\n- Years 2–7 trajectory: 8 → 12 → 18 → 30 → 50 FTE as ARR scales (engineering, CSM, sales, product, marketing, finance/HR)\n- Early CSMs commission‑only to control fixed costs'
+          '**Team Roadmap**\n- 2025–26: 3 → 5 FTE (Founder + Engineers + CSMs)\n- Years 2–7: 8 → 12 → 18 → 30 → 50 FTE as ARR scales (engineering, CSM, sales, product, marketing, finance/HR)\n- Early CSMs are commission‑only to control fixed costs'
       },
       {
         match: (t) => /business\s+development|go\s*to\s*market|g2m|sales\s+strategy|leads/.test(t),
         answer:
-          '**Business Development Strategy**\n- Motions: founder‑led + referrals; advisor/partner intros (DACH/Benelux); demo briefs and fast trials\n- Targets (illustrative):\n  - Y1: 200–300 conversations → 50–80 trials → 20–35 logos\n  - Y2: 400–600 conversations → 120–180 trials → 60–100 logos\n  - Y3: 800–1200 conversations → 240–360 trials → 120–200 logos\n- Conversions: Lead→Trial 25–30%, Trial→Paid 35–45%'
+          '**Business Development Strategy**\n- Motions: founder‑led + referrals; advisor/partner introductions in DACH/Benelux; demo briefs and fast trials\n- Targets (illustrative):\n  - Year 1: 200–300 conversations → 50–80 trials → 20–35 logos\n  - Year 2: 400–600 conversations → 120–180 trials → 60–100 logos\n  - Year 3: 800–1200 conversations → 240–360 trials → 120–200 logos\n- Conversions: Lead→Trial 25–30%, Trial→Paid 35–45%\n- Adoption: 2‑hour guided setup; first‑day value (competence file, candidate review, client share link); 30‑day checklist and office hours'
       },
       {
         match: (t) => /financial\s+plan|revenue|costs|arr|runway|spend/.test(t),
         answer:
-          '**Financial Plan (orders of magnitude)**\n- Costs: ≈ 260–320k (Y1), 320–420k (Y2), 420–520k (Y3)\n- Revenue: ≈ 60–120k (Y1), 250–500k (Y2), 600k–1.2M (Y3)\n- Runway posture: maintain 12+ months; treat AI spend as COGS; keep infra variable'
+          '**Financial Plan (orders of magnitude)**\n- Costs: ≈ 260–320k (Year 1), 320–420k (Year 2), 420–520k (Year 3)\n- Revenue: ≈ 60–120k (Year 1), 250–500k (Year 2), 600k–1.2M (Year 3)\n- Posture: maintain 12+ months runway; treat AI spend as COGS; keep infrastructure variable; monthly financials and quarterly roadmap reviews'
       },
       {
         match: (t) => /differentiation|moat|why\s+now|advantage|positioning/.test(t),
         answer:
-          '**Differentiation & Moat**\n- Opinionated OS for consulting workflows (speed and readability)\n- Swiss trust and compliance posture\n- Pragmatic AI with clear time‑to‑value\n- Moats: data‑sovereignty, operational simplicity, outcomes focus'
+          '**Differentiation and Moat**\n- Opinionated OS for consulting workflows (speed and readability)\n- Swiss trust and compliance posture\n- Pragmatic AI with clear time‑to‑value\n- Moats: data‑sovereignty, operational simplicity, and outcomes focus'
       },
       {
         match: (t) => /onboarding|first\s+value|trial|adoption/.test(t),
         answer:
-          '**Onboarding & First Value**\n- 2‑hour guided setup: import data, configure profiles, connect email/cloud\n- First‑day value: competence file generation, candidate review, client share link\n- 30‑day checklist from admin to specialist users; office hours for Q&A'
+          '**Onboarding and First Value**\n- Guided 2‑hour setup: import data, configure profiles, connect email/storage\n- First‑day value: competence file generation, candidate review, client share link\n- 30‑day checklist and office hours; saved searches and permissioned sharing'
       },
       {
         match: (t) => /retention|expansion|csms|upsell|cross\s*sell/.test(t),
         answer:
-          '**Retention & Expansion**\n- CSM (commission‑only early), quarterly usage reviews\n- Propose modules (matching, analytics) and extra seats\n- Playbooks for multi‑office and multi‑brand rollouts'
+          '**Retention and Expansion**\n- Commission‑only CSMs early; quarterly usage reviews\n- Propose modules (matching, analytics) and additional seats\n- Playbooks for multi‑office and multi‑brand rollouts'
       },
       {
         match: (t) => /metrics|kpis|dashboard/.test(t),
         answer:
-          '**Metrics & Cadence**\n- Core: MRR, churn, logo churn, CAC payback, time to first value, active users\n- Reviews: monthly pipeline + financials; quarterly strategy and roadmap'
+          '**Metrics and Cadence**\n- Core KPIs: MRR, churn, logo churn, CAC payback, time to first value, active users\n- Reviews: monthly pipeline + financials; quarterly strategy and roadmap (re‑baselining by evidence)'
       },
       {
         match: (t) => /governance|process|rfc|review/.test(t),

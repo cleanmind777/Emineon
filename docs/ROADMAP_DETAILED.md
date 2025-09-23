@@ -89,3 +89,64 @@ This document expands the executive roadmap into concrete milestones, features, 
 ---
 
 Source of truth for high‑level goals: `docs/ROADMAP.md`. This file is the working plan used for execution.
+
+## Pages & API Audit (initial pass)
+
+UI Pages
+
+| Path | Purpose | Status | Priority |
+|---|---|---|---|
+| / | Home redirect and quick handoff to copilot | Ready (build OK), needs runtime QA | High |
+| /dashboard | Overview widgets and navigation | Ready (build OK), needs runtime QA | High |
+| /candidates | Candidate list, filters, actions | In progress (new list client in repo), needs end‑to‑end QA | Critical |
+| /candidates/[id] | Candidate detail and actions | In progress, verify edit and docs preview | Critical |
+| /jobs | Job list and kanban | In progress, verify create/close/assign flows | High |
+| /jobs/[id] | Job detail with candidates and actions | In progress, verify pipeline and status updates | High |
+| /clients | Client list and basic profile/drawers | In progress | Medium |
+| /projects | Project tracker (lightweight) | In progress | Medium |
+| /competence-files | Competence file workspace | In progress, verify generate/preview | Critical |
+| /assessments | Assessments management | Planned (API present), UI thin | Medium |
+| /assignments | Assignments overview | In progress | Medium |
+| /analytics | KPIs (early) | Planned (skeleton) | Medium |
+| /reports | Reports (skeleton) | Planned | Medium |
+| /notes | Notes hub | In progress | Medium |
+| /user | User profile | In progress | Low |
+| /workflows | Workflow stubs | Planned | Low |
+| /video-interviews | Video interviews stubs | Planned | Low |
+| /(dashboard)/ai-copilot | Copilot chat with roadmap FAQ pills | Ready (canned + structured) | Critical |
+| /ai-tools | Tools index | Ready | Low |
+| /ai-tools/content-generator | Content generator | Ready | Low |
+| /insights | Insights stub | Planned | Low |
+| /admin/portal-manager | Admin portal | In progress | Medium |
+| /apply/[jobId] | Public apply flow | Ready (build OK), needs runtime QA | High |
+| /sign-in, /sign-up | Auth pages | Ready | High |
+| /unauthorized | Guard page | Ready | High |
+
+Key APIs (representative)
+
+| Route | Purpose | Status | Priority |
+|---|---|---|---|
+| /api/candidates (CRUD, search) | Core candidates API | In progress (Neon/pg paths live) | Critical |
+| /api/candidates/parse-cv, /parse-linkedin | Parsing endpoints | In progress | Critical |
+| /api/candidates/vector-search | Vector search | Ready (hybrid/vector backends) | High |
+| /api/jobs (CRUD) | Jobs management | In progress | High |
+| /api/competence-files/* | Generate/preview/download | In progress | Critical |
+| /api/ai-copilot/chat, /stream | Copilot chat & streaming | Ready (canned + structured policy) | Critical |
+| /api/knowledge/ingest, /search | Docs ingestion and search | Ready | High |
+| /api/ai/search (hybrid) | App-wide hybrid search | Ready | High |
+| /api/clients/*, /projects/* | Client/project ops | In progress | Medium |
+| /api/assessments/* | Assessments | Planned | Medium |
+
+Gaps and improvements (initial)
+
+- Candidates and jobs: complete end‑to‑end QA on create/edit/assign/close; add optimistic updates and error handling.
+- Competence files: finalize structured generate flow, consistent preview, and export.
+- Parsing: add robust error surfacing and field mapping audits on a set of golden CVs and LinkedIn profiles.
+- Copilot: keep answers in sync with docs; add context‑aware links into app screens where relevant.
+- Onboarding: add guided checklist and presets; improve saved searches and permissioned sharing.
+
+Action items
+
+- Expand e2e coverage for candidates, jobs, competence files, parsing, and copilot FAQ flows.
+- Track issues per gap with owner and estimate; link from this document.
+- Re-baseline statuses after QA and update the priority flags accordingly.
