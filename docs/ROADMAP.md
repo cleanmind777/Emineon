@@ -2,6 +2,24 @@
 
 This is a practical, evolving plan. Timelines are guidance. We bias to shipping value and keeping complexity low.
 
+## Executive Summary
+
+Purpose
+
+- Build a focused consulting operating system with fast time‑to‑value, simple operations, and pragmatic AI.
+
+Milestones
+
+- Year 1: Ship end‑to‑end consulting workflows, ensure data quality and performance, production‑ready deployment.
+- Year 2: Scale and automate. Deliver key integrations and matching v2. Improve onboarding and low‑touch expansion.
+- Year 3: Open the ecosystem. Introduce analytics and benchmarks. Enable partner add‑ons and enterprise rollouts.
+
+Outcomes
+
+- Product: all candidate/client/project workflows in one OS; reliable and fast.
+- Market: establish credibility in Central & Western Europe; expand across DACH, France, Benelux.
+- Business: clear ROI narrative; measured growth with disciplined costs and quarterly re‑baselining.
+
 ## Target Market
 
 ### Primary Launch Region
