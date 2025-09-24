@@ -1,4 +1,5 @@
 import { put, del, list } from '@vercel/blob';
+import { Storage } from '@google-cloud/storage';
 
 // Normalize possible env var names for Vercel Blob token
 const EFFECTIVE_BLOB_TOKEN =
@@ -41,7 +42,97 @@ export interface FileMetadata {
   uploadedAt: string;
 }
 
-export class UniversalStorageService {
+// --- GCS Storage Service ---
+class GoogleCloudStorageService {
+  private storage: Storage;
+  private bucketName: string;
+
+  constructor() {
+    this.storage = new Storage(); // Auth is handled by Workload Identity Federation on Vercel
+    this.bucketName = process.env.GCS_BUCKET_NAME!;
+  }
+
+  private generateFilePath(category: FileCategory, fileName: string): string {
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const sanitizedFileName = fileName.replace(/[^a-zA-Z0-9.-]/g, '_');
+    const uniqueFileName = `${timestamp}_${sanitizedFileName}`;
+    const dateFolder = new Date().toISOString().slice(0, 7); // YYYY-MM
+    return `${category}/${dateFolder}/${uniqueFileName}`;
+  }
+
+  async uploadFile(
+    buffer: Buffer,
+    fileName: string,
+    contentType: string,
+    category: FileCategory,
+    metadata?: Partial<FileMetadata>
+  ): Promise<FileUploadResult> {
+    try {
+      const filePath = this.generateFilePath(category, fileName);
+      const file = this.storage.bucket(this.bucketName).file(filePath);
+
+      await file.save(buffer, {
+        contentType,
+        metadata: {
+          cacheControl: 'public, max-age=31536000',
+          metadata: {
+            ...metadata,
+            category,
+            uploadedAt: new Date().toISOString(),
+          },
+        },
+      });
+
+      // GCS files can be accessed via a standard URL format
+      const publicUrl = `https://storage.googleapis.com/${this.bucketName}/${filePath}`;
+
+      return {
+        url: publicUrl,
+        path: filePath,
+        fileName: fileName,
+        size: buffer.length,
+        contentType,
+        metadata,
+      };
+    } catch (error) {
+      console.error(`GCS - Failed to upload ${category} file:`, error);
+      throw new Error(`File upload failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+  
+  async getFileUrl(filePathOrUrl: string): Promise<string> {
+    if (filePathOrUrl.startsWith('http')) {
+      return filePathOrUrl;
+    }
+    return `https://storage.googleapis.com/${this.bucketName}/${filePathOrUrl}`;
+  }
+
+  async deleteFile(fileUrl: string): Promise<void> {
+    try {
+      const url = new URL(fileUrl);
+      const bucketName = url.hostname.split('.')[0];
+      const filePath = url.pathname.substring(1);
+      await this.storage.bucket(bucketName).file(filePath).delete();
+    } catch (error) {
+      console.warn('GCS - Failed to delete file:', fileUrl, error);
+    }
+  }
+
+  async fileExists(fileUrl: string): Promise<boolean> {
+    try {
+      const url = new URL(fileUrl);
+      const bucketName = url.hostname.split('.')[0];
+      const filePath = url.pathname.substring(1);
+      const [exists] = await this.storage.bucket(bucketName).file(filePath).exists();
+      return exists;
+    } catch {
+      return false;
+    }
+  }
+}
+
+// --- Vercel Blob Storage Service (existing code, renamed) ---
+export class VercelBlobStorageService {
   private readonly bucketPrefix = 'emineon-ats';
 
   // Generate organized file path
@@ -268,10 +359,18 @@ export class LocalUniversalStorage {
 
 // Create storage service based on environment
 function createUniversalStorage() {
-  // Prefer Vercel Blob when token is present; otherwise fallback to local even in production
-  if (process.env.BLOB_READ_WRITE_TOKEN) {
-    return new UniversalStorageService();
+  // 1. Prioritize Google Cloud Storage if configured
+  if (process.env.GCS_BUCKET_NAME) {
+    console.log("Using Google Cloud Storage for file uploads.");
+    return new GoogleCloudStorageService();
   }
+  // 2. Fallback to Vercel Blob when token is present
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    console.log("Using Vercel Blob Storage for file uploads.");
+    return new VercelBlobStorageService();
+  }
+  // 3. Fallback to local storage for development
+  console.log("Using local file system for file uploads.");
   return new LocalUniversalStorage();
 }
 
