@@ -381,10 +381,10 @@ export function CandidateProfileDrawer({
               {!isEditMode ? (
                 <button
                   onClick={() => setIsEditMode(true)}
-                  className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+                  className="p-2 text-gray-600 hover:text-gray-800 transition-colors rounded-lg hover:bg-gray-100"
+                  title="Edit"
                 >
-                  <Edit3 className="h-4 w-4 mr-2" />
-                  Edit
+                  <Edit3 className="h-6 w-6" />
                 </button>
               ) : (
                 <>
