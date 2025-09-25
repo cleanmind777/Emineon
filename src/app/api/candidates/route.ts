@@ -299,9 +299,17 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Ensure we return the latest candidate state (including CV fields if uploaded)
+    let candidateToReturn = newCandidate;
+    try {
+      candidateToReturn = await candidateQueries.findById(newCandidate.id);
+    } catch (e) {
+      console.warn('Could not refetch candidate after creation, returning initial object.');
+    }
+
     return NextResponse.json({
       success: true,
-      data: newCandidate,
+      data: candidateToReturn,
       message: 'Candidate created successfully'
     });
 
