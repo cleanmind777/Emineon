@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardContent } from '@/components/ui/Card';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { PipelineKanban } from '@/components/jobs/PipelineKanban';
-import { CandidateDrawer } from '@/components/jobs/CandidateDrawer';
+import { CandidateProfileDrawer } from '@/components/candidates/CandidateProfileDrawer';
 import { AddCandidateDropdown } from '@/components/jobs/AddCandidateDropdown';
 import { AddExistingCandidateModal } from '@/components/jobs/AddExistingCandidateModal';
 import { CreateCandidateModal } from '@/components/candidates/CreateCandidateModal';
@@ -1507,37 +1507,68 @@ export default function JobDetailPage() {
       </div>
 
       {/* Candidate Drawer */}
-      <CandidateDrawer
-        candidate={selectedCandidate}
-        stages={pipelineStages}
-        onClose={() => setSelectedCandidate(null)}
-        onStageChange={(candidateId: string, newStage: string) => {
-          handleCandidateMove(candidateId, newStage);
-          if (selectedCandidate?.id === candidateId) {
-            setSelectedCandidate((prev: Candidate | null) => 
-              prev ? { ...prev, stage: newStage } : null
-            );
-          }
-        }}
-        onRatingChange={(candidateId: string, newRating: number) => {
-          setCandidates((prev: Candidate[]) => 
-            prev.map(candidate => 
-              candidate.id === candidateId 
-                ? { ...candidate, rating: newRating }
-                : candidate
-            )
-          );
-        }}
-        onNotesUpdate={(candidateId: string, newNotes: string) => {
-          setCandidates((prev: Candidate[]) => 
-            prev.map(candidate => 
-              candidate.id === candidateId 
-                ? { ...candidate, notes: newNotes }
-                : candidate
-            )
-          );
-        }}
-      />
+      {selectedCandidate && (
+        <CandidateProfileDrawer
+          isOpen={!!selectedCandidate}
+          onClose={() => setSelectedCandidate(null)}
+          candidate={(() => {
+            const c = selectedCandidate as Candidate;
+            const fullName = `${c.firstName || ''} ${c.lastName || ''}`.trim() || 'Unknown Candidate';
+            return {
+              id: Number.isFinite(Number(c.id)) ? Number(c.id) : Date.now(),
+              databaseId: c.id,
+              name: fullName,
+              location: c.currentLocation || '—',
+              experience: c.experience || '—',
+              currentRole: c.currentRole || '—',
+              score: (c.rating >= 4 ? 'Very Strong' : c.rating >= 3 ? 'Moderate' : 'Developing') as any,
+              status: (c.status as any) || 'ACTIVE',
+              avatar: `${(c.firstName || 'U')[0] || 'U'}${(c.lastName || 'U')[0] || 'U'}`,
+              skills: c.skills || [],
+              rating: c.rating || 0,
+              email: c.email || '',
+              phone: c.phone || '',
+              company: '',
+              summary: c.notes || '',
+              education: '',
+              languages: [],
+              availability: c.availability || '',
+              expectedSalary: c.expectedSalary || '',
+              linkedinUrl: undefined,
+              portfolioUrl: undefined,
+              lastInteraction: c.lastInteraction || '',
+              source: c.source || 'job',
+              workExperience: [],
+              timeline: (c.timeline || []).map(t => ({ date: t.date, action: t.action, type: t.type })),
+              originalCvUrl: c.resumeUrl,
+              originalCvFileName: c.resumeUrl ? 'CV.pdf' : undefined,
+              originalCvUploadedAt: undefined,
+              // optional extended fields with safe defaults
+              degrees: [],
+              certifications: [],
+              universities: [],
+              programmingLanguages: [],
+              frameworks: [],
+              toolsAndPlatforms: [],
+              databases: [],
+              cloudPlatforms: [],
+              devOpsTools: [],
+              testingTools: [],
+              dataEngineeringTools: [],
+              mlFrameworks: [],
+              analyticsTools: [],
+              mobileTechnologies: [],
+              webTechnologies: [],
+              securityTools: [],
+              monitoringTools: [],
+              messagingSystems: [],
+              cmsPlatforms: [],
+              crmErp: [],
+              methodologies: [],
+            };
+          })()}
+        />
+      )}
 
       {/* Edit Job Modal */}
       <CreateJobModal 
