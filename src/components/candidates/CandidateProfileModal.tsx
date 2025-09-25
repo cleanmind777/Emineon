@@ -328,7 +328,7 @@ export function CandidateProfileModal({
       <div className="absolute inset-0 flex">
         <div className="w-full h-full bg-white shadow-xl rounded-none overflow-hidden text-left align-middle transition-all transform flex flex-col">
           {/* Header */}
-          <div className="flex items-center justify-between p-4 border-b border-gray-200 bg-gray-50">
+          <div className="flex items-center justify-between p-4 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50">
             <div className="flex items-center space-x-3">
               <div className="w-16 h-16 bg-[#0A2F5A]/10 rounded-full flex items-center justify-center text-[#0A2F5A] font-bold text-2xl shadow-lg">
                 {candidate.avatar}

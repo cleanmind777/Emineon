@@ -347,7 +347,7 @@ export function CandidateProfileDrawer({
       <div className="absolute right-0 top-0 h-full w-full max-w-4xl bg-white shadow-large transform transition-transform duration-300 ease-in-out rounded-l-2xl">
         <div className="flex flex-col h-full">
           {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gray-50 rounded-tl-2xl">
+          <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50 rounded-tl-2xl">
             <div className="flex items-center space-x-4">
               <div className="w-16 h-16 bg-[#0A2F5A]/10 rounded-full flex items-center justify-center text-[#0A2F5A] font-bold text-xl shadow-medium">
                 {candidate.avatar}
@@ -608,7 +608,7 @@ export function CandidateProfileDrawer({
                                   
                                   <div className="text-sm text-gray-700 mb-2">
                                     <p className="whitespace-pre-line">{comm.content}</p>
-                                   </div>
+                                  </div>
                                   
                                   <div className="flex items-center justify-between">
                                     <div className="text-xs text-gray-500">
