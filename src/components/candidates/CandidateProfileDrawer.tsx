@@ -607,8 +607,8 @@ export function CandidateProfileDrawer({
                                   )}
                                   
                                   <div className="text-sm text-gray-700 mb-2">
-                                    <p className="line-clamp-2">{comm.content}</p>
-                                  </div>
+                                    <p className="whitespace-pre-line">{comm.content}</p>
+                                   </div>
                                   
                                   <div className="flex items-center justify-between">
                                     <div className="text-xs text-gray-500">
