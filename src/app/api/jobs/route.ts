@@ -4,6 +4,47 @@ import { logger } from '@/lib/logger';
 import { jobQueries, clientQueries } from '@/lib/db/queries';
 import { z } from 'zod';
 import { reindexJob } from '@/lib/embeddings/reindex-service';
+import { universalStorage } from '@/lib/universal-storage';
+
+// Re-using the text extraction logic from the knowledge ingestion refactor
+let DocumentAI: any;
+try {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  DocumentAI = require('@google-cloud/documentai');
+} catch (_) {
+  DocumentAI = null;
+}
+
+async function extractTextFromFile(buffer: Buffer, mimeType: string): Promise<string> {
+    if (mimeType.startsWith('text/')) {
+        return buffer.toString('utf-8');
+    }
+
+    const projectId = process.env.GOOGLE_PROJECT_ID as string;
+    const location = process.env.GOOGLE_LOCATION as string;
+    const processorId = process.env.GOOGLE_DOCAI_PROCESSOR_ID as string;
+
+    if (!DocumentAI || !projectId || !location || !processorId) {
+      console.error('Document AI is not configured, cannot extract text from file.');
+      return '';
+    }
+    
+    const { DocumentProcessorServiceClient } = DocumentAI.v1;
+    const client = new DocumentProcessorServiceClient();
+    const name = client.processorPath(projectId, location, processorId);
+    
+    const request = {
+      name,
+      rawDocument: {
+        content: buffer.toString('base64'),
+        mimeType,
+      },
+    } as any;
+  
+    const [result] = await client.processDocument(request);
+    const doc = result.document;
+    return (doc?.text as string) || '';
+}
 
 export const runtime = 'nodejs';
 
@@ -117,10 +158,51 @@ export async function POST(request: NextRequest) {
       return authResult.response;
     }
 
-    const body = await request.json();
+    const formData = await request.formData();
+    const file = formData.get('jobDescriptionFile') as File | null;
+    
+    // Extract other form fields and parse them.
+    // JSON data can be sent as a single stringified field.
+    const jsonData = formData.get('jsonData') as string;
+    const body = jsonData ? JSON.parse(jsonData) : {};
+
+    // Populate body from individual form fields if jsonData is not present
+    if (!jsonData) {
+        for (const [key, value] of formData.entries()) {
+            if (key !== 'jobDescriptionFile') {
+                 // Simple parsing; needs to be more robust for arrays/numbers in a real scenario
+                try {
+                    body[key] = JSON.parse(value as string);
+                } catch {
+                    body[key] = value;
+                }
+            }
+        }
+    }
+
     logger.info('Creating job with data:', body);
     
-    const validatedData = createJobSchema.parse(body);
+    let validatedData = createJobSchema.parse(body);
+    let jobDescriptionUrl: string | undefined;
+    
+    if (file) {
+      const buffer = Buffer.from(await file.arrayBuffer());
+      
+      // 1. Upload file to GCS
+      const uploadResult = await universalStorage.uploadFile(buffer, file.name, file.type, 'jobs', {
+        userId: authResult.userId || 'system-job-creation',
+        description: `Job description for: ${validatedData.title}`
+      });
+      jobDescriptionUrl = uploadResult.url;
+
+      // 2. If description is empty, extract text from file to populate it
+      if (!validatedData.description) {
+        const extractedText = await extractTextFromFile(buffer, file.type);
+        if (extractedText) {
+          validatedData.description = extractedText;
+        }
+      }
+    }
 
     // Parse salary range if provided
     let salaryMin = validatedData.salaryMin;
@@ -156,9 +238,10 @@ export async function POST(request: NextRequest) {
       title: validatedData.title,
       description: validatedData.description,
       location: validatedData.location,
+      job_description_url: jobDescriptionUrl, // Add the GCS URL to the database record
       client_id: validatedData.clientId,
       project_id: validatedData.projectId,
-      department: validatedData.department,
+      department: (validatedData as any).department, // Maintain compatibility
       contract_type: (() => {
         const ct = validatedData.contractType?.toLowerCase();
         if (ct === 'permanent' || ct === 'full-time' || ct === 'full_time') return 'FULL_TIME';
