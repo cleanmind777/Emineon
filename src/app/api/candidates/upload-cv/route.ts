@@ -61,8 +61,8 @@ export async function POST(request: NextRequest) {
 
       const updatedCandidate = await candidateQueries.update(candidateId, updateData);
       reindexCandidate(candidateId, 'cv-upload').catch(err => { console.error('Failed to reindex after CV upload:', err); });
-
-      return NextResponse.json({ success: true, data: updatedCandidate, message: 'CV uploaded and candidate updated successfully' });
+      const refreshed = await candidateQueries.findById(candidateId);
+      return NextResponse.json({ success: true, data: refreshed, message: 'CV uploaded and candidate updated successfully' });
     } else {
       // Create new candidate from parsed data
       const mappedData = enhancedCVParser.mapToDatabase(parsedData);
@@ -93,8 +93,8 @@ export async function POST(request: NextRequest) {
 
       // Reindex
       reindexCandidate(newCandidate.id, 'create').catch(err => { console.error('Failed to reindex new candidate:', err); });
-
-      return NextResponse.json({ success: true, data: newCandidate, message: 'Candidate created from CV successfully' });
+      const refreshed = await candidateQueries.findById(newCandidate.id);
+      return NextResponse.json({ success: true, data: refreshed, message: 'Candidate created from CV successfully' });
     }
 
   } catch (error: any) {
