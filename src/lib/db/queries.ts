@@ -214,8 +214,10 @@ export const jobQueries = {
       placeholderIndex++;
     }
 
+    // Some environments use camelCase timestamp columns ("createdAt").
+    // Use quoted identifier to support that schema.
     return query<Job>(
-      `SELECT * FROM jobs ${whereClause} ORDER BY created_at DESC`,
+      `SELECT * FROM jobs ${whereClause} ORDER BY "createdAt" DESC`,
       values
     );
   },
@@ -516,7 +518,7 @@ export const projectQueries = {
     }
 
     return query<Project>(
-      `SELECT * FROM projects ${whereClause} ORDER BY created_at DESC`,
+      `SELECT * FROM projects ${whereClause} ORDER BY "createdAt" DESC`,
       values
     );
   },
@@ -581,7 +583,7 @@ export const projectQueries = {
   // Get all jobs for a project
   async getJobs(projectId: string): Promise<Job[]> {
     return query<Job>(
-      'SELECT * FROM jobs WHERE project_id = $1 ORDER BY created_at DESC',
+      'SELECT * FROM jobs WHERE project_id = $1 ORDER BY "createdAt" DESC',
       [projectId]
     );
   }
