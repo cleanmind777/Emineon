@@ -342,38 +342,33 @@ export function CandidateProfileDrawer({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden">
-      <div className="absolute inset-0 bg-black bg-opacity-50 transition-opacity" onClick={onClose} />
-      <div className="absolute right-0 top-0 h-full w-full max-w-4xl bg-white shadow-large transform transition-transform duration-300 ease-in-out rounded-l-2xl">
+    <div className="fixed inset-0 z-50 flex justify-end">
+      {/* Click-outside area */}
+      <div className="flex-1" onClick={onClose} />
+      {/* Drawer */}
+      <div data-test="candidate-detail" className="h-full w-[25vw] min-w-[340px] bg-white shadow-large transform transition-transform duration-300 ease-in-out rounded-l-2xl">
         <div className="flex flex-col h-full">
           {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50 rounded-tl-2xl">
+          <div className="flex items-center justify-between p-4 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50 rounded-tl-2xl">
             <div className="flex items-center space-x-4">
-              <div className="w-16 h-16 bg-[#0A2F5A]/10 rounded-full flex items-center justify-center text-[#0A2F5A] font-bold text-xl shadow-medium">
+              <div className="w-12 h-12 bg-[#0A2F5A]/10 rounded-full flex items-center justify-center text-[#0A2F5A] font-bold text-lg shadow-medium">
                 {candidate.avatar}
               </div>
               <div>
-                <h2 className="text-2xl font-bold text-gray-900">
+                <h2 className="text-xl font-bold text-gray-900">
                   {candidate.name}
                 </h2>
-                <p className="text-gray-600 font-medium">{candidate.currentRole}</p>
-                <div className="flex items-center space-x-3 mt-2 text-gray-700">
-                  <div className="flex items-center">
-                    <Mail className="h-4 w-4 mr-3 text-gray-500" />
-                    <a href={`mailto:${candidate.email}`} className="text-primary-600 hover:text-primary-700 font-medium">
-                      {candidate.email}
-                    </a>
-                  </div>
-                  <div className="flex items-center">
-                    <Phone className="h-4 w-4 mr-3 text-gray-500" />
-                    <a href={`tel:${candidate.phone}`} className="text-primary-600 hover:text-primary-700 font-medium">
-                      {candidate.phone}
-                    </a>
-                  </div>
-                  <div className="flex items-center text-sm text-gray-700">
-                    <MapPin className="h-4 w-4 mr-3 text-gray-500" />
-                    {candidate.location}
-                  </div>
+                <p className="text-gray-600 text-sm font-medium truncate max-w-[220px]">{candidate.currentRole}</p>
+                <div className="flex items-center space-x-2 mt-1 text-gray-700">
+                  <a href={`mailto:${candidate.email}`} title={candidate.email} className="inline-flex items-center text-primary-600 hover:text-primary-700 text-xs max-w-[140px] truncate">
+                    <Mail className="h-3.5 w-3.5 mr-1 text-gray-500" />{candidate.email}
+                  </a>
+                  <a href={`tel:${candidate.phone}`} title={candidate.phone} className="inline-flex items-center text-primary-600 hover:text-primary-700 text-xs max-w-[100px] truncate">
+                    <Phone className="h-3.5 w-3.5 mr-1 text-gray-500" />{candidate.phone}
+                  </a>
+                  <span className="inline-flex items-center text-xs text-gray-700 max-w-[120px] truncate" title={candidate.location}>
+                    <MapPin className="h-3.5 w-3.5 mr-1 text-gray-500" />{candidate.location}
+                  </span>
                 </div>
               </div>
             </div>
@@ -383,6 +378,7 @@ export function CandidateProfileDrawer({
                   onClick={() => setIsEditMode(true)}
                   className="p-2 text-gray-600 hover:text-gray-800 transition-colors rounded-lg hover:bg-gray-100"
                   title="Edit"
+                  data-test="edit-candidate"
                 >
                   <Edit3 className="h-6 w-6" />
                 </button>
@@ -422,61 +418,62 @@ export function CandidateProfileDrawer({
           </div>
 
           {/* Quick Actions */}
-          <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
-            <div className="flex items-center space-x-3 flex-wrap gap-y-2">
+          <div className="px-4 py-3 border-b border-gray-200 bg-gray-50">
+            <div className="flex items-center space-x-2 flex-wrap gap-y-2">
               <button 
                 onClick={() => setShowCreateCompetenceModal(true)}
-                className="flex items-center px-4 py-2 bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                className="p-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition-all duration-200 text-xs shadow-soft"
+                title="Create Competence File"
               >
-                <Send className="h-4 w-4 mr-2" />
-                Create Competence File
+                <Send className="h-4 w-4" />
               </button>
               <button 
                 onClick={() => setShowAddToJobModal(true)}
-                className="flex items-center px-4 py-2 bg-primary-600 text-white rounded-xl hover:bg-primary-700 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                className="p-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-all duration-200 text-xs shadow-soft"
+                title="Add to Job"
+                data-test="add-to-job-button"
               >
-                <UserPlus className="h-4 w-4 mr-2" />
-                Add to Job
+                <UserPlus className="h-4 w-4" />
               </button>
               <button 
                 onClick={() => setShowScheduleModal(true)}
-                className="flex items-center px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 hover:border-gray-400 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                className="p-2 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 hover:border-gray-400 transition-all duration-200 text-xs shadow-soft"
+                title="Schedule Interview"
               >
-                <CalendarPlus className="h-4 w-4 mr-2" />
-                Schedule Interview
+                <CalendarPlus className="h-4 w-4" />
               </button>
               <button 
                 onClick={() => setShowEmailModal(true)}
-                className="flex items-center px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 hover:border-gray-400 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                className="p-2 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 hover:border-gray-400 transition-all duration-200 text-xs shadow-soft"
+                title="Send Email"
               >
-                <Mail className="h-4 w-4 mr-2" />
-                Send Email
+                <Mail className="h-4 w-4" />
               </button>
               <button 
                 onClick={() => window.open(`tel:${candidate.phone}`, '_self')}
-                className="flex items-center px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 hover:border-gray-400 transition-all duration-200 text-sm font-medium shadow-soft hover:shadow-medium transform hover:-translate-y-0.5"
+                className="p-2 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 hover:border-gray-400 transition-all duration-200 text-xs shadow-soft"
+                title="Call"
               >
-                <Phone className="h-4 w-4 mr-2" />
-                Call
+                <Phone className="h-4 w-4" />
               </button>
             </div>
           </div>
 
           {/* Tabs */}
-          <div className="flex space-x-8 px-6 border-b border-gray-200 bg-white">
+          <div className="flex flex-wrap items-center gap-2 px-3 border-b border-gray-200 bg-white">
             {tabs.map((tab) => {
               const TabIcon = tab.icon;
               return (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center space-x-2 py-4 text-sm font-medium transition-all duration-200 ${
+                  className={`flex items-center gap-1 px-2 py-2 text-xs font-medium rounded-md transition-all duration-200 ${
                     activeTab === tab.id
-                      ? 'text-primary-600 border-b-2 border-primary-600'
-                      : 'text-gray-500 hover:text-gray-700 hover:border-b-2 hover:border-gray-300'
+                      ? 'text-primary-600 bg-primary-50'
+                      : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50'
                   }`}
                 >
-                  <TabIcon className="h-4 w-4" />
+                  <TabIcon className="h-3.5 w-3.5" />
                   <span>{tab.label}</span>
                 </button>
               );
@@ -486,10 +483,11 @@ export function CandidateProfileDrawer({
           {/* Content */}
           <div className="flex-1 overflow-y-auto bg-gray-50">
             {activeTab === 'overview' && (
-              <div className="p-6">
+              <div className="p-3">
                 <CandidateFieldDisplay 
                   candidate={isEditMode ? editedCandidate : candidate} 
                   isEditMode={isEditMode}
+                  collapsible={false}
                   onFieldChange={(field, value) => {
                     if (isEditMode) {
                       setEditedCandidate({ ...editedCandidate, [field]: value });
@@ -500,11 +498,11 @@ export function CandidateProfileDrawer({
             )}
 
             {activeTab === 'communications' && (
-              <div className="p-6 space-y-6">
+              <div className="p-3 space-y-3 overflow-x-hidden">
                 {/* Communication Filters and Search */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
+                <div className="bg-white rounded-2xl border border-gray-200 p-3 shadow-soft">
                   {/* One compact row: channels + search + filter */}
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
                     {/* Channel buttons */}
                     <div className="flex items-center gap-2">
                       {[
@@ -529,14 +527,14 @@ export function CandidateProfileDrawer({
                     </div>
 
                     {/* Search */}
-                    <div className="relative">
+                    <div className="relative flex-1 min-w-[160px]">
                       <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
                       <input
                         type="text"
                         placeholder="Search conversations..."
                         value={communicationSearch}
                         onChange={(e) => setCommunicationSearch(e.target.value)}
-                        className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm w-full sm:w-64"
+                        className="pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-sm w-full"
                       />
                     </div>
 
@@ -558,8 +556,8 @@ export function CandidateProfileDrawer({
                 </div>
 
                 {/* Communication Timeline */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft">
-                  <div className="space-y-4">
+                <div className="bg-white rounded-2xl border border-gray-200 p-3 shadow-soft">
+                  <div className="space-y-3">
                     {filteredCommunications.length === 0 ? (
                       <div className="text-center py-8">
                         <MessageCircle className="h-12 w-12 text-gray-400 mx-auto mb-4" />
@@ -574,8 +572,8 @@ export function CandidateProfileDrawer({
                           const colorClass = getCommunicationColor(comm.type);
                           
                           return (
-                            <div key={comm.id} className="border border-gray-200 rounded-lg p-3 hover:shadow-md transition-all duration-200">
-                              <div className="flex items-start space-x-3">
+                            <div key={comm.id} className="border border-gray-200 rounded-lg p-3 hover:shadow-md transition-all duration-200 overflow-x-hidden">
+                              <div className="flex items-start gap-3">
                                 {/* Channel Icon */}
                                 <div className={`p-1.5 rounded-md ${colorClass} shadow-soft flex-shrink-0`}>
                                   <IconComponent className="h-3 w-3 text-white" />
@@ -584,7 +582,7 @@ export function CandidateProfileDrawer({
                                 {/* Message Content */}
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center justify-between mb-1">
-                                    <div className="flex items-center space-x-2">
+                                    <div className="flex items-center gap-2">
                                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
                                         comm.direction === 'inbound' 
                                           ? 'bg-green-100 text-green-800' 
@@ -603,11 +601,11 @@ export function CandidateProfileDrawer({
                                   </div>
                                   
                                   {comm.subject && (
-                                    <h4 className="font-medium text-gray-900 text-sm mb-1">{comm.subject}</h4>
+                                    <h4 className="font-medium text-gray-900 text-sm mb-1 break-words">{comm.subject}</h4>
                                   )}
                                   
-                                  <div className="text-sm text-gray-700 mb-2">
-                                    <p className="whitespace-pre-line">{comm.content}</p>
+                                  <div className="text-sm text-gray-700 mb-2 break-words">
+                                    <p className="whitespace-pre-line break-words">{comm.content}</p>
                                   </div>
                                   
                                   <div className="flex items-center justify-between">
@@ -707,23 +705,23 @@ export function CandidateProfileDrawer({
             )}
 
             {activeTab === 'documents' && (
-              <div className="p-6">
-                <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-soft hover:shadow-medium transition-shadow duration-200">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-6 flex items-center">
-                    <Download className="h-5 w-5 mr-2 text-primary-600" />
+              <div className="p-3">
+                <div className="bg-white rounded-2xl border border-gray-200 p-3 shadow-soft">
+                  <h4 className="font-semibold text-gray-900 mb-3 text-sm flex items-center">
+                    <Download className="h-4 w-4 mr-2 text-primary-600" />
                     Documents & Files
-                  </h3>
+                  </h4>
                   {candidate.originalCvUrl ? (
-                    <div className="space-y-4">
-                      <div className="bg-white rounded-lg border border-gray-200 p-4 hover:shadow-md transition-shadow">
+                    <div className="space-y-3">
+                      <div className="bg-white rounded-lg border border-gray-200 p-3 hover:shadow-md transition-shadow">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center space-x-3">
-                            <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
-                              <FileText className="h-5 w-5 text-red-600" />
+                            <div className="w-8 h-8 bg-red-100 rounded-lg flex items-center justify-center">
+                              <FileText className="h-4 w-4 text-red-600" />
                             </div>
                             <div>
                               <h4 className="font-medium text-gray-900">{candidate.originalCvFileName || 'CV Document'}</h4>
-                              <p className="text-sm text-gray-500">Uploaded {candidate.originalCvUploadedAt ? new Date(candidate.originalCvUploadedAt).toLocaleDateString() : 'recently'}</p>
+                              <p className="text-xs text-gray-500">Uploaded {candidate.originalCvUploadedAt ? new Date(candidate.originalCvUploadedAt).toLocaleDateString() : 'recently'}</p>
                             </div>
                           </div>
                           <div className="flex items-center space-x-2">
@@ -731,21 +729,7 @@ export function CandidateProfileDrawer({
                               onClick={() => window.open(candidate.originalCvUrl as string, '_blank')}
                               className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                               title="View CV"
-                            >
-                              <Eye className="h-4 w-4" />
-                            </button>
-                            <button
-                              onClick={() => {
-                                const link = document.createElement('a');
-                                link.href = candidate.originalCvUrl as string;
-                                link.download = candidate.originalCvFileName || 'cv.pdf';
-                                link.target = '_blank';
-                                document.body.appendChild(link);
-                                link.click();
-                                document.body.removeChild(link);
-                              }}
-                              className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors"
-                              title="Download CV"
+                              data-test="export-cv-button"
                             >
                               <Download className="h-4 w-4" />
                             </button>
@@ -755,13 +739,10 @@ export function CandidateProfileDrawer({
                     </div>
                   ) : (
                     <div className="text-center py-12">
-                      <div className="bg-gray-200 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-4 shadow-soft">
-                        <FileText className="h-10 w-10 text-gray-400" />
+                      <div className="bg-gray-200 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4 shadow-soft">
+                        <FileText className="h-8 w-8 text-gray-400" />
                       </div>
-                      <p className="text-gray-500 mb-4">No documents uploaded yet</p>
-                      <button className="bg-teal-600 text-white px-6 py-2 rounded-xl hover:bg-teal-700 transition-all duration-200 shadow-soft hover:shadow-medium transform hover:-translate-y-0.5">
-                        Upload Document
-                      </button>
+                      <p className="text-gray-500 text-sm">No documents uploaded yet</p>
                     </div>
                   )}
                 </div>
@@ -769,10 +750,11 @@ export function CandidateProfileDrawer({
             )}
 
             {activeTab === 'profile' && (
-              <div className="p-6">
+              <div className="p-3">
                 <CandidateFieldDisplay 
                   candidate={isEditMode ? editedCandidate : candidate} 
                   isEditMode={isEditMode}
+                  collapsible={false}
                   onFieldChange={(field, value) => {
                     if (isEditMode) {
                       setEditedCandidate({...editedCandidate, [field]: value});
@@ -783,10 +765,11 @@ export function CandidateProfileDrawer({
             )}
 
             {activeTab === 'preferences' && (
-              <div className="p-6">
+              <div className="p-3">
                 <CandidateFieldDisplay 
                   candidate={isEditMode ? editedCandidate : candidate} 
                   isEditMode={isEditMode}
+                  collapsible={false}
                   onFieldChange={(field, value) => {
                     if (isEditMode) {
                       setEditedCandidate({...editedCandidate, [field]: value});

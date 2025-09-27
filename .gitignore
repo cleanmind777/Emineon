@@ -122,3 +122,4 @@ open-puppeteer/
 # Ignore env files
 .env*
 *.env*
+.env*.local

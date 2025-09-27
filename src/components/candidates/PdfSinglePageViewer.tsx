@@ -1,7 +1,11 @@
+// Ensure this renders only on client to avoid DOMMatrix SSR errors
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Document, Page, pdfjs } from 'react-pdf';
+import dynamic from 'next/dynamic';
+// Lazy-load react-pdf components on client only
+const Document = dynamic(async () => (await import('react-pdf')).Document as any, { ssr: false }) as any;
+const Page = dynamic(async () => (await import('react-pdf')).Page as any, { ssr: false }) as any;
 
 interface PdfSinglePageViewerProps {
   url: string;
@@ -16,15 +20,7 @@ export default function PdfSinglePageViewer({ url, heightClass }: PdfSinglePageV
   const [failed, setFailed] = useState<boolean>(false);
 
   // Set workerSrc if not already set by parent
-  useEffect(() => {
-    try {
-      // @ts-ignore
-      if (!pdfjs.GlobalWorkerOptions?.workerSrc) {
-        // @ts-ignore
-        pdfjs.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${(pdfjs as any).version}/pdf.worker.min.js`;
-      }
-    } catch {}
-  }, []);
+  useEffect(() => {}, []);
 
   const onDocumentLoadSuccess = ({ numPages: nextNumPages }: { numPages: number }) => {
     setNumPages(nextNumPages);

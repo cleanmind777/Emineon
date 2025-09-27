@@ -84,13 +84,15 @@ A focused Consulting OS that unifies candidate intelligence, delivery operations
 ## Architecture
 
 ### Tech stack
-- **Frontend**: Next.js 14, React, TailwindCSS
-- **Backend**: Next.js API Routes
-- **Database**: PostgreSQL + Prisma
-- **Authentication**: Clerk
-- **AI**: OpenAI GPT
+- **Frontend**: Next.js 14 (App Router), React, TailwindCSS
+- **Backend**: Next.js API Routes (Node runtime where needed)
+- **Database**: Neon PostgreSQL (pooled + unpooled endpoints)
+- **Object Storage**: Google Cloud Storage (GCS) with private buckets and signed URLs
+- **Document AI**: Google Document AI for CV parsing (Processor: Form Parser/Custom)
+- **Auth**: Clerk (bypassed in development via flags)
+- **AI**: OpenAI Responses API (for summaries and assistants)
 - **UI Components**: Radix UI, Lucide Icons
-- **Form Management**: React Hook Form + Zod
+- **Forms/Validation**: React Hook Form, Zod
 
 ### Project structure
 ```
@@ -107,6 +109,20 @@ A focused Consulting OS that unifies candidate intelligence, delivery operations
 └── public/                   # Static assets
 ```
 
+### Cloud topology
+- Runtime/UI: Vercel (Serverless + Edge, with selective Node runtime for APIs)
+- Database: Neon (EU-Central; pooled for general queries, unpooled for long-running ops)
+- AI Storage/Docs: Google Cloud Storage (private; signed URLs for viewing)
+- Parsing: Google Document AI (Processor in `eu` region)
+- Optional Blob: Vercel Blob used as fallback when GCS is not configured
+
+### Data flow
+1. Candidate created (structured data) persists in Neon
+2. CVs and related files are uploaded to GCS under category prefixes (e.g., `cv-uploads/YYYY-MM/*`)
+3. A signed URL is generated for private viewing (15 min – 30 days as applicable)
+4. Document AI is used to parse CV content into structured profile fields
+5. Candidate page renders original CV preview and parsed details; drawer/modal UIs stay consistent across pages
+
 ## Deployment
 
 ### Vercel deployment (recommended)
@@ -120,18 +136,37 @@ A focused Consulting OS that unifies candidate intelligence, delivery operations
 
 2. **Deploy to Vercel**
    - Connect your GitHub repository to Vercel
-   - Add environment variables in Vercel dashboard
+   - Add environment variables in Vercel dashboard (see below)
    - Deploy automatically
 
 3. **Environment Variables for Vercel**
-   ```
-   DATABASE_URL
-   DIRECT_DATABASE_URL
-   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
-   CLERK_SECRET_KEY
-   CLERK_JWT_KEY
-   OPENAI_API_KEY
-   ```
+   Required:
+   - Database
+     - `DATABASE_URL` (pooled Neon; include `sslmode=require`)
+     - `DATABASE_URL_UNPOOLED` (direct Neon for long operations)
+   - Authentication
+     - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`
+     - `CLERK_SECRET_KEY`
+     - `CLERK_JWT_KEY` (if used server-side)
+   - AI
+     - `OPENAI_API_KEY`
+   - Google Cloud
+     - `GCS_BUCKET_NAME` (e.g., `emineon-cv-storage-prod`)
+     - `USE_GOOGLE_DOCAI=true`
+     - `GOOGLE_PROJECT_ID`
+     - `GOOGLE_LOCATION` (e.g., `eu`)
+     - `GOOGLE_DOCAI_PROCESSOR_ID`
+   - Optional
+     - `BLOB_READ_WRITE_TOKEN` (Vercel Blob fallback)
+     - `CLOUDINARY_URL` (branding assets)
+
+   Development convenience:
+   - `SKIP_AUTH_CHECK=true`
+   - `BYPASS_CLERK=true`
+
+   Local Google auth options:
+   - ADC login: `gcloud auth application-default login`
+   - Or `GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json`
 
 ### Manual deployment
 
@@ -190,6 +225,18 @@ npm start
 npx prisma studio
 npx prisma db push
 npx prisma generate
+
+# E2E tests (Playwright)
+npx playwright install
+
+# API tests (exercise DB, GCS, Document AI, OpenAI)
+npx playwright test tests/e2e/api-tests.spec.ts --config=playwright.config.no-db.ts
+
+# Candidates UI tests
+npx playwright test tests/e2e/specs/candidates.spec.ts
+
+# AI & documents suite (Document AI + GCS flows)
+npx playwright test tests/e2e/specs/ai-and-documents.spec.ts --config=playwright.config.no-db.ts
 ```
 
 ## Configuration
@@ -205,10 +252,8 @@ The application uses a comprehensive candidate schema with 40+ fields organized 
 - Documents & References
 
 ### Authentication flow
-1. Users land on protected routes
-2. Clerk middleware redirects to sign-in
-3. After authentication, users access the dashboard
-4. API routes are protected with Clerk authentication
+- Production: guarded by Clerk middleware; API and pages require auth unless explicitly public
+- Development: can bypass Clerk with `SKIP_AUTH_CHECK=true` and `BYPASS_CLERK=true` to unblock localhost
 
 ## Troubleshooting
 
@@ -227,6 +272,41 @@ The application uses a comprehensive candidate schema with 40+ fields organized 
    **Solution**: Verify `DATABASE_URL` and PostgreSQL server status
 
 3. **Build Warnings**
+
+4. **OpenAI invalid_api_key in dev**
+   - Ensure `OPENAI_API_KEY` in `.env.local` is valid (project key or standard key)
+   - Restart `npm run dev` after changes
+
+5. **GCS signed URL issues**
+   - Bucket must be private; URLs are signed by the server
+   - Ensure `GCS_BUCKET_NAME` is set and ADC/credentials are available
+
+6. **Document AI parsing errors**
+   - Verify `USE_GOOGLE_DOCAI=true` and processor IDs are correct
+   - Confirm ADC is active: `gcloud auth application-default login`
+
+7. **Local schema mismatches (42703)**
+   - The app supports camelCase and snake_case; if columns are missing, re-run migrations or `npx prisma db push`
+
+8. **Port conflicts (3000)**
+   - Kill processes using: `lsof -ti :3000 | xargs kill -9`
+
+## Google Cloud Storage policies (recommended)
+- Private bucket (no public ACLs)
+- CORS: allow GET from app origin to preview PDFs inline
+- Lifecycle rules:
+  - Move to Nearline at 30 days, Coldline at 180 days
+  - Auto-delete `tmp/` objects after 7 days
+  - Noncurrent version deletion after retention
+- Object versioning enabled with pruning policy
+- Access logging to a dedicated log bucket
+
+## Candidate UI highlights
+- Drawer compact width (25vw), push layout; all info expanded by default; tooltips on icons
+- Modal full-screen with all 80+ attributes visible without collapses
+- Advanced Filters modal wired to backend; preferences persisted to localStorage
+- AI one-sentence summaries auto-generated per candidate result
+
    ```
    Node.js API is used which is not supported in Edge Runtime
    ```

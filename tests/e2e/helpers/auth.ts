@@ -23,6 +23,9 @@ export async function mockAuthentication(page: Page, userId: string = 'test-user
 
 export async function waitForApp(page: Page) {
   // Wait for the app to be fully loaded
+  if (page.url() === 'about:blank') {
+    await page.goto('/');
+  }
   await page.waitForLoadState('networkidle');
   // Wait for common layout elements
   await page.waitForSelector('[data-test="app-layout"]', { timeout: 10000 }).catch(() => {

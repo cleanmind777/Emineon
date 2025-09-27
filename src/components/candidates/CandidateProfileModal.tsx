@@ -766,6 +766,7 @@ export function CandidateProfileModal({
                 <CandidateFieldDisplay 
                   candidate={candidate} 
                   isEditMode={isEditMode}
+                  collapsible={false}
                   onFieldChange={(field, value) => {
                     if (isEditMode) {
                       setEditedCandidate({...editedCandidate, [field]: value});
@@ -780,6 +781,7 @@ export function CandidateProfileModal({
                 <CandidateFieldDisplay 
                   candidate={candidate} 
                   isEditMode={isEditMode}
+                  collapsible={false}
                   onFieldChange={(field, value) => {
                     if (isEditMode) {
                       setEditedCandidate({...editedCandidate, [field]: value});

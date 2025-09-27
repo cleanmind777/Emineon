@@ -1,6 +1,8 @@
 import { authMiddleware } from '@clerk/nextjs';
 import { NextResponse } from 'next/server';
 
+const isDev = process.env.NODE_ENV === 'development';
+
 const devPublicExtras = process.env.NODE_ENV === 'development'
   ? [
       '/api/ai/search',
@@ -18,7 +20,7 @@ const devPublicExtras = process.env.NODE_ENV === 'development'
     ]
   : [];
 
-export default authMiddleware({
+const baseMiddleware = authMiddleware({
   // Public routes that don't require authentication
   publicRoutes: [
     '/',
@@ -79,6 +81,11 @@ export default authMiddleware({
     return NextResponse.next();
   },
 });
+
+// In development, bypass all auth to avoid localhost friction (Clerk issues, port changes)
+const devBypass = () => NextResponse.next();
+
+export default (isDev ? devBypass : baseMiddleware) as any;
 
 export const config = {
   matcher: [

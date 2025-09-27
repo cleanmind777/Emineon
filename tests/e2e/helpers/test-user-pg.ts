@@ -1,9 +1,14 @@
 import { Pool } from 'pg';
 
 // Create connection pool for tests
+const useSsl = (() => {
+  const url = process.env.DATABASE_URL || '';
+  return /neon\.tech/.test(url) || /sslmode=require/.test(url) || /\bssl=true\b/i.test(url);
+})();
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  ssl: useSsl ? { rejectUnauthorized: false } : false as any,
   max: 5,
 });
 

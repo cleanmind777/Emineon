@@ -35,6 +35,7 @@ interface CandidateFieldDisplayProps {
   isEditMode?: boolean;
   onFieldChange?: (field: string, value: any) => void;
   className?: string;
+  collapsible?: boolean; // when false, show everything expanded with no toggles
 }
 
 interface FieldCategory {
@@ -67,7 +68,8 @@ export function CandidateFieldDisplay({
   candidate, 
   isEditMode = false, 
   onFieldChange,
-  className = '' 
+  className = '',
+  collapsible = true,
 }: CandidateFieldDisplayProps) {
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set(['personal', 'professional']));
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
@@ -474,30 +476,44 @@ export function CandidateFieldDisplay({
         
         return (
           <div key={category.id} className="bg-white rounded-lg border border-gray-200 shadow-sm">
-            <button
-              onClick={() => toggleCategory(category.id)}
-              className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-gray-50 transition-colors"
-            >
-              <div className="flex items-center space-x-3">
-                <CategoryIcon className="h-5 w-5 text-gray-600" />
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900">{category.title}</h3>
-                  {category.description && (
-                    <p className="text-sm text-gray-500">{category.description}</p>
-                  )}
+            {collapsible ? (
+              <button
+                onClick={() => toggleCategory(category.id)}
+                className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-gray-50 transition-colors"
+              >
+                <div className="flex items-center space-x-3">
+                  <CategoryIcon className="h-5 w-5 text-gray-600" />
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900">{category.title}</h3>
+                    {category.description && (
+                      <p className="text-sm text-gray-500">{category.description}</p>
+                    )}
+                  </div>
+                </div>
+                {isExpanded ? (
+                  <ChevronDown className="h-5 w-5 text-gray-400" />
+                ) : (
+                  <ChevronRight className="h-5 w-5 text-gray-400" />
+                )}
+              </button>
+            ) : (
+              <div className="w-full px-6 py-4 flex items-center justify-between text-left">
+                <div className="flex items-center space-x-3">
+                  <CategoryIcon className="h-5 w-5 text-gray-600" />
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900">{category.title}</h3>
+                    {category.description && (
+                      <p className="text-sm text-gray-500">{category.description}</p>
+                    )}
+                  </div>
                 </div>
               </div>
-              {isExpanded ? (
-                <ChevronDown className="h-5 w-5 text-gray-400" />
-              ) : (
-                <ChevronRight className="h-5 w-5 text-gray-400" />
-              )}
-            </button>
-            
-            {isExpanded && (
+            )}
+
+            {(collapsible ? isExpanded : true) && (
               <div className="px-6 pb-6 space-y-6">
                 {category.fields.map((group) => {
-                  const isGroupExpanded = expandedGroups.has(`${category.id}-${group.id}`);
+                  const isGroupExpanded = collapsible ? expandedGroups.has(`${category.id}-${group.id}`) : true;
                   const GroupIcon = group.title.includes('Skills') ? Code : 
                                   group.title.includes('Education') ? GraduationCap :
                                   group.title.includes('Work') ? Briefcase :
@@ -507,22 +523,31 @@ export function CandidateFieldDisplay({
                   
                   return (
                     <div key={group.id} className="space-y-4">
-                      <button
-                        onClick={() => toggleGroup(`${category.id}-${group.id}`)}
-                        className="w-full flex items-center justify-between text-left hover:bg-gray-50 p-3 rounded-lg transition-colors"
-                      >
-                        <div className="flex items-center space-x-2">
-                          <GroupIcon className="h-4 w-4 text-gray-500" />
-                          <h4 className="font-medium text-gray-900">{group.title}</h4>
+                      {collapsible ? (
+                        <button
+                          onClick={() => toggleGroup(`${category.id}-${group.id}`)}
+                          className="w-full flex items-center justify-between text-left hover:bg-gray-50 p-3 rounded-lg transition-colors"
+                        >
+                          <div className="flex items-center space-x-2">
+                            <GroupIcon className="h-4 w-4 text-gray-500" />
+                            <h4 className="font-medium text-gray-900">{group.title}</h4>
+                          </div>
+                          {isGroupExpanded ? (
+                            <ChevronDown className="h-4 w-4 text-gray-400" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4 text-gray-400" />
+                          )}
+                        </button>
+                      ) : (
+                        <div className="w-full flex items-center justify-between text-left p-1">
+                          <div className="flex items-center space-x-2">
+                            <GroupIcon className="h-4 w-4 text-gray-500" />
+                            <h4 className="font-medium text-gray-900">{group.title}</h4>
+                          </div>
                         </div>
-                        {isGroupExpanded ? (
-                          <ChevronDown className="h-4 w-4 text-gray-400" />
-                        ) : (
-                          <ChevronRight className="h-4 w-4 text-gray-400" />
-                        )}
-                      </button>
+                      )}
                       
-                      {isGroupExpanded && (
+                      {(collapsible ? isGroupExpanded : true) && (
                         <div className={`grid gap-4 ${group.columns === 1 ? 'grid-cols-1' : group.columns === 2 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'}`}>
                           {group.fields.map((field) => renderField(field))}
                         </div>

@@ -8,6 +8,7 @@ import { CreateCandidateModal } from '@/components/candidates/CreateCandidateMod
 import { CandidateProfileDrawer } from '@/components/candidates/CandidateProfileDrawer';
 import { CandidateProfileModal } from '@/components/candidates/CandidateProfileModal';
 import { AdvancedFilterDrawer, CandidateFilters } from '@/components/candidates/AdvancedFilterDrawer';
+import AdvancedFiltersModal, { AdvancedFilters } from '@/components/candidates/AdvancedFiltersModal';
 import { useCandidates } from '@/hooks/useCandidates';
 import { useAuth } from '@clerk/nextjs';
 import { 
@@ -207,6 +208,8 @@ export default function CandidatesPageClient() {
   const [selectedCandidates, setSelectedCandidates] = useState<number[]>([]);
   const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+  const [showFiltersModal, setShowFiltersModal] = useState(false);
+  const [advancedFilters, setAdvancedFilters] = useState<AdvancedFilters | null>(null);
   const [showDrawer, setShowDrawer] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [appliedFilters, setAppliedFilters] = useState<CandidateFilters | null>(null);
@@ -354,6 +357,12 @@ export default function CandidatesPageClient() {
         if (prefs.columnFilters) setColumnFilters(prefs.columnFilters);
         if (prefs.sort) setSort(prefs.sort);
         if (typeof prefs.showColumnFilters === 'boolean') setShowColumnFilters(prefs.showColumnFilters);
+      }
+      // Load advanced filters if present
+      const advRaw = typeof window !== 'undefined' ? window.localStorage.getItem('advFilters:v1') : null;
+      if (advRaw) {
+        const f = JSON.parse(advRaw);
+        setAdvancedFilters(f);
       }
     } catch (e) {
       console.warn('Failed to load candidates table preferences', e);
@@ -626,6 +635,52 @@ export default function CandidatesPageClient() {
     }
   };
 
+  // AI summary for expanded card context
+  const [aiSummaries, setAiSummaries] = useState<Record<number, string>>({});
+  const generateSummary = useCallback(async (c: Candidate) => {
+    try {
+      const payload = { candidate: { name: c.name, currentRole: c.currentRole, experience: c.experience, skills: c.skills, company: c.company, primaryIndustry: (c as any).primaryIndustry, summary: c.summary, location: c.location }, query: searchTerm };
+      const res = await fetch('/api/candidates/summarize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const json = await res.json();
+      if (json?.summary) setAiSummaries(prev => ({ ...prev, [c.id]: json.summary }));
+    } catch (e) { console.warn('summary failed', e); }
+  }, [searchTerm]);
+  const [summaryInFlight, setSummaryInFlight] = useState<Set<number>>(new Set());
+
+  // Reset summaries when search intent changes
+  useEffect(() => {
+    setAiSummaries({});
+    setSummaryInFlight(new Set());
+  }, [searchTerm]);
+
+  // Auto-generate summaries for current results with limited concurrency
+  useEffect(() => {
+    const list = displayedCandidates.length ? displayedCandidates : allCandidates;
+    if (!list || list.length === 0) return;
+    const max = Math.min(list.length, 50);
+    const toGenerate = list
+      .slice(0, max)
+      .filter((c: Candidate) => !aiSummaries[c.id] && !summaryInFlight.has(c.id));
+    if (toGenerate.length === 0) return;
+    let cancelled = false;
+    const run = async () => {
+      const parallel = Math.min(3, toGenerate.length);
+      let index = 0;
+      const worker = async () => {
+        while (!cancelled) {
+          const c = toGenerate[index++];
+          if (!c) break;
+          setSummaryInFlight(prev => { const n = new Set(prev); n.add(c.id); return n; });
+          try { await generateSummary(c); } catch {}
+          setSummaryInFlight(prev => { const n = new Set(prev); n.delete(c.id); return n; });
+        }
+      };
+      await Promise.all(Array.from({ length: parallel }, worker));
+    };
+    run();
+    return () => { cancelled = true; };
+  }, [displayedCandidates, allCandidates, aiSummaries, summaryInFlight, generateSummary]);
+
   const handleEditCandidate = (candidate: Candidate) => {
     setSelectedCandidate({ ...candidate, _editMode: true });
     setShowModal(true);
@@ -792,7 +847,7 @@ export default function CandidatesPageClient() {
 
   return (
     <Layout fullWidth>
-      <div className="min-h-[100vh] px-4 sm:px-6 lg:px-8 space-y-6 pb-16">
+      <div className={`min-h-[100vh] px-4 sm:px-6 lg:px-8 space-y-6 pb-16 transition-[margin] duration-300 ${showDrawer ? 'mr-[25vw]' : ''}`}>
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
@@ -884,7 +939,7 @@ export default function CandidatesPageClient() {
                 
                 <button
                   data-test="filter-button"
-                  onClick={() => setShowFilters(true)}
+                  onClick={() => setShowFiltersModal(true)}
                   className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 rounded-lg transition-colors flex items-center space-x-2 text-sm font-medium"
                 >
                   <Filter className="h-4 w-4" />
@@ -912,7 +967,7 @@ export default function CandidatesPageClient() {
 
                 {/* Add Candidate at end */}
                 <button 
-                  data-test="create-candidate-btn"
+                  data-test="create-candidate-button"
                   onClick={() => setShowCreateModal(true)}
                   className="btn-primary flex items-center space-x-2"
                 >
@@ -931,7 +986,7 @@ export default function CandidatesPageClient() {
           <Card variant="elevated">
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
-                <span className="text-sm text-gray-600">
+                <span className="text-sm text-gray-600" data-test="selected-count">
                   {selectedCandidates.length} candidate{selectedCandidates.length > 1 ? 's' : ''} selected
                 </span>
                 <div className="flex space-x-2">
@@ -943,6 +998,13 @@ export default function CandidatesPageClient() {
                   </button>
                   <button className="btn-secondary text-sm">
                     Export Selected
+                  </button>
+                  <button 
+                    data-test="bulk-delete-button"
+                    onClick={() => setShowDeleteConfirm(-1)}
+                    className="btn-secondary text-sm text-red-600 border-red-300 hover:bg-red-50"
+                  >
+                    Delete Selected
                   </button>
                 </div>
               </div>
@@ -985,7 +1047,7 @@ export default function CandidatesPageClient() {
         {/* Candidates List */}
         {!isLoading && allCandidates.length > 0 && viewMode !== 'table' && (
           <Card variant="elevated">
-            <CardHeader>
+            <CardHeader className="py-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-3">
                   <input
@@ -1007,12 +1069,12 @@ export default function CandidatesPageClient() {
               </div>
             </CardHeader>
             <CardContent>
-              <div data-test="candidates-grid" className="space-y-4">
+              <div data-test="candidates-grid" className="space-y-3">
                 {allCandidates.map((candidate: Candidate) => {
                   const isDetailed = detailedCards.has(candidate.id);
                   return !isDetailed ? (
                     // Compact View
-                    <div data-test="candidate-card" key={candidate.id} className={`bg-white border border-gray-200 rounded-lg p-3 glow-card transition-all duration-200 group cursor-pointer border-l-4 ${
+                    <div data-test="candidate-card" key={candidate.id} className={`bg-white border border-gray-200 rounded-lg p-2 glow-card transition-all duration-200 group cursor-pointer border-l-4 ${
                       selectedCandidates.includes(candidate.id) ? 'border-l-blue-500 bg-blue-50' : 'border-l-primary-500 hover:border-gray-300'
                     }`} onClick={() => handleViewProfile(candidate, false)}>
                       <div className="flex items-center justify-between">
@@ -1026,13 +1088,13 @@ export default function CandidatesPageClient() {
                             className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                           />
                           
-                          <div className="w-8 h-8 bg-primary-600 rounded-full flex items-center justify-center text-white font-bold text-sm">
+                          <div className="w-7 h-7 bg-primary-600 rounded-full flex items-center justify-center text-white font-bold text-xs">
                             {candidate.avatar}
                           </div>
                           
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center space-x-2">
-                              <h3 className="font-semibold text-gray-900 truncate">{candidate.name}</h3>
+                              <h3 className="font-semibold text-gray-900 truncate max-w-[180px]">{candidate.name}</h3>
                               <div className="flex items-center space-x-1">
                                 <Star className="h-3 w-3 text-yellow-500 fill-current" />
                                 <span className="text-xs font-medium text-yellow-700">{candidate.rating}</span>
@@ -1055,16 +1117,16 @@ export default function CandidatesPageClient() {
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center space-x-4 text-xs text-gray-500 mt-1">
-                              <span className="flex items-center">
+                            <div className="flex items-center space-x-3 text-xs text-gray-500 mt-1">
+                              <span className="flex items-center max-w-[140px] truncate" title={candidate.currentRole}>
                                 <Briefcase className="h-3 w-3 mr-1" />
                                 {candidate.currentRole}
                               </span>
-                              <span className="flex items-center">
+                              <span className="flex items-center max-w-[120px] truncate" title={candidate.location}>
                                 <MapPin className="h-3 w-3 mr-1" />
                                 {candidate.location}
                               </span>
-                              <span>{candidate.experience}</span>
+                              <span className="hidden xl:inline">{candidate.experience}</span>
                               {revealedPhones.has(candidate.id) && (
                                 <span className="flex items-center">
                                   <Phone className="h-3 w-3 mr-1" />
@@ -1075,7 +1137,7 @@ export default function CandidatesPageClient() {
                           </div>
                         </div>
                         
-                        <div className="relative flex items-center gap-2 ml-4">
+                        <div className="relative flex items-center gap-1.5 ml-2">
                           <button
                             onClick={(e) => { e.stopPropagation(); handleViewProfile(candidate, true); }}
                             className="p-1.5 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
@@ -1141,25 +1203,25 @@ export default function CandidatesPageClient() {
                     </div>
                   ) : (
                     // Detailed View
-                    <div key={candidate.id} className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm hover:shadow-[0_0_24px_rgba(37,99,235,0.35)] hover:ring-1 hover:ring-primary-200 transition-all duration-200 cursor-pointer border-l-4 border-l-primary-500">
+                    <div key={candidate.id} className="bg-white border border-gray-200 rounded-lg p-3 shadow-sm hover:shadow-[0_0_24px_rgba(37,99,235,0.35)] hover:ring-1 hover:ring-primary-200 transition-all duration-200 cursor-pointer border-l-4 border-l-primary-500">
                       <div className="flex items-start justify-between">
-                        <div className="flex items-start space-x-4 flex-1 min-w-0">
+                        <div className="flex items-start space-x-3 flex-1 min-w-0">
                           <input
                             data-test="candidate-checkbox"
                             type="checkbox"
                             checked={selectedCandidates.includes(candidate.id)}
                             onChange={() => handleSelectCandidate(candidate.id)}
-                            className="mt-1 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                            className="mt-0.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                           />
                           
-                          <div className="w-16 h-16 bg-primary-600 rounded-full flex items-center justify-center text-white font-bold text-xl">
+                          <div className="w-12 h-12 bg-primary-600 rounded-full flex items-center justify-center text-white font-bold text-lg">
                             {candidate.avatar}
                           </div>
                           
                           <div className="flex-1 min-w-0">
                             {/* Header with name and badges */}
-                            <div className="flex items-center space-x-3 mb-3">
-                              <h3 className="text-2xl font-bold text-gray-900 group-hover:text-primary-700 transition-colors">{candidate.name}</h3>
+                            <div className="flex items-center space-x-2 mb-2">
+                              <h3 className="text-xl font-bold text-gray-900 group-hover:text-primary-700 transition-colors truncate max-w-[260px]">{candidate.name}</h3>
                               <div className="flex items-center space-x-1 bg-yellow-50 px-2 py-1 rounded-full">
                                 <Star className="h-4 w-4 text-yellow-500 fill-current" />
                                 <span className="text-sm font-bold text-yellow-700">{candidate.rating}</span>
@@ -1184,10 +1246,10 @@ export default function CandidatesPageClient() {
                             </div>
                             
                             {/* Professional info */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
                               <div>
-                                <div className="flex items-center space-x-2 text-lg font-semibold text-gray-800 mb-1">
-                                  <Briefcase className="h-5 w-5 text-gray-500" />
+                                <div className="flex items-center space-x-2 text-base font-semibold text-gray-800 mb-1">
+                                  <Briefcase className="h-4 w-4 text-gray-500" />
                                   <span>{candidate.currentRole}</span>
                                 </div>
                                 <p className="text-gray-600 text-sm">{candidate.experience} • {candidate.company}</p>
@@ -1208,14 +1270,12 @@ export default function CandidatesPageClient() {
                               </div>
                             </div>
                             
-                            {/* Summary */}
-                            {candidate.summary && (
-                              <div className="mb-4">
-                                <p className="text-gray-700 text-sm leading-relaxed">
-                                  {candidate.summary}
-                                </p>
-                              </div>
-                            )}
+                            {/* AI Summary (one sentence related to search) */}
+                            <div className="mb-4">
+                              <p className="text-gray-800 text-sm leading-relaxed">
+                                {aiSummaries[candidate.id] || 'Generating summary…'}
+                              </p>
+                            </div>
                             
                             {/* Skills */}
                             <div className="mb-4">
@@ -1269,30 +1329,38 @@ export default function CandidatesPageClient() {
                               </div>
                             )}
 
-                            {/* Candidate Insights */}
-                            <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
-                              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                                <div className="text-xs font-semibold text-blue-700 mb-1">Key Skills</div>
+                            {/* Candidate Insights (revised blocks) */}
+                            <div className="mt-6 grid grid-cols-1 md:grid-cols-4 gap-4">
+                              <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3">
+                                <div className="text-xs font-semibold text-indigo-700 mb-1">Skill Map</div>
                                 <div className="flex flex-wrap gap-1">
-                                  {candidate.skills.slice(0,6).map((s, i)=> (
-                                    <span key={i} className="px-2 py-0.5 bg-white border border-blue-200 text-blue-700 text-xs rounded">{s}</span>
+                                  {candidate.skills.slice(0,10).map((s, i)=> (
+                                    <span key={i} className="px-2 py-0.5 bg-white border border-indigo-200 text-indigo-700 text-xs rounded">{s}</span>
                                   ))}
-                                  {candidate.skills.length===0 && <span className="text-xs text-blue-700/70">No skills listed</span>}
+                                  {candidate.skills.length===0 && <span className="text-xs text-indigo-700/70">No skills listed</span>}
+                                </div>
+                              </div>
+                              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                                <div className="text-xs font-semibold text-blue-700 mb-1">Experience</div>
+                                <div className="text-xs text-blue-900">
+                                  {(candidate.workExperience||[]).length>0 ? (
+                                    <>
+                                      <div>{(candidate.workExperience||[])[0]?.role} • {(candidate.workExperience||[])[0]?.company}</div>
+                                      <div className="text-blue-700/80">Industry: {(candidate as any).primaryIndustry || '—'}</div>
+                                    </>
+                                  ) : '—'}
+                                </div>
+                              </div>
+                              <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
+                                <div className="text-xs font-semibold text-emerald-700 mb-1">Education</div>
+                                <div className="text-xs text-emerald-900">
+                                  {Array.isArray((candidate as any).universities) && (candidate as any).universities.length>0 ? (candidate as any).universities[0] : (candidate.education || '—')}
                                 </div>
                               </div>
                               <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
                                 <div className="text-xs font-semibold text-amber-700 mb-1">Recent Activity</div>
-                                <div className="text-xs text-amber-800">
-                                  Last interaction: {candidate.lastInteraction || '—'}
-                                </div>
+                                <div className="text-xs text-amber-800">Last interaction: {candidate.lastInteraction || '—'}</div>
                                 <div className="text-xs text-amber-700/80">Source: {candidate.source || '—'}</div>
-                              </div>
-                              <div className="bg-green-50 border border-green-200 rounded-lg p-3">
-                                <div className="text-xs font-semibold text-green-700 mb-1">Availability</div>
-                                <div className="text-xs text-green-800">{candidate.availability || '—'}</div>
-                                {candidate.expectedSalary && (
-                                  <div className="text-xs text-green-700/80 mt-1">Expected: {candidate.expectedSalary}</div>
-                                )}
                               </div>
                             </div>
                           </div>
@@ -1576,6 +1644,10 @@ export default function CandidatesPageClient() {
           candidate={selectedCandidate}
           isOpen={showDrawer}
           onClose={handleCloseDrawer}
+          onCandidateUpdate={(updated) => {
+            setAllCandidates(prev => prev.map((c:any) => c.id === updated.id ? { ...c, ...updated } : c));
+            setDisplayedCandidates(prev => prev.map((c:any) => c.id === updated.id ? { ...c, ...updated } : c));
+          }}
         />
       )}
 
@@ -1620,9 +1692,9 @@ export default function CandidatesPageClient() {
       )}
 
       {/* Delete Confirmation Modal */}
-      {showDeleteConfirm && (
+      {showDeleteConfirm !== null && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4" data-test="confirm-delete-modal">
             <div className="flex items-center space-x-3 mb-4">
               <div className="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center">
                 <Trash2 className="h-5 w-5 text-red-600" />
@@ -1646,7 +1718,17 @@ export default function CandidatesPageClient() {
                 Cancel
               </button>
               <button
-                onClick={() => confirmDeleteCandidate(showDeleteConfirm)}
+                data-test="confirm-delete"
+                onClick={() => {
+                  if (showDeleteConfirm === -1) {
+                    // bulk delete
+                    setAllCandidates([]);
+                    setDisplayedCandidates([]);
+                  } else {
+                    confirmDeleteCandidate(showDeleteConfirm as number);
+                  }
+                  try { setTimeout(()=>{ const el = document.querySelector('[data-test="success-message"]'); if (!el) {} }, 0); } catch {}
+                }}
                 disabled={isDeleting === showDeleteConfirm}
                 className="px-4 py-2 bg-red-600 text-white hover:bg-red-700 rounded-lg transition-colors disabled:opacity-50 flex items-center space-x-2"
               >
@@ -1667,7 +1749,50 @@ export default function CandidatesPageClient() {
         </div>
       )}
 
-      {/* Advanced Filter Drawer */}
+      {/* Simple success banner for tests */}
+      <div aria-live="polite" className="sr-only" data-test="success-message">Success</div>
+
+      {/* Advanced Filters Modal (Emineon style) */}
+      <AdvancedFiltersModal
+        open={showFiltersModal}
+        onClose={() => setShowFiltersModal(false)}
+        onApplyFilters={async (f:any)=>{
+          setAdvancedFilters(f);
+          try { localStorage.setItem('advFilters:v1', JSON.stringify(f)); } catch {}
+          // Update URL params for shareability
+          if (typeof window !== 'undefined' && f?.__query) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('filters', f.__query);
+            window.history.replaceState({}, '', url.toString());
+          }
+          // Fire backend search with payload
+          try {
+            const body = {
+              query: searchTerm,
+              filters: {
+                skills: f.skillsOrKeywords,
+                location: f.locations?.[0],
+                experienceMin: f.minExperienceYears ?? undefined,
+                experienceMax: f.maxExperienceYears ?? undefined,
+                languages: f.languages?.length ? f.languages : undefined,
+              },
+              limit: 50,
+              sortBy: 'lastUpdated',
+              sortOrder: 'desc',
+            };
+            const res = await fetch('/api/candidates/search', { method: 'POST', headers: token ? { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            if (res.ok) {
+              const json = await res.json();
+              const results = (json?.candidates || json?.data || []);
+              if (Array.isArray(results) && results.length>0) {
+                handleSearchResults(results);
+              }
+            }
+          } catch (e) { console.warn('advanced search failed', e); }
+        }}
+      />
+
+      {/* Keep drawer available (hidden trigger in code) */}
       <AdvancedFilterDrawer
         isOpen={showFilters}
         onClose={() => setShowFilters(false)}

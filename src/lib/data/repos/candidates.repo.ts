@@ -16,11 +16,32 @@ export const CandidatesRepo = {
     const limit = toSafeLimit(input.limit);
     const offset = toSafeOffset(input.offset);
     const orderBy = (input.sort === 'lastUpdated' ? 'updated_at' : 'created_at');
+    const camelOrderBy = (input.sort === 'lastUpdated' ? '"updatedAt"' : '"createdAt"');
+
+    const run = async <T = any>(sqlSnake: string, sqlCamel: string, params: any[]): Promise<T[]> => {
+      try {
+        return await query<T>(sqlSnake, params);
+      } catch (err: any) {
+        // Fallback to camelCase schema when snake_case columns are missing locally
+        if (err?.code === '42703') {
+          try {
+            return await query<T>(sqlCamel, params);
+          } catch (err2: any) {
+            // If camel query still fails due to ORDER BY "updatedAt" not existing, try "createdAt"
+            if (err2?.code === '42703' && sqlCamel.includes('"updatedAt"')) {
+              const sqlCamelCreated = sqlCamel.replace(/"updatedAt"/g, '"createdAt"');
+              return await query<T>(sqlCamelCreated, params);
+            }
+            throw err2;
+          }
+        }
+        throw err;
+      }
+    };
     const orderDir = (input.order === 'asc' ? 'ASC' : 'DESC');
 
     if (input.ids && input.ids.length > 0) {
-      const rows = await query<any>(
-        `SELECT
+      const sqlSnake = `SELECT
            id,
            first_name AS "firstName",
            last_name AS "lastName",
@@ -64,16 +85,59 @@ export const CandidatesRepo = {
          FROM candidates
          WHERE (archived = false OR archived IS NULL) AND id = ANY($1)
          ORDER BY ${orderBy} ${orderDir}
-         LIMIT $2 OFFSET $3`,
-        [input.ids, limit, offset]
-      );
+         LIMIT $2 OFFSET $3`;
+      const sqlCamel = `SELECT
+           id,
+           "firstName" AS "firstName",
+           "lastName" AS "lastName",
+           email,
+           phone,
+           "currentTitle" AS "currentTitle",
+           "currentLocation" AS "currentLocation",
+           summary,
+           "experienceYears" AS "experienceYears",
+           "technicalSkills" AS "technicalSkills",
+           "softSkills" AS "softSkills",
+           "programmingLanguages" AS "programmingLanguages",
+           frameworks,
+           "toolsAndPlatforms" AS "toolsAndPlatforms",
+           methodologies,
+           "originalCvUrl" AS "originalCvUrl",
+           "originalCvFileName" AS "originalCvFileName",
+           "originalCvUploadedAt" AS "originalCvUploadedAt",
+           "educationLevel" AS "educationLevel",
+           universities,
+           degrees,
+           "graduationYear" AS "graduationYear",
+           certifications,
+           "expectedSalary" AS "expectedSalary",
+           "preferredContractType" AS "preferredContractType",
+           freelancer,
+           "remotePreference" AS "remotePreference",
+           "relocationWillingness" AS "relocationWillingness",
+           "availableFrom" AS "availableFrom",
+           "seniorityLevel" AS "seniorityLevel",
+           "professionalHeadline" AS "professionalHeadline",
+           "spokenLanguages" AS "spokenLanguages",
+           "primaryIndustry" AS "primaryIndustry",
+           "functionalDomain" AS "functionalDomain",
+           tags,
+           source,
+           "matchingScore" AS "matchingScore",
+           status,
+           "createdAt" AS "createdAt",
+           "updatedAt" AS "lastUpdated"
+         FROM candidates
+         WHERE (archived = false OR archived IS NULL) AND id = ANY($1)
+         ORDER BY ${camelOrderBy} ${orderDir}
+         LIMIT $2 OFFSET $3`;
+      const rows = await run<any>(sqlSnake, sqlCamel, [input.ids, limit, offset]);
       return rows as CandidateDTO[];
     }
 
     if (input.search && input.search.trim()) {
       const like = `%${input.search.trim()}%`;
-      const rows = await query<any>(
-        `SELECT
+      const sqlSnake = `SELECT
            id,
            first_name AS "firstName",
            last_name AS "lastName",
@@ -119,14 +183,59 @@ export const CandidatesRepo = {
            first_name ILIKE $1 OR last_name ILIKE $1 OR email ILIKE $1 OR current_title ILIKE $1 OR current_location ILIKE $1
          )
          ORDER BY ${orderBy} ${orderDir}
-         LIMIT $2 OFFSET $3`,
-        [like, limit, offset]
-      );
+         LIMIT $2 OFFSET $3`;
+      const sqlCamel = `SELECT
+           id,
+           "firstName" AS "firstName",
+           "lastName" AS "lastName",
+           email,
+           phone,
+           "currentTitle" AS "currentTitle",
+           "currentLocation" AS "currentLocation",
+           summary,
+           "experienceYears" AS "experienceYears",
+           "technicalSkills" AS "technicalSkills",
+           "softSkills" AS "softSkills",
+           "programmingLanguages" AS "programmingLanguages",
+           frameworks,
+           "toolsAndPlatforms" AS "toolsAndPlatforms",
+           methodologies,
+           "originalCvUrl" AS "originalCvUrl",
+           "originalCvFileName" AS "originalCvFileName",
+           "originalCvUploadedAt" AS "originalCvUploadedAt",
+           "educationLevel" AS "educationLevel",
+           universities,
+           degrees,
+           "graduationYear" AS "graduationYear",
+           certifications,
+           "expectedSalary" AS "expectedSalary",
+           "preferredContractType" AS "preferredContractType",
+           freelancer,
+           "remotePreference" AS "remotePreference",
+           "relocationWillingness" AS "relocationWillingness",
+           "availableFrom" AS "availableFrom",
+           "seniorityLevel" AS "seniorityLevel",
+           "professionalHeadline" AS "professionalHeadline",
+           "spokenLanguages" AS "spokenLanguages",
+           "primaryIndustry" AS "primaryIndustry",
+           "functionalDomain" AS "functionalDomain",
+           tags,
+           source,
+           "matchingScore" AS "matchingScore",
+           status,
+           "createdAt" AS "createdAt",
+           "updatedAt" AS "lastUpdated"
+         FROM candidates
+         WHERE (archived = false OR archived IS NULL) AND (
+           "firstName" ILIKE $1 OR "lastName" ILIKE $1 OR email ILIKE $1 OR "currentTitle" ILIKE $1 OR "currentLocation" ILIKE $1
+         )
+         ORDER BY ${camelOrderBy} ${orderDir}
+         LIMIT $2 OFFSET $3`;
+      const rows = await run<any>(sqlSnake, sqlCamel, [like, limit, offset]);
       return rows as CandidateDTO[];
     }
 
-    const rows = await query<any>(
-      `SELECT
+    const sqlSnake = `SELECT
          id,
          first_name AS "firstName",
          last_name AS "lastName",
@@ -170,9 +279,53 @@ export const CandidatesRepo = {
        FROM candidates
        WHERE (archived = false OR archived IS NULL)
        ORDER BY ${orderBy} ${orderDir}
-       LIMIT $1 OFFSET $2`,
-      [limit, offset]
-    );
+       LIMIT $1 OFFSET $2`;
+    const sqlCamel = `SELECT
+         id,
+         "firstName" AS "firstName",
+         "lastName" AS "lastName",
+         email,
+         phone,
+         "currentTitle" AS "currentTitle",
+         "currentLocation" AS "currentLocation",
+         summary,
+         "experienceYears" AS "experienceYears",
+         "technicalSkills" AS "technicalSkills",
+         "softSkills" AS "softSkills",
+         "programmingLanguages" AS "programmingLanguages",
+         frameworks,
+         "toolsAndPlatforms" AS "toolsAndPlatforms",
+         methodologies,
+         "originalCvUrl" AS "originalCvUrl",
+         "originalCvFileName" AS "originalCvFileName",
+         "originalCvUploadedAt" AS "originalCvUploadedAt",
+         "educationLevel" AS "educationLevel",
+         universities,
+         degrees,
+         "graduationYear" AS "graduationYear",
+         certifications,
+         "expectedSalary" AS "expectedSalary",
+         "preferredContractType" AS "preferredContractType",
+         freelancer,
+         "remotePreference" AS "remotePreference",
+         "relocationWillingness" AS "relocationWillingness",
+         "availableFrom" AS "availableFrom",
+         "seniorityLevel" AS "seniorityLevel",
+         "professionalHeadline" AS "professionalHeadline",
+         "spokenLanguages" AS "spokenLanguages",
+         "primaryIndustry" AS "primaryIndustry",
+         "functionalDomain" AS "functionalDomain",
+         tags,
+         source,
+         "matchingScore" AS "matchingScore",
+         status,
+         "createdAt" AS "createdAt",
+         "updatedAt" AS "lastUpdated"
+       FROM candidates
+       WHERE (archived = false OR archived IS NULL)
+       ORDER BY ${camelOrderBy} ${orderDir}
+       LIMIT $1 OFFSET $2`;
+    const rows = await run<any>(sqlSnake, sqlCamel, [limit, offset]);
     return rows as CandidateDTO[];
   },
 };

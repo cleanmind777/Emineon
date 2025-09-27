@@ -106,6 +106,16 @@ const navigationSections: NavigationSection[] = [
         icon: Users,
       },
       {
+        name: 'Search',
+        href: '/talent/search',
+        icon: Search,
+      },
+      {
+        name: 'Shortlist',
+        href: '/talent/shortlist',
+        icon: User,
+      },
+      {
         name: 'Competence Files',
         href: '/competence-files',
         icon: FileText,

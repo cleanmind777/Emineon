@@ -20,8 +20,13 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const publishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY as string | undefined;
+  // In dev, load Clerk JS from a public CDN to avoid local network/script blocking issues
+  const clerkJSUrl = process.env.NODE_ENV === 'development'
+    ? 'https://cdn.jsdelivr.net/npm/@clerk/clerk-js@latest/dist/clerk.browser.js'
+    : undefined;
   return (
-    <ClerkProvider publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}>
+    <ClerkProvider publishableKey={publishableKey} clerkJSUrl={clerkJSUrl}>
       <html lang="en">
         <body className={inter.className}>
           {children}
