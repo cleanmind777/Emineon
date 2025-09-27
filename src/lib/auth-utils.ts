@@ -17,8 +17,8 @@ interface AuthResult {
  * In production: enforces authentication
  */
 export async function handleAuth(): Promise<AuthResult> {
-  // In development, bypass authentication for API testing
-  if (process.env.NODE_ENV === 'development') {
+  // Env-flag bypass for local testing or CI
+  if (process.env.BYPASS_CLERK === 'true' || process.env.SKIP_AUTH_CHECK === 'true') {
     console.log('🔓 Development mode: bypassing authentication');
     return {
       userId: 'dev-user',

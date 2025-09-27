@@ -14,7 +14,12 @@ export async function POST(request: NextRequest) {
       return authResult.response;
     }
 
-    // Get form data
+    // Accept multipart uploads only (explicit error for others)
+    const contentType = request.headers.get('content-type') || '';
+    if (!contentType.includes('multipart/form-data') && !contentType.includes('application/x-www-form-urlencoded')) {
+      return NextResponse.json({ success: false, error: 'Content-Type must be multipart/form-data' }, { status: 415 });
+    }
+
     const formData = await request.formData();
     const file = formData.get('file') as File;
     const candidateId = formData.get('candidateId') as string | null;

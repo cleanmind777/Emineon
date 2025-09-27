@@ -84,13 +84,16 @@ export const candidateQueries = {
     
     // Build column names and values dynamically
     const columns = ['id', 'created_at', 'updated_at'];
-    const values = [id, now, now];
+    const values: (string | Date)[] = [id, now, now];
     const placeholders = ['$1', '$2', '$3'];
     
     let placeholderIndex = 4;
-    for (const [key, value] of Object.entries(data)) {
-      columns.push(key);
-      values.push(value);
+    for (const [key, value] of Object.entries(data as Record<string, string | Date>)) {
+      const snake = key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
+      columns.push(snake);
+      // Ensure only string | Date passed to query values
+      const v = value as unknown as string | Date;
+      values.push(v);
       placeholders.push(`$${placeholderIndex}`);
       placeholderIndex++;
     }
@@ -400,7 +403,9 @@ export const clientQueries = {
     
     let placeholderIndex = 4;
     for (const [key, value] of Object.entries(data)) {
-      columns.push(key);
+      // Support both camelCase input and snake_case DB columns
+      const snake = key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
+      columns.push(snake);
       values.push(value);
       placeholders.push(`$${placeholderIndex}`);
       placeholderIndex++;
@@ -426,7 +431,8 @@ export const clientQueries = {
     let placeholderIndex = 3;
     
     for (const [key, value] of Object.entries(data)) {
-      updates.push(`${key} = $${placeholderIndex}`);
+      const snake = key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
+      updates.push(`${snake} = $${placeholderIndex}`);
       values.push(value);
       placeholderIndex++;
     }
@@ -460,8 +466,9 @@ export const clientContactQueries = {
     const placeholders = ['$1', '$2', '$3'];
     let idx = 4;
     for (const [key, value] of Object.entries(data)) {
-      columns.push(key);
-      values.push(value);
+      const snake = key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
+      columns.push(snake);
+      values.push(value as any);
       placeholders.push(`$${idx}`);
       idx++;
     }
@@ -481,8 +488,9 @@ export const clientContactQueries = {
     const values: any[] = [id, new Date()];
     let idx = 3;
     for (const [key, value] of Object.entries(data)) {
-      updates.push(`${key} = $${idx}`);
-      values.push(value);
+      const snake = key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
+      updates.push(`${snake} = $${idx}`);
+      values.push(value as any);
       idx++;
     }
     const results = await query<ClientContact>(
@@ -538,8 +546,9 @@ export const projectQueries = {
     
     let placeholderIndex = 4;
     for (const [key, value] of Object.entries(data)) {
-      columns.push(key);
-      values.push(value);
+      const snake = key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
+      columns.push(snake);
+      values.push(value as any);
       placeholders.push(`$${placeholderIndex}`);
       placeholderIndex++;
     }
@@ -564,8 +573,9 @@ export const projectQueries = {
     let placeholderIndex = 3;
     
     for (const [key, value] of Object.entries(data)) {
-      updates.push(`${key} = $${placeholderIndex}`);
-      values.push(value);
+      const snake = key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
+      updates.push(`${snake} = $${placeholderIndex}`);
+      values.push(value as any);
       placeholderIndex++;
     }
     

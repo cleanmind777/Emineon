@@ -456,13 +456,57 @@ export class EnhancedCVParserService {
 
   async parseFromFile(fileBuffer: Buffer, fileName: string, mimeType?: string): Promise<ParsedCandidateData> {
     try {
-      // Feature-flagged Google Document AI path
+      // Feature-flagged Google Document AI path (strict schema via Responses API; no text fallback)
       if (this.useDocAI && DocumentAI && process.env.GOOGLE_PROJECT_ID && process.env.GOOGLE_LOCATION && process.env.GOOGLE_DOCAI_PROCESSOR_ID) {
         console.log('Attempting CV parse using Google Document AI processor...');
         const text = await this.extractTextWithDocAI(fileBuffer);
         if (text && text.trim().length > 0) {
-          console.log('Successfully extracted text with Document AI. Now parsing with LLM.');
-          return await this.parseFromText(text);
+          console.log('Successfully extracted text with Document AI. Parsing with Responses API (json_schema strict).');
+          const client = this.getOpenAI();
+          const respDocAi: any = await (client as any).responses.create({
+            model: 'gpt-4o-mini',
+            input: [
+              {
+                role: 'user',
+                content: [
+                  { type: 'input_text', text: 'Extract a complete candidate profile from this CV text. Return strict JSON, null for unknown. Never invent.' },
+                  { type: 'input_text', text }
+                ]
+              }
+            ],
+            text: {
+              format: {
+                type: 'json_schema',
+                name: 'CandidateProfile',
+                schema: EnhancedCVParserService.candidateJsonSchema,
+                strict: true
+              }
+            },
+            temperature: 0,
+            max_output_tokens: 8192
+          });
+          const output = ((): string => {
+            const r: any = respDocAi;
+            if (!r) return '';
+            if (typeof r.output_text === 'string' && r.output_text.trim()) return r.output_text.trim();
+            if (Array.isArray(r.output)) {
+              const parts: string[] = [];
+              for (const out of r.output) {
+                if (Array.isArray(out?.content)) {
+                  for (const c of out.content) {
+                    const t = c?.text || c?.output_text;
+                    if (typeof t === 'string') parts.push(t);
+                  }
+                }
+              }
+              return parts.join('\n').trim();
+            }
+            return '';
+          })();
+          if (!output) throw new Error('Empty parse response (DocAI path)');
+          const parsedDocAi = JSON.parse(output);
+          const validatedDocAi = CandidateSchema.parse(parsedDocAi);
+          return this.postProcessData(validatedDocAi);
         }
       }
 
@@ -517,25 +561,13 @@ export class EnhancedCVParserService {
       const rawText = extractOutputText(resp);
       if (!rawText) throw new Error('Empty parse response');
 
-      let parsed: any;
-      try {
-        parsed = JSON.parse(rawText);
-      } catch {
-        const cleaned = this.cleanJsonResponse(rawText);
-        parsed = JSON.parse(cleaned);
-      }
+      // Strict parse only — no repair or text-based fallbacks
+      const parsed: any = JSON.parse(rawText);
       const validated = CandidateSchema.parse(parsed);
       return this.postProcessData(validated);
       
     } catch (error) {
       console.error('CV parsing error:', error);
-      
-      // If parsing fails, try text-based approach as fallback
-      if (mimeType?.includes('text') || fileName.endsWith('.txt') || fileName.endsWith('.md')) {
-        const textContent = fileBuffer.toString('utf-8');
-        return this.parseFromText(textContent);
-      }
-      
       throw new Error(`Failed to parse CV: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   }
@@ -747,7 +779,16 @@ IMPORTANT RULES:
     
     arrayFields.forEach(field => {
       if (Array.isArray((data as any)[field])) {
-        (data as any)[field] = [...new Set((data as any)[field])];
+        const unique: any[] = [];
+        const seen = new Set<string>();
+        for (const v of (data as any)[field] as any[]) {
+          const key = typeof v === 'string' ? v : JSON.stringify(v);
+          if (!seen.has(key)) {
+            seen.add(key);
+            unique.push(v);
+          }
+        }
+        (data as any)[field] = unique;
       }
     });
     
@@ -804,6 +845,24 @@ IMPORTANT RULES:
     } catch {
       return null;
     }
+  }
+
+  // Attempt to repair common JSON malformations: trailing commas, smart quotes, stray code fences
+  private cleanJsonResponse(input: string): string {
+    let s = input.trim();
+    // Strip markdown fences
+    s = s.replace(/^```(json)?/gi, '').replace(/```$/gi, '').trim();
+    // Replace smart quotes with regular quotes
+    s = s.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+    // Remove trailing commas before closing braces/brackets
+    s = s.replace(/,\s*([}\]])/g, '$1');
+    // Ensure it starts with { and ends with }
+    const start = s.indexOf('{');
+    const end = s.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      s = s.slice(start, end + 1);
+    }
+    return s;
   }
 
   // Map parsed data to database fields

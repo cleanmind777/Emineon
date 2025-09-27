@@ -24,17 +24,18 @@ A focused Consulting OS that unifies candidate intelligence, delivery operations
 - Communications: email, LinkedIn, WhatsApp quick actions
 - Assign to job, create competence file, timelines, notes
 - Solid, accessible UI components with Tailwind and lucide-react
-- PostgreSQL + Prisma; API routes on Next.js App Router
+- PostgreSQL (Neon) via node-postgres pool; API routes on Next.js App Router
 - Authentication via Clerk (can be swapped)
 
 ## Quick start
 
 ### Prerequisites
-- Node.js 18+ 
+- Node.js 18+
 - npm or yarn
-- PostgreSQL instance (local or managed)
-- Clerk account (for authentication)
-- OpenAI API key (for AI features)
+- Neon (PostgreSQL) connection strings (pooled + unpooled) or another PostgreSQL instance
+- Google Cloud SDK (for local ADC) or a service account JSON
+- OpenAI API key
+- Optional: Clerk (auth) – can be bypassed locally with flags
 
 ### Installation
 
@@ -50,31 +51,41 @@ A focused Consulting OS that unifies candidate intelligence, delivery operations
    ```
 
 3. **Environment Setup**
-   ```bash
-   cp env.example .env
-   ```
-   
-   Update `.env` with your credentials:
+   Create `.env.local` and add:
    ```env
-   # Database - Standard PostgreSQL connection string
-   DATABASE_URL="postgresql://username:password@host:5432/database"
-   DIRECT_DATABASE_URL="postgresql://username:password@host:5432/database"
-   
-   # Clerk Authentication
-   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="pk_test_..."
-   CLERK_SECRET_KEY="sk_test_..."
-   CLERK_JWT_KEY="-----BEGIN PUBLIC KEY-----..."
-   
-   # OpenAI API
-   OPENAI_API_KEY="sk-..."
+   # Database (Neon)
+   DATABASE_URL=postgresql://user:pass@ep-xxx-pooler.neon.tech/neondb?sslmode=require
+   DATABASE_URL_UNPOOLED=postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require
+
+   # Authentication (optional in development)
+   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
+   CLERK_SECRET_KEY=sk_test_...
+   # Dev bypass
+   SKIP_AUTH_CHECK=true
+   BYPASS_CLERK=true
+
+   # OpenAI
+   OPENAI_API_KEY=sk-...
+
+   # Google Cloud Storage / Document AI
+   GCS_BUCKET_NAME=emineon-cv-storage-prod
+   USE_GOOGLE_DOCAI=true
+   GOOGLE_PROJECT_ID=...
+   GOOGLE_LOCATION=eu
+   GOOGLE_DOCAI_PROCESSOR_ID=...
+   # Local auth for GCP (pick one)
+   # GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/to/service-account.json
+   # or run: gcloud auth application-default login
+
+   # Optional integrations
+   CLOUDINARY_URL=cloudinary://...   
+   BLOB_READ_WRITE_TOKEN=...         # Vercel Blob fallback
    ```
 
 4. **Database Setup**
-   ```bash
-   npx prisma generate
-   npx prisma db push
-   npx prisma db seed
-   ```
+   - No Prisma. The schema is managed via SQL and is provisioned in Neon.
+   - Ensure your Neon project has the expected schema (see `COMPLETE_DATA_MODEL.md`).
+   - Local dev can point to Neon directly; no local migrations required.
 
 5. **Run Development Server**
    ```bash
@@ -86,27 +97,26 @@ A focused Consulting OS that unifies candidate intelligence, delivery operations
 ### Tech stack
 - **Frontend**: Next.js 14 (App Router), React, TailwindCSS
 - **Backend**: Next.js API Routes (Node runtime where needed)
-- **Database**: Neon PostgreSQL (pooled + unpooled endpoints)
-- **Object Storage**: Google Cloud Storage (GCS) with private buckets and signed URLs
-- **Document AI**: Google Document AI for CV parsing (Processor: Form Parser/Custom)
-- **Auth**: Clerk (bypassed in development via flags)
-- **AI**: OpenAI Responses API (for summaries and assistants)
+- **Database**: Neon PostgreSQL (pooled + unpooled endpoints) via `pg`
+- **Object Storage**: Google Cloud Storage (private buckets, signed URLs)
+- **Document AI**: Google Document AI (EU processor) for CV parsing
+- **Auth**: Clerk (dev bypass via env flags)
+- **AI**: OpenAI Responses API (summaries, parsing assist)
 - **UI Components**: Radix UI, Lucide Icons
 - **Forms/Validation**: React Hook Form, Zod
 
 ### Project structure
 ```
 ├── src/
-│   ├── app/                    # Next.js App Router
+│   ├── app/                    # App Router pages and API routes
 │   │   ├── api/               # API endpoints
 │   │   ├── candidates/        # Candidate management
-│   │   ├── jobs/             # Job management
-│   │   └── ...               # Other pages
-│   ├── components/           # Reusable UI components
-│   ├── lib/                 # Utilities and configurations
-│   └── types/               # TypeScript type definitions
-├── prisma/                   # Database schema and migrations
-└── public/                   # Static assets
+│   │   ├── jobs/              # Job management
+│   │   └── ...
+│   ├── components/            # Reusable UI components
+│   ├── lib/                   # DB, storage, services (Neon, GCS, OpenAI)
+│   └── types/                 # TypeScript types
+└── public/                    # Static assets
 ```
 
 ### Cloud topology
@@ -118,10 +128,10 @@ A focused Consulting OS that unifies candidate intelligence, delivery operations
 
 ### Data flow
 1. Candidate created (structured data) persists in Neon
-2. CVs and related files are uploaded to GCS under category prefixes (e.g., `cv-uploads/YYYY-MM/*`)
-3. A signed URL is generated for private viewing (15 min – 30 days as applicable)
-4. Document AI is used to parse CV content into structured profile fields
-5. Candidate page renders original CV preview and parsed details; drawer/modal UIs stay consistent across pages
+2. CVs and related files upload to GCS under category prefixes (e.g., `cv-uploads/YYYY-MM/*`)
+3. Signed URLs are generated for secure inline viewing
+4. Document AI extracts text; LLM transforms to structured fields; server validates and stores
+5. Candidate UI renders original CV preview + parsed details; drawer/modal consistent across pages
 
 ## Deployment
 
@@ -143,19 +153,16 @@ A focused Consulting OS that unifies candidate intelligence, delivery operations
    Required:
    - Database
      - `DATABASE_URL` (pooled Neon; include `sslmode=require`)
-     - `DATABASE_URL_UNPOOLED` (direct Neon for long operations)
-   - Authentication
+     - `DATABASE_URL_UNPOOLED` (direct Neon)
+   - Auth (prod)
      - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`
      - `CLERK_SECRET_KEY`
-     - `CLERK_JWT_KEY` (if used server-side)
    - AI
      - `OPENAI_API_KEY`
    - Google Cloud
-     - `GCS_BUCKET_NAME` (e.g., `emineon-cv-storage-prod`)
-     - `USE_GOOGLE_DOCAI=true`
-     - `GOOGLE_PROJECT_ID`
-     - `GOOGLE_LOCATION` (e.g., `eu`)
-     - `GOOGLE_DOCAI_PROCESSOR_ID`
+     - `GCS_BUCKET_NAME`
+     - `USE_GOOGLE_DOCAI`
+     - `GOOGLE_PROJECT_ID`, `GOOGLE_LOCATION`, `GOOGLE_DOCAI_PROCESSOR_ID`
    - Optional
      - `BLOB_READ_WRITE_TOKEN` (Vercel Blob fallback)
      - `CLOUDINARY_URL` (branding assets)
@@ -221,11 +228,6 @@ npm run build
 # Run production server
 npm start
 
-# Database operations
-npx prisma studio
-npx prisma db push
-npx prisma generate
-
 # E2E tests (Playwright)
 npx playwright install
 
@@ -242,7 +244,7 @@ npx playwright test tests/e2e/specs/ai-and-documents.spec.ts --config=playwright
 ## Configuration
 
 ### Database schema
-The application uses a comprehensive candidate schema with 40+ fields organized into:
+The application uses a comprehensive candidate schema (80+ user-facing fields) organized into:
 - Personal Information
 - Contact Details
 - Professional Experience
@@ -252,8 +254,8 @@ The application uses a comprehensive candidate schema with 40+ fields organized 
 - Documents & References
 
 ### Authentication flow
-- Production: guarded by Clerk middleware; API and pages require auth unless explicitly public
-- Development: can bypass Clerk with `SKIP_AUTH_CHECK=true` and `BYPASS_CLERK=true` to unblock localhost
+- Production: enforced via Clerk; API and pages require auth unless explicitly public
+- Development: bypass with `SKIP_AUTH_CHECK=true` and `BYPASS_CLERK=true`
 
 ## Troubleshooting
 
@@ -269,7 +271,7 @@ The application uses a comprehensive candidate schema with 40+ fields organized 
    ```
    Can't reach database server
    ```
-   **Solution**: Verify `DATABASE_URL` and PostgreSQL server status
+   **Solution**: Verify `DATABASE_URL`/`DATABASE_URL_UNPOOLED` and Neon project status
 
 3. **Build Warnings**
 
@@ -286,10 +288,11 @@ The application uses a comprehensive candidate schema with 40+ fields organized 
    - Confirm ADC is active: `gcloud auth application-default login`
 
 7. **Local schema mismatches (42703)**
-   - The app supports camelCase and snake_case; if columns are missing, re-run migrations or `npx prisma db push`
+   - The code supports both snake_case (prod) and quoted camelCase (some local DBs)
+   - Ensure your schema matches `COMPLETE_DATA_MODEL.md` (no Prisma in use)
 
-8. **Port conflicts (3000)**
-   - Kill processes using: `lsof -ti :3000 | xargs kill -9`
+8. **Port conflicts (3000/3001/3002)**
+   - Kill processes: `lsof -ti :3000 :3001 :3002 | xargs kill -9`
 
 ## Google Cloud Storage policies (recommended)
 - Private bucket (no public ACLs)

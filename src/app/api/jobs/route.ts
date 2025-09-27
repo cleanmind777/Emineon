@@ -158,26 +158,36 @@ export async function POST(request: NextRequest) {
       return authResult.response;
     }
 
-    const formData = await request.formData();
-    const file = formData.get('jobDescriptionFile') as File | null;
-    
-    // Extract other form fields and parse them.
-    // JSON data can be sent as a single stringified field.
-    const jsonData = formData.get('jsonData') as string;
-    const body = jsonData ? JSON.parse(jsonData) : {};
+    const contentType = request.headers.get('content-type') || '';
+    let body: any = {};
+    let file: File | null = null;
 
-    // Populate body from individual form fields if jsonData is not present
-    if (!jsonData) {
-        for (const [key, value] of formData.entries()) {
-            if (key !== 'jobDescriptionFile') {
-                 // Simple parsing; needs to be more robust for arrays/numbers in a real scenario
-                try {
-                    body[key] = JSON.parse(value as string);
-                } catch {
-                    body[key] = value;
-                }
+    if (contentType.includes('application/json')) {
+      // Accept pure JSON requests
+      body = await request.json();
+    } else if (contentType.includes('multipart/form-data') || contentType.includes('application/x-www-form-urlencoded')) {
+      // Accept multipart requests with optional file and fields
+      const formData = await request.formData();
+      file = formData.get('jobDescriptionFile') as File | null;
+      const jsonData = formData.get('jsonData') as string;
+      body = jsonData ? JSON.parse(jsonData) : {};
+      if (!jsonData) {
+        const pairs = Array.from(formData.entries());
+        for (const pair of pairs) {
+          const key = pair[0];
+          const value = pair[1];
+          if (key !== 'jobDescriptionFile') {
+            try {
+              body[key] = JSON.parse(value as string);
+            } catch {
+              body[key] = value;
             }
+          }
         }
+      }
+    } else {
+      // Unsupported content type
+      return NextResponse.json({ success: false, error: 'Unsupported Content-Type' }, { status: 415 });
     }
 
     logger.info('Creating job with data:', body);

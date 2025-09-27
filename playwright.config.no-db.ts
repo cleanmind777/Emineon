@@ -9,7 +9,7 @@ export default defineConfig({
   reporter: 'list',
   // No global setup/teardown for now
   use: {
-    baseURL: 'http://localhost:3000',
+    baseURL: process.env.PW_BASE_URL || 'http://localhost:3002',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
