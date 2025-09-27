@@ -88,11 +88,22 @@ export const candidateQueries = {
     const placeholders = ['$1', '$2', '$3'];
     
     let placeholderIndex = 4;
-    for (const [key, value] of Object.entries(data as Record<string, string | Date>)) {
+    for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
       const snake = key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
       columns.push(snake);
-      // Ensure only string | Date passed to query values
-      const v = value as unknown as string | Date;
+      // Allow primitive and JSON-serializable values; stringify objects/arrays
+      let v: string | Date;
+      if (value instanceof Date) {
+        v = value as Date;
+      } else if (typeof value === 'string') {
+        v = value as string;
+      } else if (typeof value === 'number' || typeof value === 'boolean') {
+        v = String(value);
+      } else if (value == null) {
+        v = 'null';
+      } else {
+        v = JSON.stringify(value);
+      }
       values.push(v);
       placeholders.push(`$${placeholderIndex}`);
       placeholderIndex++;
@@ -217,12 +228,23 @@ export const jobQueries = {
       placeholderIndex++;
     }
 
-    // Some environments use camelCase timestamp columns ("createdAt").
-    // Use quoted identifier to support that schema.
-    return query<Job>(
-      `SELECT * FROM jobs ${whereClause} ORDER BY "createdAt" DESC`,
-      values
-    );
+    // Support both snake_case (production) and camelCase (some local DBs)
+    try {
+      // Prefer snake_case first
+      return await query<Job>(
+        `SELECT * FROM jobs ${whereClause} ORDER BY created_at DESC`,
+        values
+      );
+    } catch (err: any) {
+      if (err?.code === '42703') {
+        // Fallback to camelCase timestamp
+        return await query<Job>(
+          `SELECT * FROM jobs ${whereClause} ORDER BY "createdAt" DESC`,
+          values
+        );
+      }
+      throw err;
+    }
   },
 
   async findById(id: string): Promise<Job | null> {
@@ -238,13 +260,15 @@ export const jobQueries = {
     const now = new Date();
     
     const columns = ['id', 'created_at', 'updated_at'];
-    const values = [id, now, now];
+    const values: (string | Date)[] = [id, now, now];
     const placeholders = ['$1', '$2', '$3'];
     
     let placeholderIndex = 4;
-    for (const [key, value] of Object.entries(data)) {
+    for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
       columns.push(key);
-      values.push(value);
+      let v: string | Date;
+      if (value instanceof Date) v = value as Date; else if (typeof value === 'string') v = value as string; else if (typeof value === 'number' || typeof value === 'boolean') v = String(value); else if (value == null) v = 'null'; else v = JSON.stringify(value);
+      values.push(v);
       placeholders.push(`$${placeholderIndex}`);
       placeholderIndex++;
     }
@@ -592,10 +616,20 @@ export const projectQueries = {
 
   // Get all jobs for a project
   async getJobs(projectId: string): Promise<Job[]> {
-    return query<Job>(
-      'SELECT * FROM jobs WHERE project_id = $1 ORDER BY "createdAt" DESC',
-      [projectId]
-    );
+    try {
+      return await query<Job>(
+        'SELECT * FROM jobs WHERE project_id = $1 ORDER BY created_at DESC',
+        [projectId]
+      );
+    } catch (err: any) {
+      if (err?.code === '42703') {
+        return await query<Job>(
+          'SELECT * FROM jobs WHERE project_id = $1 ORDER BY "createdAt" DESC',
+          [projectId]
+        );
+      }
+      throw err;
+    }
   }
 };
 

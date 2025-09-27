@@ -1,9 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import Link from 'next/link';
+import React, { useState } from 'react';
 import { Layout } from '@/components/layout/Layout';
-import { Search as SearchIcon, MapPin, Briefcase, TrendingUp, Code, Plus, X } from 'lucide-react';
+import { Search as SearchIcon, Users, Plus, X, Mic, AudioLines } from 'lucide-react';
 
 export default function TalentSearchPage() {
   const [query, setQuery] = useState('');
@@ -27,24 +26,41 @@ export default function TalentSearchPage() {
   return (
     <Layout fullWidth>
       <div className="px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        {/* Header */}
+        {/* Header with glowing icon + typing animation (match Candidates page) */}
         <div className="flex items-center justify-between">
-          <h1 className="text-3xl font-normal text-neutral-700">Search</h1>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-white ring-2 ring-primary-300 shadow-sm shadow-[0_0_24px_rgba(37,99,235,0.35)] animate-pulse">
+              <Users className="w-4 h-4 text-primary-700" />
+            </span>
+            <TypingTitle text="Search" />
+          </div>
           <button onClick={saveSearch} className="inline-flex items-center gap-2 text-sm bg-primary-600 text-white px-3 py-2 rounded-lg hover:bg-primary-700"><Plus className="h-4 w-4"/>Save</button>
         </div>
 
         {/* AI Co-pilot style hero */}
         <div className="bg-gradient-to-r from-blue-50 to-purple-50 rounded-2xl border border-gray-200 p-6">
           <div className="text-lg font-semibold text-gray-800 mb-2">Who are you looking for?</div>
-          <div className="relative">
-            <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-            <input value={query} onChange={(e)=>setQuery(e.target.value)} placeholder="e.g., Java Developer in Geneva with Spring experience" className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500"/>
+          <div className="w-full max-w-3xl">
+            <div className="relative flex items-center gap-2 bg-white border border-neutral-300 rounded-full px-3 py-2 shadow-sm">
+              <span className="h-10 w-10 flex items-center justify-center rounded-full hover:bg-neutral-50" title="Search">
+                <SearchIcon className="w-5 h-5 text-neutral-700" />
+              </span>
+              <input
+                type="text"
+                value={query}
+                onChange={(e)=>setQuery(e.target.value)}
+                placeholder="Ask anything"
+                className="flex-1 px-3 py-3 outline-none text-neutral-900 placeholder-neutral-500 bg-transparent"
+              />
+              <span className="h-10 w-10 flex items-center justify-center rounded-full hover:bg-neutral-50" title="Voice">
+                <Mic className="w-5 h-5 text-neutral-700" />
+              </span>
+              <span className="h-10 w-10 flex items-center justify-center rounded-full hover:bg-neutral-50" title="Transcribe">
+                <AudioLines className="w-5 h-5 text-neutral-700" />
+              </span>
+            </div>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {['Location','Job Title','Years of Experience','Industry','Skills'].map((t)=> (
-              <button key={t} onClick={()=>addTag(t)} className="px-3 py-1.5 text-xs bg-white border border-gray-300 rounded-full text-gray-700 hover:bg-gray-50">{t}</button>
-            ))}
-          </div>
+          <HighlightTags query={query} onClickTag={addTag} />
           {tags.length>0 && (
             <div className="mt-3 flex flex-wrap gap-1">
               {tags.map(t=> (
@@ -58,9 +74,7 @@ export default function TalentSearchPage() {
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           <div className="lg:col-span-1">
             <div className="bg-white border border-gray-200 rounded-xl p-3">
-              <div className="text-sm font-semibold text-gray-700 mb-2">Saved searches</div>
               <div className="space-y-1">
-                {savedSearches.length===0 && <div className="text-xs text-gray-500">No searches yet</div>}
                 {savedSearches.map((s)=> (
                   <button key={s} className="w-full text-left px-2 py-1.5 rounded hover:bg-gray-50 text-sm truncate" onClick={()=>setQuery(s)}>{s}</button>
                 ))}
@@ -68,13 +82,66 @@ export default function TalentSearchPage() {
             </div>
           </div>
           <div className="lg:col-span-3">
-            <div className="bg-white border border-gray-200 rounded-xl p-4 text-sm text-gray-600">
-              Enter a query above to start searching. Results will appear here integrated with Candidates.
-            </div>
+            
           </div>
         </div>
       </div>
     </Layout>
+  );
+}
+
+function HighlightTags({ query, onClickTag }: { query: string; onClickTag: (t: string)=>void }) {
+  // naive keyword buckets; can be expanded later
+  const isJob = /\b(product\s*owner|developer|engineer|designer|manager|analyst|consultant|architect|lead|po|scrum\s*master|data\s*scientist|product\s*manager)\b/i.test(query);
+  const isLocation = /\b(paris|london|geneva|zurich|berlin|remote|hybrid|switzerland|germany|france|usa|uk|europe|nyc|california|san\s*francisco)\b/i.test(query);
+  const isYears = /(\b\d+\s*\+?\s*(years?|yrs?)\b|\b(senior|junior|mid)\b)/i.test(query);
+  const isIndustry = /\b(banking|finance|fintech|insurance|pharma|healthcare|retail|e-?commerce|automotive|energy|telecom|bank|insurer)\b/i.test(query);
+  const isSkills = /\b(java|javascript|typescript|react|node(\.js)?|python|aws|gcp|azure|sql|spring|kubernetes|docker|next\.js|postgres|llm|nlp)\b/i.test(query);
+  const items = [
+    { key: 'Location', active: isLocation },
+    { key: 'Job Title', active: isJob },
+    { key: 'Years of Experience', active: isYears },
+    { key: 'Industry', active: isIndustry },
+    { key: 'Skills', active: isSkills },
+  ];
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      {items.map(({ key, active }) => (
+        <button
+          key={key}
+          onClick={()=>onClickTag(key)}
+          className={`px-3 py-1.5 text-xs rounded-full border transition-colors ${
+            active
+              ? 'bg-green-50 text-green-700 border-green-200'
+              : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+          }`}
+          title={active ? 'Detected in query' : 'Add to query'}
+        >
+          {key}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function TypingTitle({ text }: { text: string }) {
+  const [display, setDisplay] = useState('');
+  const [phase, setPhase] = useState<'typing'|'done'>('typing');
+  React.useEffect(() => {
+    if (phase === 'typing') {
+      if (display.length < text.length) {
+        const t = setTimeout(() => setDisplay(text.slice(0, display.length + 1)), 45);
+        return () => clearTimeout(t);
+      } else {
+        setPhase('done');
+      }
+    }
+  }, [display, phase, text]);
+  return (
+    <h1 className="text-3xl font-normal text-neutral-700 flex items-center gap-2">
+      <span>{display}</span>
+      <span className="ml-0.5 inline-block w-[1px] h-6 bg-neutral-400 align-middle animate-pulse" />
+    </h1>
   );
 }
 
